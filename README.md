@@ -5,7 +5,7 @@
 
 **Hypothesis:** hurting and cutting off limbs makes a platform fighter more interesting than knockback alone, and fighters who mix one or two classes feel different enough to pick between.
 
-**Status:** in progress. Built and tested by machine; eighth build.
+**Status:** in progress. Built and tested by machine; ninth build.
 
 ## Run
 
@@ -31,6 +31,7 @@ godot --path .
 |---|---|
 | A D, W or Space, S | move, jump (twice), crouch, or with jump drop through a platform |
 | J, K, L, Shift | attack, special, block, dash |
+| J | beside an upgrade light, with no rival near: take it |
 | U | take an upgrade light, lift a rival who cannot stand, or pick up a limb; U again throws it (hold a direction, W up, S down) |
 | S+L (hold) | stand still and heal; mages also grow limbs back; a hit breaks it off |
 | direction + J or K | another move |
@@ -39,9 +40,13 @@ godot --path .
 | Esc, F5, F11 | pause and move list, reload `tuning.json`, full screen |
 | M | sound on or off; volume and high or low graphics are in the pause menu and are remembered |
 
+## Practice
+
+Pick Practice in the CPU level row. Nobody loses a life there. Keys 1 to 5, or a click: my power level, what the rival does (stands, blocks, jumps, fights), specials without waiting and a full bar, break the rival's limbs, reset. The bar at the bottom counts the damage of the last hit, the combo and the best combo. The rival heals after 3 seconds of rest (15 if the limbs were broken with 4).
+
 ## Tune
 
-Every number is in `tuning.json`: `fighters` says who carries which classes, `classes` holds the moves, `wounds` what an injury does; `carry` is lifting and throwing, `shared` the kick and the thrown limb; `cooldown` on a move, `mend` on a fighter (healing), `stray` and `toughness` for where blows land and how much a part takes; `lights`, `bare`, `peak` and `own` for the upgrades and for Gozo and Saku. `_help` at its top explains the fields. Save, then press F5 in the game. A broken file is reported on screen and the old numbers stay.
+Every number is in `tuning.json`: `fighters` says who carries which classes, `classes` holds the moves, `wounds` what an injury does; `carry` is lifting and throwing, `shared` the kick and the thrown limb; `cooldown` on a move, `mend` on a fighter (healing), `stray` and `toughness` for where blows land and how much a part takes; `lights`, `bare`, `peak` and `own` for the upgrades and for Gozo, Saku and Sylos. `_help` at its top explains the fields. Save, then press F5 in the game. A broken file is reported on screen and the old numbers stay.
 
 ## Check
 
@@ -55,7 +60,7 @@ godot --path . -s tests/shots.gd -- <folder> play    # pictures
 
 ## Files
 
-`fighter.gd` one fighter's rules · `world.gd` hits, shots, lifting, limbs on the floor, falls · `cpu.gd` the rival · `view.gd`, `hud.gd`, `rig.gd` (the jointed bodies and every pose), `gear.gd` (blocks, class signs), `orbs.gd` (orbs, explosions, upgrade lights), `canvas_vfx_hollow_sky.gdshader` (the space behind Gozo's super), `blades.gd` (Saku's cuts, fire, hound and guard), `shrine.gd` with `canvas_vfx_red_shrine.gdshader` (the shrine behind Saku's super), `arena.gd` (sea, ruins, island and lanterns, each painted once), `canvas_vfx_shock.gdshader` (blasts bend the picture), `shape.gd`, `text.gd` drawing · `sound.gd` which sound plays when, `assets/make_sounds.py` makes all of them · `main.gd` keys and screens.
+`fighter.gd` one fighter's rules · `world.gd` hits, shots, lifting, limbs on the floor, falls · `cpu.gd` the rival · `view.gd`, `hud.gd`, `rig.gd` (the jointed bodies and every pose), `gear.gd` (blocks, class signs), `orbs.gd` (orbs, explosions, upgrade lights), `canvas_vfx_hollow_sky.gdshader` (the space behind Gozo's super), `blades.gd` (Saku's cuts, fire, hound and guard), `chains.gd` (Sylos's chains), `shrine.gd` with `canvas_vfx_red_shrine.gdshader` (the shrine behind Saku's super), `arena.gd` (sea, ruins, island and lanterns, each painted once), `canvas_vfx_shock.gdshader` (blasts bend the picture), `shape.gd`, `text.gd` drawing · `sound.gd` which sound plays when, `assets/make_sounds.py` makes all of them · `main.gd` keys and screens.
 
 ## Art
 
@@ -79,8 +84,12 @@ Sixth build (2026-12-25), by machine only: a blow that lands on the head now wou
 
 Seventh build (2026-12-25), by machine only: Saku added; taking an upgrade light now plays a full effect; purple flies faster, and blue flies as fast and as far as red. The faster blue made Gozo win 31 of 36 CPU matches against the others, so blue and red wait longer and blue hurts less: 25 of 36 (69%). Saku wins 21 of 36 (58%). Three matches a pairing each way, so these are rough.
 
-A video of Saku's moves: `godot --path . --write-movie demo.avi --fixed-fps 60 -s tests/shots.gd -- . demo` (add `gozo` for Gozo's)
+A video of Saku's moves: `godot --path . --write-movie demo.avi --fixed-fps 60 -s tests/shots.gd -- . demo` (add `gozo` for Gozo's, `sylos` for the ninth build)
 
 Eighth build (2026-12-25), by machine only: 64 sounds, a new arena at sunset, light around everything that shines, trails, and blasts that bend the picture. One picture now takes 4.2 ms instead of 7.2 on the same laptop (five pairs, taken in turn) (430 draw calls instead of 990): the bars are redrawn 20 times a second, the menu's bodies rest during a fight, still things are painted once, and shapes are cut into triangles once. The rules are untouched: the CPU matches came out the same. Nobody has judged the sounds by ear yet.
+
+Ninth build (2026-12-26), by machine only: Sylos added, Wren and Torv removed, practice mode, Saku's pair have their own life bars and the guard pins, J takes lights too, taking is quicker, flight flows. Fixed: K held while K itself was cooling did nothing, so Gozo's purple and Saku's fire could not be reached. CPU against CPU, 30 matches each against the others: Saku 21, Gozo 21, Sylos 19. Saku won 24 of 30 before the pair were made weaker and slower to come back. No fighter is an archer now; the class stays in `tuning.json` and the tests bring their own archer.
+
+Later the same day: Bram and Orrin removed too. The game now has Valen, Gozo, Saku and Sylos; new fighters come from the owner. The archer class and the warrior and mage move sets stay in `tuning.json`, and the tests bring one plain fighter of each class. In the CPU matches Valen is now the weakest.
 
 Measure it: `godot --path . -s tests/bench.gd`. A fight with sound as a video: as above, with `reel` in place of `demo`.

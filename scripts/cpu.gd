@@ -119,6 +119,12 @@ func think(world) -> Dictionary:
 		if got.has("foe") and rng.randf() < 0.1 + d.smart * 0.4 or got.has("item") and absf(gap.x) > 160 and rng.randf() < 0.02:
 			out.grab = true
 			return out
+	for b in world.beasts:  # something of theirs in the way: beat it down
+		var off: float = b.pos.x - f.pos.x
+		if b.owner != me and wait <= 0 and f.state == "free" and f.grounded and absf(off) < 72.0 and absf(b.pos.y - f.pos.y) < 40.0 and absf(off) < absf(gap.x) and rng.randf() < 0.3 + d.smart * 0.5:
+			_press("j", 1 if off >= 0.0 else -1, false, false)
+			_rest()
+			return out
 	if wait <= 0 and f.state == "free" and _attack(f, s, gap, side):
 		_rest()
 		return out
@@ -130,7 +136,7 @@ func think(world) -> Dictionary:
 	elif not f.ready("k"):  # nothing to shoot yet: come closer
 		like -= 50.0 if f.cls != "warrior" else 0.0
 	elif f.me.has("own"):  # fists first, orbs in between
-		like = 95.0
+		like = 70.0 if f.cfg.moves.kp.has("echo") else 95.0
 	if clock % 40 == 0:
 		drift = rng.randi_range(-1, 1)
 	var dist := absf(gap.x)
@@ -293,6 +299,12 @@ func _attack(f, s: Dictionary, gap: Vector2, side: int) -> bool:
 		if f.ready("kp") and f.ready("k") and dist > 80 and dist < 250 and absf(gap.y) < 60 and rng.randf() < 0.25 + d.smart * 0.4:
 			f.face = side
 			holding = 75
+			_press("k", 0, false, false)
+			return true
+	elif f.cfg.moves.has("kp") and f.cfg.moves.kp.has("echo"):  # a copy in hand: let it go
+		if f.ready("kp") and dist > 50 and dist < 260 and absf(gap.y) < 60 and rng.randf() < 0.3 + d.smart * 0.5:
+			f.face = side
+			holding = 14 + (70 if f.stolen[0].has("charge") or f.stolen[0].has("overload") else 0)
 			_press("k", 0, false, false)
 			return true
 	elif f.cfg.moves.has("kp") and f.ready("kp") and f.ready("k") and dist > 110 and absf(gap.y) < 60 and rng.randf() < 0.3 + d.smart * 0.5:

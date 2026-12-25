@@ -9,6 +9,7 @@ const FILES := ["step", "jump", "land", "dash", "blink", "ledge", "swing", "swin
 	"bone", "sever", "slam", "stumble", "lift", "hurl", "arrow", "fireball", "beam", "pillar", "trap", "blue", "red", "fuse", "purple", "cut", "cross",
 	"boom", "boom_big", "clash", "shell", "backfire", "call", "bite", "beast_hurt", "beast_gone", "power", "armor", "surge", "regrow", "deny", "full",
 	"free", "go", "fall", "gore", "win", "lose", "ui_move", "ui_ok", "sky_open", "shrine_open", "sear", "space_close",
+	"chain", "steal",
 	"sea", "sky_hum", "shrine_hum", "fire", "charge", "heal"]
 const LOOPS := {"sea": -21.0, "sky_hum": -13.0, "shrine_hum": -10.0, "fire": -5.0, "charge": -9.0, "heal": -14.0}
 const VOICES := 20
@@ -18,9 +19,9 @@ const PLAIN := {"jump": ["jump", -13], "land": ["land", -11], "dash": ["dash", -
 	"block": ["block", -7], "parry": ["parry", -4], "break": ["guard_break", -3], "slam": ["slam", -3], "stumble": ["stumble", -8], "topple": ["stumble", -5],
 	"lift": ["lift", -7], "hurl": ["hurl", -5], "escape": ["free", -7], "slip": ["stumble", -6], "pinned": ["trap", -5], "clash": ["clash", -3],
 	"shell": ["shell", -6], "backfire": ["backfire", -2], "fuse": ["fuse", -6], "surge": ["surge", -4], "regrow": ["regrow", -6],
-	"beast": ["call", -6], "beast_hit": ["beast_hurt", -8], "beast_gone": ["beast_gone", -8], "sever": ["sever", -3], "sear": ["sear", -10], "realm_end": ["space_close", -9]}
+	"beast": ["call", -6], "beast_hit": ["beast_hurt", -8], "beast_gone": ["beast_gone", -8], "beast_slam": ["slam", -8], "steal": ["steal", -4], "sever": ["sever", -3], "sear": ["sear", -10], "realm_end": ["space_close", -9]}
 const SHOTS := {"arrow": ["arrow", -7], "power": ["arrow", -3], "fireball": ["fireball", -7], "comet": ["fireball", -4], "beam": ["beam", -6], "pillar": ["pillar", -5], "sun": ["pillar", -2],
-	"trap": ["trap", -8], "wave": ["swing_big", -5], "blue": ["blue", -5], "red": ["red", -4], "purple": ["purple", -3], "cut": ["cut", -7], "cross": ["cross", -5]}
+	"trap": ["trap", -8], "wave": ["swing_big", -5], "blue": ["blue", -5], "red": ["red", -4], "purple": ["purple", -3], "cut": ["cut", -7], "cross": ["cross", -5], "siphon": ["chain", -5], "snare": ["chain", -3]}
 
 var played := {}           ## how often each sound was started; tests read it
 var _files := {}           ## loaded at the start, so nothing stutters later
@@ -177,6 +178,8 @@ func _strike(f, here: Vector2) -> void:
 		return
 	if m.has("shot") and SHOTS.has(m.shot.get("kind", "")):
 		play(SHOTS[m.shot.kind][0], SHOTS[m.shot.kind][1], here)
+	elif m.has("chain"):
+		play("chain", -8.0, here, 1.2 if m.dmg < 8 else 0.9)
 	else:
 		var big: bool = m.dmg >= 10
 		play("swing_big" if big else "swing", -9.0 if big else -12.0, here, 1.15 if f.bare() else 1.0)

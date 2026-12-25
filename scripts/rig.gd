@@ -8,6 +8,7 @@ extends SubViewport
 ## Right arm = weapon arm, left arm = shield arm, as in fighter.gd.
 
 const Shape := preload("res://scripts/shape.gd")
+const Chains := preload("res://scripts/chains.gd")
 const SIZE := Vector2i(260, 230)
 const FEET := Vector2(130, 160)
 const INK := Color("20141c")
@@ -22,10 +23,7 @@ const SPREAD := 8.0
 ## What each person looks like. The main colour is the fighter's own.
 const LOOKS := {
 	"duelist": {"head": "mask", "skin": "c9d2dc", "dark": "3a3f52", "trim": "f0c040", "weapon": "sword", "cape": true, "wide": 8.0},
-	"knight": {"head": "helm", "skin": "8d9bb0", "dark": "465468", "trim": "f8c848", "weapon": "sword", "shield": true, "cape": true, "wide": 10.0},
-	"archer": {"head": "hood", "skin": "f2c49a", "dark": "5a4638", "trim": "e8e0c0", "weapon": "bow", "wide": 6.5},
-	"mage": {"head": "hat", "skin": "f2c49a", "dark": "3c2c5c", "trim": "ffd860", "weapon": "staff", "robe": true, "wide": 7.5},
-	"viking": {"head": "horns", "skin": "eab088", "dark": "6a4630", "trim": "d8dce4", "weapon": "spear", "shield": true, "wide": 10.0},
+	"convict": {"head": "veil", "skin": "d8c4b4", "dark": "2c3436", "trim": "b8c4cc", "weapon": "", "chains": true, "wide": 8.0},
 	"ronin": {"head": "mane", "skin": "e2b494", "dark": "2a2030", "trim": "e8dcc4", "weapon": "", "cape": true, "wide": 8.5},
 	"monk": {"head": "knot", "skin": "c98a5e", "dark": "2c3050", "trim": "48e0c8", "weapon": "", "cape": true, "wide": 8.0},
 }
@@ -71,6 +69,9 @@ var flip := 1.0                 ## 1 faces right, -1 left; in between the body r
 var level := {"head": 0, "torso": 0, "arm_l": 0, "arm_r": 0, "leg_l": 0, "leg_r": 0}
 var only := ""                  ## draw just this severed limb, or "top" / "bottom" of a body
 var hold_at := Vector2(6, -40)  ## the carrying hand, seen from the feet
+var hands := {"l": Vector2(6, -40), "r": Vector2(-6, -40)}  ## both hands, seen from the feet
+var chain_out := false          ## the chains are busy: the view draws them
+var tick_at := 0.0
 var fingers := false            ## two fingers of the right hand held up together
 var hide_shield := false
 var bare := false               ## no weapon, no shield
@@ -140,6 +141,8 @@ func follow(f, clock: float, delta: float, spin: float, kick: float) -> void:
 	glow = Color.TRANSPARENT
 	fingers = f.state == "attack" and f.move.get("anim", "") == "seal" and f.st > 8 and f.st < f.move.windup + f.move.active
 	stage_y = f.grounded
+	tick_at = clock
+	chain_out = not f.leash.is_empty() or f.state == "attack" and (f.move.has("chain") or f.move.has("tug") or f.move.has("steal"))
 	step_phase += going * delta * 3.6
 	sway = lerpf(sway, clampf(going * 7.0, -60, 60) + (clampf(-f.vel.y * 4.0, -30, 50) if not f.grounded else 0.0), 1.0 if delta == 0.0 else 1.0 - exp(-delta * 9.0))
 	match f.state:
@@ -158,7 +161,8 @@ func follow(f, clock: float, delta: float, spin: float, kick: float) -> void:
 				_run(p, f)
 				quick = 30.0
 			elif not f.grounded:
-				_air(p, f.vel.y)
+				_air(p, f, clock)
+				quick = 16.0
 			elif f.aura > 0:
 				_aura(p, clock)
 			else:
@@ -198,6 +202,9 @@ func follow(f, clock: float, delta: float, spin: float, kick: float) -> void:
 				p.merge({"lean": -5.0, "nod": -5.0, "ul": 8.0, "fl": 14.0, "ur": 78.0, "fr": 98.0, "tr": -12.0, "sr": -16.0, "tl": 14.0, "sl": 4.0, "ox": 0.0}, true)
 			if f.cfg.guard_needs == "weapon":
 				p.merge({"ur": 74.0, "fr": 90.0}, true)
+		"hitstun" when not f.grounded and f.vel.length() > 4.0:
+			_flung(p, f, clock)
+			quick = 26.0
 		"hitstun":
 			var far: float = clampf(f.vel.length() / 9.0, 0.3, 1.0)
 			p.merge({"lean": -34.0 * far, "nod": -26.0 * far, "ur": 60.0 * far, "fr": 100.0 * far, "ul": 80.0 * far, "fl": 110.0 * far, "tr": 30.0 * far, "sr": 10.0, "tl": 50.0 * far, "sl": 14.0, "wp": 60.0}, true)
@@ -260,11 +267,38 @@ func _tugged(p: Dictionary, f, clock: float) -> void:
 	_mix(p, goal, k)
 
 
-func _air(p: Dictionary, vy: float) -> void:
-	if vy < 0.0:
-		p.merge({"lean": 10.0, "tr": -24.0, "sr": -54.0, "tl": 52.0, "sl": -22.0, "ur": 60.0, "fr": 100.0, "ul": -30.0, "fl": 20.0}, true)
-	else:
-		p.merge({"lean": 2.0, "tr": -20.0, "sr": -36.0, "tl": 30.0, "sl": -12.0, "ur": 100.0, "fr": 130.0, "ul": -90.0, "fl": -110.0, "wp": 160.0}, true)
+## In the air one pose flows into the next with the speed: stretched on the way up, gathered at the top,
+## spread out like wings on the way down. The body leans into the flight; a second jump turns a somersault.
+func _air(p: Dictionary, f, clock: float) -> void:
+	const RISE := {"lean": 9.0, "nod": -12.0, "tr": -30.0, "sr": -48.0, "tl": 16.0, "sl": -34.0, "ur": -32.0, "fr": -18.0, "ul": -46.0, "fl": -34.0, "wp": 150.0}
+	const TOP := {"lean": 13.0, "nod": 4.0, "tr": 18.0, "sr": -62.0, "tl": 60.0, "sl": -28.0, "ur": 48.0, "fr": 92.0, "ul": -52.0, "fl": -20.0, "wp": 156.0}
+	const DROP := {"lean": 5.0, "nod": 14.0, "tr": -26.0, "sr": -44.0, "tl": 34.0, "sl": 2.0, "ur": 104.0, "fr": 128.0, "ul": -100.0, "fl": -122.0, "wp": 164.0}
+	var u: float = f.vel.y / 8.0
+	p.merge(TOP, true)
+	_mix(p, RISE if u < 0.0 else DROP, smoothstep(0.0, 1.0, absf(u)))
+	var along: float = clampf(f.vel.x * f.face / 5.0, -1.0, 1.0)
+	var beat := sin(clock * 0.16)
+	p.lean += along * 17.0
+	p.tr -= along * 13.0 - beat * 6.0
+	p.sr -= along * 17.0 - beat * 8.0
+	p.tl -= along * 8.0 + beat * 6.0
+	p.sl -= along * 14.0 + beat * 8.0
+	p.ur += beat * 6.0
+	p.ul -= beat * 6.0
+	if f.flip_t > 0:
+		var turn: float = 1.0 - f.flip_t / 22.0
+		_mix(p, {"lean": 30.0, "nod": 34.0, "tr": 96.0, "sr": -48.0, "tl": 106.0, "sl": -38.0, "ur": 62.0, "fr": 118.0, "ul": 58.0, "fl": 112.0}, sin(turn * PI))
+		p.roll = 360.0 * smoothstep(0.0, 1.0, turn)
+
+
+## Knocked through the air: chest first, arms and legs dragged along behind and flapping.
+func _flung(p: Dictionary, f, clock: float) -> void:
+	var k: float = clampf(f.vel.length() / 10.0, 0.4, 1.0)
+	var way: float = signf(f.vel.x) * f.face if absf(f.vel.x) > 0.5 else -1.0
+	var w := sin(clock * 0.5) * 16.0
+	var v := cos(clock * 0.43) * 16.0
+	_mix(p, {"lean": 38.0 * way, "nod": 20.0 * way, "ur": -96.0 * way + w, "fr": -112.0 * way + v, "ul": -70.0 * way - v, "fl": -92.0 * way - w,
+		"tr": -46.0 * way + v, "sr": -66.0 * way + w, "tl": -14.0 * way - w, "sl": -40.0 * way - v, "wp": -90.0 * way}, k)
 
 
 ## Both legs useless: flat on the belly, pulled along by the arms.
@@ -294,12 +328,12 @@ func _lift(p: Dictionary, f) -> float:
 			p.merge({"ur": reach + 2.0, "fr": reach - 12.0}, true)
 		if f.st > f.LIFT_GRAB + 3:  # nothing there: get up again
 			_mix(p, REST, smoothstep(f.LIFT_GRAB + 3, f.LIFT_DONE - 6, f.st))
-		return 20.0
+		return 36.0
 	if f.holds >= 0 and f.st < f.LIFT_GRAB + 10:  # the weight on the thighs
 		p.merge({"lean": -6.0, "nod": 8.0, "tl": 64.0, "sl": -22.0, "tr": 26.0, "sr": -56.0, "ur": 62.0, "fr": 112.0, "ul": 70.0, "fl": 118.0, "wp": 200.0}, true)
-		return 18.0
+		return 32.0
 	_lift_arms(p, f)
-	return 16.0
+	return 28.0
 
 
 ## Wind up with the whole body, step in, follow through.
@@ -345,14 +379,16 @@ func _mend(p: Dictionary, f, clock: float) -> void:
 
 func _strike(p: Dictionary, f) -> void:
 	var m: Dictionary = f.move
-	var kind: String = "kick" if f.move_id == "kick" else m.get("anim", ANIM[m.cls].get(f.move_id, "slash"))
+	var kind: String = "kick" if f.move_id == "kick" else m.get("anim", ANIM[m.cls].get(m.get("from", f.move_id), "slash"))
 	if kind == "low_kick":
 		kind = "slide"
 	if f.move_id == "kick" and not f.able("legs"):
 		kind = "butt"
 	if kind == "cast" and f.lost.arm_l:  # the other hand does it
 		kind = "slash"
-	if m.cls == "mage" and f.able("off") and not f.me.has("own"):
+	if m.has("from"):
+		glow = Color(Chains.SOUL[1], 0.9)
+	elif m.cls == "mage" and f.able("off") and not f.me.has("own"):
 		var pal := Color("ffc83c")
 		glow = Color(pal, clampf(f.st / float(m.windup), 0.2, 1.0)) if f.st < m.windup + m.active else Color.TRANSPARENT
 	var pair: Array = BLOWS[kind]
@@ -480,11 +516,25 @@ func _arm(s: String, shoulder: Vector2, far: bool) -> void:
 	var elbow: Vector2 = shoulder + _dir(now["u" + s]) * ARM
 	var hand: Vector2 = elbow + _dir(now["f" + s]) * ARM
 	if shine > 0.0 and bare:
-		_c.draw_circle(hand, 9.0, Color(Color("ff4050") if s == "r" else Color("4080ff"), shine))
+		_c.draw_circle(hand, 9.0, Color(Chains.SOUL[1] if look.has("chains") else Color("ff4050") if s == "r" else Color("4080ff"), shine))
 	if s == "r" and not hands_full and not bare:
 		_weapon(hand, now.wp)
 	_bone(shoulder, elbow, 6.0, sleeve)
 	_bone(elbow, hand, 5.0, Color(look.skin).darkened(0.2 if far else 0.0))
+	hands[s] = _spun() * hand - FEET
+	if look.has("chains"):  # an iron cuff, and what is left of the chain
+		var cuff: Vector2 = elbow.lerp(hand, 0.72)
+		var n := (hand - elbow).orthogonal().normalized() * 4.5
+		_c.draw_line(cuff - n * 1.4, cuff + n * 1.4, INK, 7.0)
+		_c.draw_line(cuff - n, cuff + n, Color(look.trim), 4.0)
+		if not chain_out:
+			var p := hand
+			for i in 5:
+				var q := p + Vector2(-sway * 0.045 * flip * (i + 1) * 0.5 + sin(tick_at * 0.09 + i * 0.7) * 0.9, 5.2)
+				q.y = minf(q.y, FEET.y + 1.0) if stage_y else q.y
+				_c.draw_line(p, q, INK, 6.0)
+				_c.draw_line(p, q, Color(look.trim).darkened(0.25 * (i % 2)), 3.4 if i % 2 == 0 else 2.0)
+				p = q
 	_wound(elbow, hand, lv)
 	if s == "r" and fingers:
 		_two_fingers(hand)
@@ -571,24 +621,11 @@ func _head(neck: Vector2, up: Vector2) -> void:
 	_c.draw_circle(at, 11.0, INK)
 	_c.draw_circle(at, 9.0, skin)
 	match look.head:
-		"helm":
-			_fill([flat.call(0, -9), put.call(-6, -20), put.call(-16, -16), put.call(-12, -8)], tint)
-			_c.draw_line(put.call(1, -1), put.call(9, -1), INK, 4.0)
-			_c.draw_line(put.call(5, 2), put.call(5, 7), INK, 2.0)
-			_c.draw_line(flat.call(0, -9), flat.call(0, -3), trim, 3.0)
 		"mask":
 			_fill([flat.call(-9, -5), flat.call(-9, -13), flat.call(-4, -8), flat.call(0, -15), flat.call(4, -8), flat.call(9, -13), flat.call(9, -5)], trim)
 			_c.draw_line(put.call(2, 0), put.call(8, -1), INK, 3.0)
 			_c.draw_rect(Rect2(put.call(5, -1) - Vector2(1, 1), Vector2(2, 2)), Color("ff5040"))
 			_c.draw_line(put.call(3, 5), put.call(8, 5), INK, 1.5)
-		"hood":
-			_fill([flat.call(-9, 6), flat.call(-11, -3), flat.call(-5, -12), put.call(-9, -16), flat.call(5, -12), flat.call(10, -4), put.call(3, -5), put.call(-2, 0), put.call(-4, 8)], tint)
-			_eyes(put)
-		"hat":
-			_fill([put.call(-1, 4), put.call(8, 5), put.call(7, 18), put.call(1, 13)], Color("eef0f6"))
-			_eyes(put)
-			_fill([flat.call(-17, -4), flat.call(-8, -9), put.call(-10, -27), flat.call(8, -9), flat.call(17, -4)], tint)
-			_c.draw_line(flat.call(-9, -8), flat.call(9, -8), trim, 3.0)
 		"knot":  # shaved sides, a knot of dark hair, a band across the brow
 			_fill([flat.call(-9, -3), flat.call(-7, -10), flat.call(0, -12), flat.call(7, -10), flat.call(9, -3)], Color("33202c"), 1.5)
 			_c.draw_circle(put.call(-4, -15), 6.0, INK)
@@ -604,12 +641,15 @@ func _head(neck: Vector2, up: Vector2) -> void:
 			_fill([put.call(5, -9), put.call(9, -8), put.call(12, -15)], Color(look.trim), 1.5)
 			_c.draw_line(put.call(2, -2), put.call(8, -1), INK, 4.0)
 			_c.draw_rect(Rect2(put.call(6, -1) - Vector2(1.5, 1), Vector2(3, 2)), Color("ff4040"))
-		"horns":
-			_fill([put.call(-3, 3), put.call(8, 3), put.call(7, 13), put.call(1, 16), put.call(-3, 10)], Color("d8703c"))
-			_eyes(put)
-			_fill([flat.call(-10, -3), flat.call(-7, -11), flat.call(7, -11), flat.call(10, -3)], trim)
-			for s in [-1, 1]:
-				_fill([flat.call(s * 8, -9), flat.call(s * 15, -12), flat.call(s * 15, -20), flat.call(s * 9, -14)], Color("fff0d0"), 1.5)
+		"veil":  # long pale hair, a strip of cloth over the eyes with one light behind it, an iron collar
+			var blow := maxf(0.0, sway) * 0.16
+			_fill([put.call(3, -12), put.call(-6, -13), put.call(-12, -6), put.call(-13 - blow, 6), put.call(-17 - blow, 19 - blow), put.call(-9 - blow * 0.6, 15), put.call(-6, 21 - blow), put.call(-3, 9), put.call(-3, -3), put.call(6, -6), put.call(10, -3), put.call(9, -9)], Color("e4ecea"), 1.5)
+			_c.draw_line(put.call(-8, -2), put.call(9, -1), INK, 6.0)
+			_c.draw_line(put.call(-8, -2), put.call(9, -1), Color(look.dark).lightened(0.12), 3.6)
+			_c.draw_line(put.call(-9, -2), put.call(-17 - blow, 2 + sin(tick_at * 0.1) * 2.0), Color(look.dark).lightened(0.12), 2.5)
+			_c.draw_circle(put.call(5, -1), 1.8, Chains.SOUL[1])
+			_c.draw_line(flat.call(-6, 9), flat.call(6, 9), INK, 6.0)
+			_c.draw_line(flat.call(-5, 9), flat.call(5, 9), trim, 3.2)
 	if level.head == 1:
 		_c.draw_line(put.call(3, -7), put.call(7, -3), BLOOD, 2.0)
 	elif level.head == 2:
@@ -648,10 +688,6 @@ func _weapon(hand: Vector2, deg: float) -> void:
 			_c.draw_line(_at(hand, d, 4, -8), _at(hand, d, 4, 8), INK, 6.0)
 			_c.draw_line(_at(hand, d, 4, -7), _at(hand, d, 4, 7), Color(look.trim), 3.0)
 			_c.draw_line(_at(hand, d, -7), _at(hand, d, 2), INK, 5.0)
-		"spear":
-			_c.draw_line(_at(hand, d, -26), _at(hand, d, 38), INK, 6.0)
-			_c.draw_line(_at(hand, d, -25), _at(hand, d, 38), Color("a87048"), 3.0)
-			_fill([_at(hand, d, 36, -5), _at(hand, d, 52), _at(hand, d, 36, 5)], metal)
 		"staff":
 			_c.draw_line(_at(hand, d, -26), _at(hand, d, 32), INK, 6.0)
 			_c.draw_line(_at(hand, d, -25), _at(hand, d, 32), Color("a87048"), 3.0)

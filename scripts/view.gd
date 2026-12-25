@@ -8,6 +8,7 @@ const Text := preload("res://scripts/text.gd")
 const Rig := preload("res://scripts/rig.gd")
 const Orbs := preload("res://scripts/orbs.gd")
 const Blades := preload("res://scripts/blades.gd")
+const Chains := preload("res://scripts/chains.gd")
 const Shrine := preload("res://scripts/shrine.gd")
 const Gear := preload("res://scripts/gear.gd")
 const Arena := preload("res://scripts/arena.gd")
@@ -203,13 +204,16 @@ func tick() -> void:
 		if trail[f.id].size() > (6 if fast else 0):
 			trail[f.id].pop_front()
 		if f.state == "hitstun" and f.vel.length() > 6.0:
-			spin[f.id] = spin.get(f.id, 0.0) + signf(f.vel.x) * 0.22
-		else:
-			spin[f.id] = 0.0
+			spin[f.id] = spin.get(f.id, 0.0) + signf(f.vel.x) * clampf(f.vel.length() * 0.018, 0.06, 0.24)
+		else:  # rolls on to its feet instead of snapping upright
+			var on: float = spin.get(f.id, 0.0)
+			spin[f.id] = move_toward(on, roundf(on / TAU) * TAU, 0.34)
 		if f.state == "dash" and clock % 2 == 0:
 			puff(f.pos + Vector2(-f.face * 14, -10 - clock % 7 * 8), Vector2(-f.face, 0), Color(1, 1, 1, 0.8), 10, 4)
 		if f.state == "hitstun" and f.vel.length() > 7.0 and clock % 2 == 0:
 			puff(f.pos + Vector2(0, -36), Vector2.ZERO, Color(1, 1, 1, 0.8), 16, 9)
+		if f.flip_t > 0 and f.flip_t % 3 == 0:  # the air it pushes off in a second jump
+			puff(f.pos + Vector2(0, -20), Vector2(-f.vel.x * 0.1, 0.8), Color(1, 1, 1, 0.55), 14, 4)
 		if f.state == "stumble" and clock % 5 == 0:
 			puff(f.pos, Vector2(-f.push, -0.6), Color("fff0c0"), 14, 5)
 		if f.grounded and clock % 3 == 0 and (f.shove.length() > 1.5 or f.state == "hitstun" and absf(f.vel.x) > 3.0):  # heels scraping
@@ -307,6 +311,20 @@ func _react(e: Dictionary) -> void:
 				puff(e.pos + Vector2(i * 6 - 33, -8 - i % 4 * 9), Vector2((i - 6) * 0.3, -1.2 - i % 3), Color("3a2434") if i % 3 else Color("c83a4a"), 26, 9)
 		"beast_hit":
 			fx.append({"kind": "star", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 8, "col": Color("fff08a"), "r": 24.0})
+			if e.dmg >= 1.0:
+				label(e.pos + Vector2(0, -44), "%d" % roundi(e.dmg), Color("ffd0a0"), 24)
+		"beast_slam":
+			shake = maxf(shake, 6.0)
+			fx.append({"kind": "crack", "pos": e.pos + Vector2(0, -4), "vel": Vector2.ZERO, "age": 0, "life": 22, "col": Color("ff6a70")})
+			for i in 10:
+				puff(e.pos + Vector2(i * 12 - 54, -3), Vector2((i - 5) * 0.35, -1.6 - i % 3), Color("c83a4a") if i % 2 else Color("3a2434"), 20, 7)
+		"steal":
+			var above: int = fx.filter(func(p): return p.age < 5 and p.get("s", "").begins_with("TOOK")).size()
+			label(e.pos + Vector2(0, -122 - 16 * above), "TOOK " + e.name, Chains.SOUL[1], 75)
+			fx.append({"kind": "ring", "pos": e.to + Vector2(0, -40), "vel": Vector2.ZERO, "age": 0, "life": 20, "col": Chains.SOUL[1], "r": 70.0})
+			for i in 14:  # it runs down the chain to him
+				var from: Vector2 = e.to + Vector2(0, -40) + Vector2.from_angle(i * 0.45) * 22.0
+				puff(from, (e.pos + Vector2(0, -44) - from) / 24.0, Chains.SOUL[1 + i % 2], 22 + i % 5, 6)
 		"boom" when e.purple:
 			shake = 20.0
 			bend(e.pos, 1.0, 40)
@@ -451,6 +469,13 @@ func _draw() -> void:
 				shake = maxf(shake, 3.0)
 	for f in world.fighters:
 		_swing(f)
+		if not f.leash.is_empty():
+			var bound: Vector2 = at(world.fighters[f.leash.foe]) + Vector2(0, -40)
+			var hand: Vector2 = at(f) + rigs[f.id].hands.r
+			Chains.line(self, hand, bound, clock + a, 0.0, 3.0, 0.7)
+			Chains.cuff(self, bound, (bound - hand).normalized(), 1.0, 0.8)
+		if not f.stolen.is_empty() and not f.gone():
+			Chains.held(self, at(f), f.stolen.size(), clock + a)
 	for i in world.items:
 		_limb(i, i.pos, i.turn)
 	for f in world.fighters:
@@ -465,6 +490,10 @@ func _draw() -> void:
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	draw_texture_rect(shade, Rect2(0, 0, 1280, 720), false)
 	var to := _screen()
+	for b in world.beasts:  # each has its own life
+		var p: Vector2 = to * (b.pos + b.vel * (a - 1.0) + Vector2(0, -50 if b.kind == "hound" else -80))
+		draw_rect(Rect2(p.x - 32, p.y, 64, 9), INK)
+		draw_rect(Rect2(p.x - 30, p.y + 2, 60 * clampf(b.hp / b.full, 0.0, 1.0), 5), Color.WHITE if b.flash > 4 else tint(b.owner).lightened(0.2))
 	for f in world.fighters:
 		_marker(f, to)
 		_offscreen(f, to)
@@ -498,7 +527,7 @@ func _light_up() -> void:
 	for l in world.lights:
 		_glow(l.pos + Vector2(0, -30), 100.0, Orbs.LIGHT[l.what][1], 0.5 + 0.1 * sin(clock * 0.1))
 	for s in world.shots:
-		var c: Color = {"blue": Orbs.BLUE[1], "red": Orbs.RED[1], "purple": Orbs.PURPLE[1], "cut": Color("ff5a6a"), "cross": Color("ff5a6a")}.get(s.kind, _palette(s.cls)[1])
+		var c: Color = {"blue": Orbs.BLUE[1], "red": Orbs.RED[1], "purple": Orbs.PURPLE[1], "cut": Color("ff5a6a"), "cross": Color("ff5a6a"), "siphon": Chains.SOUL[1], "snare": Chains.SOUL[1]}.get(s.kind, _palette(s.cls)[1])
 		if s.kind in ["trap", "limb", "boom", "arrow"] or s.age < s.get("arm", 0):
 			continue
 		_glow(s.pos + s.vel * (a - 1.0), 60.0 + maxf(s.size.x, s.size.y) * 0.9, c, 0.6)
@@ -639,6 +668,9 @@ func _swing(f) -> void:
 	for i in boxes.size():
 		var b := Rect2(boxes[i].position + at(f) - f.pos, boxes[i].size)
 		var dir: int = f.face if i == 0 else -f.face
+		if f.move.has("chain"):
+			Chains.lash(self, at(f) + rigs[f.id].hands["r" if i == 0 and not f.lost.arm_r or f.lost.arm_l else "l"], b, dir, f.move.angle, (f.st - f.move.windup) / float(f.move.active), clock + a)
+			continue
 		var u: float = (f.st - f.move.windup) / float(f.move.active)
 		var pal := _palette(f.move.cls)
 		var big := 1.0 if not f.move_id in ["throw"] else 0.6
@@ -703,6 +735,10 @@ func _shot(s: Dictionary) -> void:
 				draw_polyline(bolt, Color("fff0ff"), 2.5)
 			Orbs.purple(self, p, s.size.x * 0.62, clock + a)
 		"boom": pass
+		"siphon", "snare":
+			var hand: Vector2 = at(world.fighters[s.owner]) + rigs[s.owner].hands["l" if s.kind == "siphon" and not world.fighters[s.owner].lost.arm_l else "r"]
+			Chains.line(self, hand, p, clock + a, 0.0, 6.0, 1.0 if s.kind == "siphon" else 0.25)
+			Chains.cuff(self, p, Vector2(dir, 0), 0.0, 1.0 if s.kind == "siphon" else 0.3)
 		"cut": Blades.cut(self, p, s.vel, 0.35 * dir * (1 if int(s.n) % 2 else -1), clock + a)
 		"cross":
 			Blades.cut(self, p, s.vel, 0.75, clock + a)
@@ -829,7 +865,7 @@ func _marker(f, to: Transform2D) -> void:
 	Text.put(self, "YOU" if f.id == 0 else "CPU", p + Vector2(0, -24), 17, col.lightened(0.35), 0.5, true, 5)
 	_poly(PackedVector2Array([p + Vector2(-8, -1), p + Vector2(8, -1), p + Vector2(0, 8)]), col)
 	if f.id == 0 and not f.loaded() and f.state == "free" and world.in_reach(f).has("light"):
-		Text.put(self, "U  TAKE", p + Vector2(0, -52), 22, Color("ffe060"), 0.5, true, 7)
+		Text.put(self, "J / U  TAKE", p + Vector2(0, -52), 22, Color("ffe060"), 0.5, true, 7)
 	if f.id != 0 and f.can_be_lifted() and not world.fighters[0].loaded() and world._near(world.fighters[0], f.pos):
 		Text.put(self, "U  LIFT", p + Vector2(0, -52), 22, Color("ffe060"), 0.5, true, 7)
 	if f.state == "held":

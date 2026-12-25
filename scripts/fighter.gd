@@ -9,8 +9,8 @@ const LIMBS := ["head", "torso", "arm_l", "arm_r", "leg_l", "leg_r"]
 const NEAR := {"head": ["torso", "arm"], "torso": ["arm", "head", "leg"], "arm": ["torso", "head"], "leg": ["torso", "arm"]}
 const HALF_W := 15.0
 const TALL := 72.0
-const LIFT_GRAB := 11       ## frames into a lift: the hands close, then it is overhead
-const LIFT_DONE := 28
+const LIFT_GRAB := 5        ## frames into a lift: the hands close, then it is overhead
+const LIFT_DONE := 18
 const HURL_AT := 10
 const HANG := 62.0         ## how far the feet hang below a ledge
 
@@ -59,6 +59,11 @@ var rooted := 0            ## frames pinned to the spot
 var shove := Vector2.ZERO  ## being drawn in or pushed by an orb, on top of its own movement
 var clash := 1.0           ## what is left of a blow after it beat another one
 var aura := 0              ## frames a great healing still shines; looks only
+var brewing := false       ## K itself is still cooling: this windup only leads to what a held K becomes
+var stolen: Array = []     ## moves copied from others, oldest first; two at most, one on each chain
+var last_art := "k"        ## the special used last, which is the one a thief takes
+var leash := {}            ## a chain round someone: {foe, left}
+var flip_t := 0            ## frames left of the somersault of a second jump; looks only
 var hold_t := 0            ## frames a charged move has been held past ready
 var ledge_cd := 0
 var shield := 0.0
@@ -106,7 +111,7 @@ func _build() -> void:
 		cfg.moves[m].cls = cls
 	if bare():
 		for m in t.bare.moves:
-			if m == "ku" and might > 0:
+			if might > 0 and (m == "ku" or me.get("own", {}).has(m)):
 				continue
 			cfg.moves[m] = t.bare.moves[m].duplicate(true)
 			cfg.moves[m].cls = "warrior"
@@ -127,7 +132,7 @@ func _build() -> void:
 	for m in t.shared:
 		cfg.moves[m] = t.shared[m].duplicate(true)
 		cfg.moves[m].cls = cls
-	if cfg.moves.has(move_id):
+	if cfg.moves.has(move_id) and not move.has("from"):  # a copied move is not in the set
 		move = cfg.moves[move_id]
 
 
@@ -172,6 +177,7 @@ func heal() -> void:
 	cool.clear()
 	shell_cd = 0
 	rooted = 0
+	leash = {}
 	shove = Vector2.ZERO
 	mend_cd = 0
 	for l in LIMBS:
@@ -210,7 +216,8 @@ func frail() -> float:
 
 
 func power() -> float:
-	return maxf(t.wounds.min_power, 1.0 - _loss("arm", t.wounds.arm_power_loss))
+	var copy: float = move.echo if state == "attack" and move.has("from") else 1.0
+	return maxf(t.wounds.min_power, 1.0 - _loss("arm", t.wounds.arm_power_loss)) * copy
 
 
 func attack_speed() -> float:
@@ -260,7 +267,29 @@ func able(need: String) -> bool:
 
 
 func can_use(m: String) -> bool:
+	if cfg.moves[m].has("echo") and stolen.is_empty():
+		return false
 	return might >= cfg.moves[m].get("level", 0) and able(cfg.moves[m].needs)
+
+
+## Copy specials of someone else, the last one used first. What was taken, they have to wait for.
+func steal(d, n: int, world) -> void:
+	var from: Array = [d.last_art, "k", "kf", "kd", "ku"].filter(func(m): return d.cfg.moves.has(m) and not d.cfg.moves[m].has("steal") and not d.cfg.moves[m].has("echo"))
+	var had := []
+	for m in from:
+		if had.size() == n or m in had:
+			continue
+		had.append(m)
+		var row: Dictionary = d.cfg.moves[m].duplicate(true)
+		for k in ["fuse", "level", "cooldown"]:
+			row.erase(k)
+		row.from = m
+		row.needs = "arm"  # the chains do it, whatever its owner needed
+		stolen.append(row)
+		d.cool[m] = maxi(d.cool.get(m, 0), int(t.global.robbed))
+		world.event("steal", {"pos": pos, "id": id, "to": d.pos, "name": row.name})
+	while stolen.size() > 2:
+		stolen.pop_front()
 
 
 ## Off the stage for now, or for good.
@@ -350,6 +379,7 @@ func step(inp: Dictionary, world) -> void:
 	shell_cd = maxi(0, shell_cd - 1)
 	rooted = maxi(0, rooted - 1)
 	aura = maxi(0, aura - 1)
+	flip_t = maxi(0, flip_t - 1)
 	for m in cool:
 		cool[m] = maxi(0, cool[m] - 1)
 	rest = maxi(0, rest - 1)
@@ -452,7 +482,9 @@ func _free(inp: Dictionary, world) -> void:
 	if loaded():
 		_carry(inp, world)
 		return
-	if buf.grab > 0:
+	if buf.grab > 0 or _light_at_hand(inp, world):
+		if buf.grab == 0:
+			buf.j = 0
 		buf.grab = 0
 		if grounded and able("arm") and not downed():
 			var got: Dictionary = world.in_reach(self)
@@ -500,6 +532,15 @@ func _free(inp: Dictionary, world) -> void:
 	_walk(inp, 1.0)
 
 
+## J takes an upgrade light too, as long as no rival is near enough to be hit instead.
+func _light_at_hand(inp: Dictionary, world) -> bool:
+	if buf.j == 0 or buf.k > 0 or inp.up or inp.down or not grounded or not able("arm") or downed():
+		return false
+	if world.fighters.any(func(d): return d.id != id and not d.gone() and d.pos.distance_to(pos) < t.lights.fight_first):
+		return false
+	return world.in_reach(self).has("light")
+
+
 func _walk(inp: Dictionary, slow: float) -> void:
 	var g: Dictionary = t.global
 	if rooted > 0:
@@ -545,6 +586,7 @@ func _squat(inp: Dictionary, world) -> void:
 	else:
 		air_jumps -= 1
 		vel.y = -me.air_jump * jump_mult()
+		flip_t = 22
 		if inp.x != 0:
 			vel.x = inp.x * me.air_speed * lerpf(1.0, speed_mult(), 0.5)
 	air_time = 99
@@ -579,12 +621,14 @@ func start(m: String, inp: Dictionary, world) -> bool:
 			world.event("locked", {"pos": pos, "id": id})
 			return false
 	var left: int = cool.get(m, 0)
-	if left > 0:  # a press just before it is ready is kept
+	brewing = left > 0 and inp.get("k_held", false) and cfg.moves[m].has("fuse") and ready(cfg.moves[m].fuse)
+	if left > 0 and not brewing:  # a press just before it is ready is kept
 		if left >= buf.k:
 			buf.k = 0
 			world.event("cooling", {"pos": pos, "id": id})
 		return false
-	cool[m] = int(cfg.moves[m].get("cooldown", 0))
+	if not brewing:
+		cool[m] = int(cfg.moves[m].get("cooldown", 0))
 	if m == "super":
 		meter = 0.0
 		buf.j = 0
@@ -598,6 +642,8 @@ func start(m: String, inp: Dictionary, world) -> bool:
 	set_state("attack")
 	move_id = m
 	move = cfg.moves[m]
+	if m in ["k", "kf", "ku", "kd"]:
+		last_art = m
 	hit_ids = []
 	clash = 1.0
 	connected = false
@@ -611,9 +657,16 @@ func _attack(inp: Dictionary, world) -> void:
 	if early and meter >= 100.0 and move_id != "throw":
 		if (move_id.begins_with("j") and buf.k > 0) or (move_id.begins_with("k") and move_id != "kick" and buf.j > 0):
 			var was := move_id
+			var was_brewing := brewing
 			if start("super", inp, world):
-				cool.erase(was)  # it never went off
+				if not was_brewing:
+					cool.erase(was)  # it never went off
 			return
+	if brewing and (not inp.get("k_held", false) or st >= move.windup and not ready(move.fuse)):
+		brewing = false
+		set_state("free")
+		world.event("cooling", {"pos": pos, "id": id})
+		return
 	if st == int(move.windup) and inp.get("k_held", false):
 		if move.has("fuse") and ready(move.fuse):  # K still down: blue and red become one
 			var into: String = move.fuse
@@ -621,6 +674,15 @@ func _attack(inp: Dictionary, world) -> void:
 			move_id = into
 			move = cfg.moves[into]
 			cool[into] = int(move.cooldown)
+			last_art = into
+			if move.has("echo"):  # the older of the two copies
+				if not brewing:
+					cool.erase("k")
+				var copy: Dictionary = stolen.pop_front()
+				copy.echo = move.echo
+				move = copy
+			brewing = false
+			hit_ids = []
 			hold_t = 0
 			world.event("fuse", {"pos": pos, "id": id})
 			return
@@ -945,6 +1007,7 @@ func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world, at_
 	if vel.y < 0.0:
 		grounded = false
 	stun = int((g.hitstun_base + speed * g.hitstun_per_speed) * (1.0 + w.head_extra_hitstun * wounds.head / 100.0))
+	stun += int(m.get("hold", 0))
 	set_state("hitstun")
 	used_up = false  # being hit off the stage gives the way back again
 	used_side = false

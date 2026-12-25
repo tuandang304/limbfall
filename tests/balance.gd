@@ -3,8 +3,8 @@
 # Date: 2026-12-25
 extends SceneTree
 ## Balance report after a tuning change, CPU against CPU. It judges nothing.
-## Run: godot --headless --path . -s tests/balance.gd [-- valen|bram|...]
-## All five at once, one process each, is much faster than one run without a name.
+## Run: godot --headless --path . -s tests/balance.gd [-- valen|gozo|...]
+## All of them at once, one process each, is much faster than one run without a name.
 
 const World := preload("res://scripts/world.gd")
 const Cpu := preload("res://scripts/cpu.gd")

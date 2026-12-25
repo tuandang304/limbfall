@@ -160,6 +160,10 @@ S["shrine_hum"] = ring(.7 * drive(tone(4.25, 41, None, 1, .01, .5) + .6 * tone(4
 S["fire"] = ring(drive(band(noise(2.25), 90, 1800) * (1 + .4 * band(noise(2.25), 2, 14) * 12) + .5 * band(noise(2.25), 40, 160) * 3, 1.5))
 S["charge"] = ring(.5 * tone(1.25, 220, None, 1, .05, 16) + .6 * band(noise(1.25), 500, 2500) * (.7 + .3 * tone(1.25, 12)))
 S["heal"] = ring(.4 * tone(2.25, 523, None, 1, .006, 4) + .3 * tone(2.25, 784, None, 1, .008, 5) + .2 * band(noise(2.25), 3000, 7000) * (.5 + .5 * tone(2.25, 3)))
+# made last, so the noise in all the others stays the same
+# chains: links falling over each other
+S["chain"] = mix((0, .6, sweep(.3, 900, 3200) * fade(.3, 10)), *[(i * .021 + rng.uniform(0, .008), .5 * .88 ** i, bell(.12, rng.uniform(1700, 3400), 40)) for i in range(11)], (.0, .4, thump(.12, 180, 90, 30)))
+S["steal"] = room(mix((0, .6, tone(.6, 1100, 180, .7, .05, 16) * fade(.6, 4)), (0, .5, sweep(.6, 5000, 500) * swell(.6, .3) * fade(.6, 3)), (.3, .8, bell(.5, 392, 7)), (.36, .6, bell(.5, 587, 7))), .6, .35)
 
 LOOPS = ("sea", "sky_hum", "shrine_hum", "fire", "charge", "heal")
 os.makedirs(OUT, exist_ok=True)

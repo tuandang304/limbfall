@@ -9,7 +9,8 @@ const Cpu := preload("res://scripts/cpu.gd")
 const View := preload("res://scripts/view.gd")
 const Hud := preload("res://scripts/hud.gd")
 const Sound := preload("res://scripts/sound.gd")
-const LEVELS := ["easy", "normal", "hard"]
+const LEVELS := ["easy", "normal", "hard", "practice"]
+const RIVALS := ["stands", "blocks", "jumps", "fights"]  ## what the partner does in practice
 
 var tuning_path := "res://tuning.json"
 var tuning: Dictionary
@@ -28,11 +29,13 @@ var settings_path := "user://settings.cfg"
 var drawn := -1            ## the clock the display was last drawn at
 var screen := "select"
 var row := 0               ## select screen: 0 you, 1 rival, 2 level, 3 fight
-var picks := ["valen", "bram"]
+var picks := ["valen", "gozo"]
 var mouse_on := false      ## the mouse was used last, so show what it points at
 var level := "normal"
 var brains := [null, null]  ## null = the player at the keyboard
 var pressed := {}
+## Practice: what the rival does, whether specials and energy are free, my power, and the damage counted.
+var drill := {"rival": 0, "free": true, "power": 2, "last": 0.0, "sum": 0.0, "hits": 0, "best": 0.0, "seen": 0.0, "calm": 0, "broken": false}
 var over_for := 0
 var length := 0
 var rounds := 0
@@ -97,12 +100,87 @@ static func _differs(old: Variant, new: Variant, at: String) -> String:
 
 func start_fight() -> void:
 	world = World.new(tuning, picks, randi())
-	brains = [null, Cpu.new(1, tuning.cpu[level], randi())]
+	brains = [null, Cpu.new(1, tuning.cpu["normal" if level == "practice" else level], randi())]
+	if level == "practice":
+		world.practice = true
+		_drill_reset()
 	sound.reset()
 	view.reset(world, [0, 1 if picks[0] == picks[1] else 0])
 	screen = "fight"
 	over_for = 0
 	pressed.clear()
+
+
+## Everyone back in place and whole, me at the chosen power.
+func _drill_reset() -> void:
+	for f in world.fighters:
+		if f.held_by >= 0:
+			world.let_go(f, false)
+		f.might = drill.power if f.id == 0 else 2
+		f.stolen.clear()
+		f.item = {}
+		f._build()
+		f.heal()
+		f.pos = Vector2((-1 if f.id == 0 else 1) * 130.0, 0)
+		f.vel = Vector2.ZERO
+		f.face = 1 if f.id == 0 else -1
+		f.set_state("free")
+	for list in [world.shots, world.beasts, world.items]:
+		list.clear()
+	drill.merge({"last": 0.0, "sum": 0.0, "hits": 0, "best": 0.0, "seen": 0.0, "calm": 0, "broken": false}, true)
+
+
+func _drill_set(what: String) -> void:
+	var foe = world.fighters[1]
+	match what:
+		"power":
+			drill.power = (world.fighters[0].might + 1) % 3
+			world.fighters[0].might = drill.power
+			world.fighters[0]._build()
+		"rival": drill.rival = (drill.rival + 1) % RIVALS.size()
+		"free": drill.free = not drill.free
+		"break":
+			drill.broken = true
+			drill.calm = 0
+			for l in ["arm_l", "arm_r", "leg_l", "leg_r"]:
+				foe.wounds[l] = maxf(foe.wounds[l], 80.0)
+		"reset": _drill_reset()
+
+
+## One frame of practice: refill, count, and what the partner does.
+func _drill_step() -> Dictionary:
+	var f = world.fighters[0]
+	var foe = world.fighters[1]
+	if drill.free:
+		f.cool.clear()
+		f.mend_cd = 0
+		f.meter = 100.0
+	var more: float = foe.damage - drill.seen
+	if more > 0.0:
+		if drill.calm > 45:  # they had come to rest: a new combo
+			drill.sum = 0.0
+			drill.hits = 0
+		drill.last = more
+		drill.sum += more
+		drill.hits += 1
+		drill.best = maxf(drill.best, drill.sum)
+	drill.seen = foe.damage
+	drill.calm = 0 if more > 0.0 or foe.state in ["hitstun", "daze", "held"] else drill.calm + 1
+	if drill.calm > (900 if drill.broken else 180) and foe.state in ["free", "block"] and foe._hurt():  # whole again, unless the limbs were broken to be cut
+		foe.heal()
+		drill.broken = false
+		drill.seen = 0.0
+	if drill.rival == 3:
+		return brains[1].think(world)
+	var inp: Dictionary = Cpu.blank()
+	if drill.rival == 1:
+		foe.shield = foe.cfg.guard_max
+		inp.block = true
+	elif drill.rival == 2:
+		inp.jump = foe.grounded and foe.state == "free" and world.frame % 20 == 0
+	if absf(foe.pos.x) > tuning.stage.half_width - 30.0 or not foe.grounded and absf(foe.pos.x) > 300.0:  # comes back
+		brains[1]._recover(foe, inp, tuning.stage.half_width)
+	return inp
 
 
 func _keep() -> void:
@@ -134,6 +212,7 @@ func act(what: String) -> void:
 			pressed.clear()
 		"select": screen = "select"
 		"quit": get_tree().quit()
+		"drill": _drill_set(what.get_slice(":", 1))
 		"side": row = int(what.get_slice(":", 1))
 		"level": level = what.get_slice(":", 1)
 		"pick":
@@ -183,15 +262,17 @@ func _input(e: InputEvent) -> void:
 			elif k in [KEY_S, KEY_DOWN]:
 				row = (row + 1) % 4
 			elif k in [KEY_A, KEY_LEFT, KEY_D, KEY_RIGHT]:
-				var by := 1 if k in [KEY_D, KEY_RIGHT] else 2
+				var by := 1 if k in [KEY_D, KEY_RIGHT] else -1
 				if row == 2:
-					level = LEVELS[(LEVELS.find(level) + by) % 3]
+					level = LEVELS[posmod(LEVELS.find(level) + by, LEVELS.size())]
 				elif row < 2:
 					var people: Array = tuning.fighters.keys()
-					picks[row] = people[(people.find(picks[row]) + (1 if by == 1 else people.size() - 1)) % people.size()]
+					picks[row] = people[posmod(people.find(picks[row]) + by, people.size())]
 		"fight":
 			if k == KEY_ESCAPE:
 				screen = "pause"
+			if world.practice and k >= KEY_1 and k <= KEY_5:
+				act("drill:" + ["power", "rival", "free", "break", "reset"][k - KEY_1])
 			pressed[k] = true
 		"pause":
 			if k == KEY_ESCAPE:
@@ -250,7 +331,7 @@ func _physics_process(_delta: float) -> void:
 	var inputs := []
 	for i in 2:
 		var ready: bool = world.frame >= 60 and not world.over
-		var inp: Dictionary = _keys() if brains[i] == null else brains[i].think(world)
+		var inp: Dictionary = _keys() if brains[i] == null else _drill_step() if world.practice else brains[i].think(world)
 		inputs.append(inp if ready else Cpu.blank())
 	view.remember()
 	world.step(inputs)

@@ -84,17 +84,15 @@ func _bar(r: Rect2, u: float, c: Color) -> void:
 		_card(Rect2(r.position, Vector2(maxf(r.size.y, r.size.x * minf(u, 1.0)), r.size.y)), c, int(r.size.y / 2))
 
 
-## A class name with its sign.
-func _chip(cls: String, at: Vector2, on: bool, tag := "") -> float:
+## A class name with its sign. The main class (on) stands out in its colour, the other stays grey.
+func _chip(cls: String, at: Vector2, on: bool) -> float:
 	var cfg: Dictionary = main.tuning.classes[cls]
 	var c := Color(cfg.color)
-	var w := 40 + Text.width(cfg.name, 15, true) + (Text.width(tag, 11, true) + 8 if tag != "" else 0.0)
-	_card(Rect2(at, Vector2(w, 28)), c.darkened(0.25) if on else Color(1, 1, 1, 0.08), 14)
+	var w := 40 + Text.width(cfg.name, 15, true)
+	_card(Rect2(at, Vector2(w, 28)), c.darkened(0.25) if on else Color(1, 1, 1, 0.08), 14, c.lightened(0.45) if on else Color.TRANSPARENT)
 	var ink := Color.WHITE if on else DIM
 	Gear.icon(self, cls, at + Vector2(16, 14), 9, ink)
 	Text.put(self, cfg.name, at + Vector2(30, 5), 15, ink, 0.0, true)
-	if tag != "":
-		Text.put(self, tag, at + Vector2(w - 10, 8), 11, Color(ink, 0.75), 1.0, true)
 	return w
 
 
@@ -124,8 +122,10 @@ func _fight() -> void:
 	for f in w.fighters:
 		_plate(f, f.id == 1)
 	if w.frame < 130:
-		Text.put(self, "READY" if w.frame < 70 else "FIGHT!", Vector2(640, 215), 64, GOLD, 0.5, true, 14)
-	if w.frame < 600 and main.rounds == 0 and main.screen == "fight":
+		Text.put(self, "PRACTICE" if w.practice else "READY" if w.frame < 70 else "FIGHT!", Vector2(640, 215), 64, GOLD, 0.5, true, 14)
+	if w.practice:
+		_drill()
+	elif w.frame < 600 and main.rounds == 0 and main.screen == "fight":
 		var row := [["A", "D"], "Move", ["SPACE"], "Jump", ["J"], "Attack", ["K"], "Special", ["L"], "Block", ["U"], "Take, throw", ["S", "L"], "Heal", ["SHIFT"], "Dash", ["ESC"], "All moves"]
 		_card(Rect2(48, 662, 1184, 42), Color(BASE, 0.82), 21)
 		var x := 66.0
@@ -136,6 +136,21 @@ func _fight() -> void:
 			else:
 				Text.put(self, part, Vector2(x + 2, 672), 16)
 				x += Text.width(part, 16) + 22
+
+
+## Training: what the keys 1 to 5 change, and what the blows add up to.
+func _drill() -> void:
+	var d: Dictionary = main.drill
+	var x := 48.0
+	for b in [["1", "Power %d" % main.world.fighters[0].might, "power"], ["2", "Rival " + main.RIVALS[d.rival], "rival"], ["3", "No waiting: %s" % ("on" if d.free else "off"), "free"], ["4", "Break their limbs", "break"], ["5", "Reset", "reset"]]:
+		var r := Rect2(x, 662, 60 + Text.width(b[1], 16), 42)
+		buttons.append([r, "drill:" + b[2]])
+		_card(r, LIFT if _over(r) else Color(BASE, 0.86), 21)
+		_key(b[0], Vector2(x + 12, 669))
+		Text.put(self, b[1], Vector2(x + 46, 672), 16)
+		x += r.size.x + 10
+	_card(Rect2(x, 662, 1232 - x, 42), Color(BASE, 0.86), 21)
+	Text.put(self, "Hit %.1f   ·   Combo %d, %.1f   ·   Best %.1f" % [d.last, d.hits, d.sum, d.best], Vector2((x + 1232) / 2.0, 672), 16, GOLD, 0.5)
 
 
 func _plate(f, right: bool) -> void:
@@ -162,7 +177,7 @@ func _plate(f, right: bool) -> void:
 	var cx := tx
 	cx += _chip(f.me.main, Vector2(cx, 58), true) + 6
 	if f.me.sub != "":
-		_chip(f.me.sub, Vector2(cx, 58), true)
+		_chip(f.me.sub, Vector2(cx, 58), false)
 	var full: bool = f.meter >= 100.0
 	_bar(Rect2(tx, 98, 236, 14), f.meter / 100.0, Color.WHITE if full and main.view.clock / 8 % 2 == 0 else GOLD if full else Color("6f8cff"))
 	Text.put(self, "SUPER READY  J+K" if full else "ENERGY", Vector2(tx + 118, 98), 11, BASE if full else Color(1, 1, 1, 0.75), 0.5, true)
@@ -204,7 +219,7 @@ func _plate(f, right: bool) -> void:
 ## Moves that take time to come back, and healing. A full chip is ready.
 func _cooling(f, x: float) -> void:
 	var all := []
-	for k in [["K", "k"], ["SIDE K", "kf"], ["S+K", "kd"], ["HOLD K", "kp"]]:
+	for k in [["K", "k"], ["SIDE K", "kf"], ["S+K", "kd"], ["HOLD K" if f.stolen.is_empty() else f.stolen[0].name, "kp"]]:
 		if not f.cfg.moves.has(k[1]):
 			continue
 		var wait: float = f.cfg.moves[k[1]].get("cooldown", 0)
@@ -219,7 +234,11 @@ func _cooling(f, x: float) -> void:
 		_card(r, Color(BASE, 0.82), 12)
 		if a[4]:
 			_card(Rect2(r.position, Vector2(maxf(24, w * (1.0 - a[1] / a[2])), 24)), Color(a[3], 0.75 if ok else 0.25), 12)
-		Text.put(self, a[0] if a[1] == 0 else "%s  %.1f" % [a[0], a[1] / 60.0], r.get_center() - Vector2(0, 8), 13, Color.WHITE if ok else DIM, 0.5, true)
+		var s: String = a[0] if a[1] == 0 else "%s  %.1f" % [a[0], a[1] / 60.0]
+		var big := 13
+		while big > 8 and Text.width(s, big, true) > w - 10.0:  # the name of a copied move can be long
+			big -= 1
+		Text.put(self, s, r.get_center() - Vector2(0, big * 0.62), big, Color.WHITE if ok else DIM, 0.5, true)
 
 
 ## The body, seen from the front: green, yellow, red, outline only when gone. It empties as it is worn down.
@@ -261,14 +280,14 @@ func _select() -> void:
 	for i in people.size():
 		_tile(people[i], Rect2(x0 + i * (w + 12), 452, w, 146))
 	Text.put(self, "CPU level", Vector2(40, 636), 18, DIM)
-	for i in 3:
+	for i in main.LEVELS.size():
 		var l: String = main.LEVELS[i]
-		var r := Rect2(136 + i * 118, 624, 112, 46)
+		var r := Rect2(136 + i * 102, 624, 96, 46)
 		buttons.append([r, "level:" + l])
 		var on: bool = main.level == l
 		_card(r, Color("5470e8") if on else LIFT.lightened(0.15) if _over(r) else LIFT, 12, GOLD if on and main.row == 2 else Color.TRANSPARENT, 3)
 		Text.put(self, l.capitalize(), r.get_center() - Vector2(0, 12), 19, Color.WHITE if on else DIM, 0.5, true)
-	var hx := 524.0
+	var hx := 568.0
 	for part in [["A", "D"], "Change", ["W", "S"], "Next row", ["J"], "Fight"]:
 		if part is Array:
 			for k in part:
@@ -299,16 +318,15 @@ func _person(side: int, r: Rect2) -> void:
 	for i in 2:
 		var cls: String = row.main if i == 0 else row.sub
 		var y := 98 + i * 58
-		_card(Rect2(p + Vector2(0, y), Vector2(276, 52)), LIFT, 12)
 		if cls == "":
-			Text.put(self, "No second class", p + Vector2(14, y + 16), 16, DIM)
 			continue
 		var cfg: Dictionary = main.tuning.classes[cls]
-		_card(Rect2(p + Vector2(8, y + 8), Vector2(36, 36)), Color(cfg.color).darkened(0.2), 10)
-		Gear.icon(self, cls, p + Vector2(26, y + 26), 12, Color.WHITE)
-		Text.put(self, cfg.name, p + Vector2(54, y + 7), 18, Color.WHITE, 0.0, true)
-		Text.put(self, cfg.note, p + Vector2(54, y + 29), 13, DIM)
-		Text.put(self, "MAIN CLASS" if i == 0 else "SECOND CLASS", p + Vector2(266, y + 10), 11, GOLD if i == 0 else DIM, 1.0, true)
+		var c := Color(cfg.color)
+		_card(Rect2(p + Vector2(0, y), Vector2(276, 52)), c.darkened(0.45) if i == 0 else Color(LIFT, 0.45), 12, c if i == 0 else Color.TRANSPARENT)
+		_card(Rect2(p + Vector2(8, y + 8), Vector2(36, 36)), c.darkened(0.15 if i == 0 else 0.6), 10)
+		Gear.icon(self, cls, p + Vector2(26, y + 26), 13 if i == 0 else 10, Color.WHITE if i == 0 else DIM)
+		Text.put(self, cfg.name, p + Vector2(54, y + (5 if i == 0 else 9)), 22 if i == 0 else 15, Color.WHITE if i == 0 else DIM, 0.0, true)
+		Text.put(self, cfg.note, p + Vector2(54, y + 30), 13, Color(1, 1, 1, 0.8) if i == 0 else Color(DIM, 0.8))
 	var bars := [["Speed", row.run / 5.6], ["Weight", (row.weight - 0.6) / 0.68], ["Jump", (row.jump - 8.0) / 3.0]]
 	for i in 3:
 		Text.put(self, bars[i][0], p + Vector2(0, 220 + i * 26), 15, DIM)
@@ -375,7 +393,7 @@ func _moves(f, r: Rect2) -> void:
 		_key(rows[i][0], Vector2(r.position.x + 16, y))
 		Gear.icon(self, m.cls, Vector2(r.position.x + 134, y + 13), 9, Color(main.tuning.classes[m.cls].color))
 		Text.put(self, m.name.capitalize(), Vector2(r.position.x + 156, y - 1), 18, Color.WHITE if ok else LEVEL_COLOR[3])
-		Text.put(self, "needs power light %d" % m.level if locked else NEEDS[m.needs], Vector2(r.position.x + 370, y + 3), 14, DIM if ok else LEVEL_COLOR[2])
+		Text.put(self, "needs power light %d" % m.level if locked else "nothing copied yet" if m.has("echo") and f.stolen.is_empty() else NEEDS[m.needs], Vector2(r.position.x + 370, y + 3), 14, DIM if ok else LEVEL_COLOR[2])
 		var info: String = "beats block" if rows[i][1] == "throw" else "hits the " + {"torso": "body"}.get(m.part, m.part)
 		var c := DIM
 		if m.has("realm"):
@@ -384,6 +402,12 @@ func _moves(f, r: Rect2) -> void:
 			info = "hold K until it comes"
 		elif m.has("beasts"):
 			info = "a hound and a guard"
+		elif m.has("steal"):
+			info = "copies %s" % ("a special" if m.steal == 1 else "two specials")
+		elif m.has("echo"):
+			info = "the oldest copy, two at most"
+		elif m.has("tug"):
+			info = "drags them in, cuts a broken arm"
 		elif m.has("boom") and m.boom.has("self"):
 			info = "blast hits you too"
 		elif m.has("sever"):
