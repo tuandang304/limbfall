@@ -47,6 +47,7 @@ func step(inputs: Array) -> void:
 	for i in fighters.size():
 		fighters[i].step(inputs[i], self)
 	_holding()
+	_clashes()
 	_melee()
 	_fields()
 	_step_shots()
@@ -63,7 +64,7 @@ func _melee() -> void:
 			for d in fighters:
 				if d.id != a.id and not a.hit_ids.has(d.id) and box.intersects(d.hurtbox()):
 					a.hit_ids.append(d.id)
-					hits.append([a, d, a.move, a.move_id, a.power()])
+					hits.append([a, d, a.move, a.move_id, a.power() * a.clash])
 	for h in hits:
 		var a = h[0]
 		var d = h[1]
@@ -76,6 +77,50 @@ func _melee() -> void:
 			d.meter = minf(100.0, d.meter + 15.0)
 		elif res != "none":
 			_landed(a, d, h[2], h[4], res)
+			if res == "block" and d.state == "block" and d.me.get("untouched", false):
+				a.shove = Vector2(-dir * 5.0, 0)
+
+
+# ---- specials meeting ------------------------------------------------------
+func _tier(f, m: String) -> int:
+	return int(t.clash.tier[m]) + int(f.might == 2)
+
+
+## Shots and special blows of two fighters that touch: equal ones cancel out,
+## a stronger one swallows the other and goes on weaker.
+func _clashes() -> void:
+	var all := []  # [rect, tier, owner, shot or null]
+	for s in shots:
+		if not s.kind in ["trap", "boom"] and s.age >= s.arm and s.life > 0:
+			all.append([Rect2(s.pos - s.size / 2.0, s.size), s.tier, s.owner, s])
+	for f in fighters:
+		if f.move_id in ["k", "kf", "kd", "super"]:
+			for box in f.melee_boxes():
+				all.append([box, _tier(f, f.move_id), f.id, null])
+	for i in all.size():
+		for j in range(i + 1, all.size()):
+			var a: Array = all[i]
+			var b: Array = all[j]
+			if a[2] == b[2] or a[1] < 0 or b[1] < 0 or not a[0].intersects(b[0]):
+				continue
+			event("clash", {"pos": a[0].intersection(b[0]).get_center(), "even": a[1] == b[1]})
+			var low: int = mini(a[1], b[1])
+			for c in [a, b]:
+				if c[1] == low:
+					c[1] = -1  # spent
+					if c[3] != null:
+						c[3].life = 0
+						c[3].spent = true
+					elif fighters[c[2]].state == "attack":
+						var f = fighters[c[2]]
+						f.stun = int(t.clash.recoil)
+						f.vel = Vector2(-f.face * 4.0, f.vel.y)
+						f.push = -f.face
+						f.set_state("hitstun")
+				elif c[3] != null:
+					c[3].power *= t.clash.keep
+				else:
+					fighters[c[2]].clash *= t.clash.keep
 
 
 # ---- lifting and throwing -------------------------------------------------
@@ -286,7 +331,7 @@ func _shoot(f, s: Dictionary, aim: float, p: Vector2, big: float, strong: float)
 		"n": shot_count,
 		"kind": s.kind, "cls": f.move.cls, "pos": p, "vel": Vector2(cos(aim) * f.face, -sin(aim)) * s.speed, "face": f.face,
 		"owner": f.id, "move": f.move, "id": f.move_id, "life": int(s.life), "age": 0, "arm": int(s.get("arm", 0)),
-		"size": Vector2(s.w, s.h) * big, "power": f.power() * strong, "pierce": s.get("pierce", false), "hits": [],
+		"size": Vector2(s.w, s.h) * big, "power": f.power() * strong, "tier": _tier(f, f.move_id), "pierce": s.get("pierce", false), "hits": [],
 	})
 
 
@@ -297,16 +342,14 @@ func _step_shots() -> void:
 		s.pos += s.vel
 		if s.move.has("shot"):
 			s.vel *= s.move.shot.get("drag", 1.0)
-			if s.move.shot.get("eats", false):
-				for o in shots:
-					if o.owner != s.owner and Rect2(s.pos - s.size / 2.0, s.size).intersects(Rect2(o.pos - o.size / 2.0, o.size)):
-						o.life = 0
 		if s.kind == "trap":
 			_drop_trap(s)
 		var alive: bool = s.age < s.life and absf(s.pos.x) < t.stage.blast_x
 		if alive and s.age >= s.arm:
 			var box := Rect2(s.pos - s.size / 2.0, s.size)
 			for d in fighters:
+				if alive and d.id != s.owner and _stopped_short(s, d):
+					alive = false
 				if not alive or d.id == s.owner or s.hits.has(d.id) or not box.intersects(d.hurtbox()):
 					continue
 				if d.invuln > 0 or d.gone():
@@ -330,11 +373,26 @@ func _step_shots() -> void:
 					alive = false
 		if alive:
 			keep.append(s)
-		elif s.move.has("boom") and s.kind != "boom":
+		elif s.move.has("boom") and s.kind != "boom" and not s.has("spent"):
 			keep.append(_boom(s))
 		elif s.has("item"):
 			_drop(s.item, s.pos, Vector2(-signf(s.vel.x) * 1.5, -3.0))
 	shots = keep
+
+
+## Against an untouched guard a flying shot runs slower and slower and never arrives.
+func _stopped_short(s: Dictionary, d) -> bool:
+	if not (d.state == "block" and d.me.get("untouched", false)) or s.kind in ["trap", "boom"] or s.vel == Vector2.ZERO:
+		return false
+	var to: Vector2 = d.pos + Vector2(0, -40) - s.pos
+	if to.length() > 95.0 + s.size.x / 2.0 or s.vel.dot(to) <= 0.0:
+		return false
+	s.vel *= 0.72
+	if s.vel.length() > 0.7:
+		return false
+	s.spent = true
+	d.take_hit(s.move, s.id, s.face, s.power, self)
+	return true
 
 
 func _boom(s: Dictionary) -> Dictionary:
@@ -361,7 +419,7 @@ func _fields() -> void:
 			var to: Vector2 = s.pos - f.pos - Vector2(0, -36)
 			if to.length() < row.radius and to.length() > 12.0:
 				var k: float = row.pull * (1.0 - 0.6 * to.length() / row.radius) * (0.35 if f.state == "block" else 1.0) / f.me.weight
-				f.shove = (f.shove + to.normalized() * k).limit_length(6.0)
+				f.shove = (f.shove + to.normalized() * k).limit_length(10.0)
 		for i in items:
 			var to: Vector2 = s.pos - i.pos
 			if to.length() < row.radius and to.length() > 12.0:

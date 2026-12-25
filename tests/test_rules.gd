@@ -70,6 +70,8 @@ func _init() -> void:
 		_healing()
 		_upgrades()
 		_orbs()
+		_clash()
+		_untouched()
 		t.global.stray = stray
 		_straying()
 	for c in CLASSES:
@@ -386,6 +388,58 @@ func _orbs() -> void:
 	w.fighters[0].lost.leg_r = true
 	play(w, 12, {"block": true, "down": true})
 	check(w.fighters[0].wounds.torso <= 70.0 - t.fighters.gozo.peak.mend.surge and not w.fighters[0].lost.arm_l and not w.fighters[0].lost.leg_r and w.fighters[0].mend_cd > 1000, "S+L at power 2 heals and regrows at once, then a long wait")
+
+
+func _versus(a: String, b: String, la: int, lb: int, gap := 300.0):
+	var w = World.new(t, [a, b])
+	for i in 2:
+		w.fighters[i].pos.x = [-gap / 2, gap / 2][i]
+		for n in [la, lb][i]:
+			w.fighters[i].gain("might")
+	return w
+
+
+func _clash() -> void:
+	var w = _versus("orrin", "orrin", 1, 1)
+	play(w, 60, {"k": true}, {"k": true})
+	check(w.shots.is_empty() and w.fighters[0].damage == 0.0 and w.fighters[1].damage == 0.0, "two equal shots cancel out")
+	check(w.events.filter(func(e): return e.kind == "clash" and e.even).size() == 1, "once")
+	w = _versus("valen", "orrin", 2, 1)
+	play(w, 70, {"k": true}, {"k": true})
+	var full: float = w.fighters[0].cfg.moves.k.dmg
+	check(w.fighters[0].damage == 0.0 and is_equal_approx(w.fighters[1].damage, full * t.clash.keep), "the higher one goes through, weaker: %s of %s" % [w.fighters[1].damage, full])
+	w = _versus("bram", "orrin", 1, 1, 230.0)
+	play(w, 12, {"k": false}, {"k": true})
+	play(w, 40, {"k": true, "x": 1})
+	check(w.events.any(func(e): return e.kind == "clash") and w.fighters[0].damage == 0.0 and w.shots.is_empty(), "a strong blade special cuts a plain fireball down")
+	w = _versus("gozo", "orrin", 2, 2, 420.0)
+	play(w, 45, {"k": true, "k_held": true})
+	play(w, 90, {}, {"k": true})
+	check(w.fighters[0].damage == 0.0 and w.fighters[1].damage > 0.0, "purple swallows a power 2 fireball")
+
+
+## Gozo's guard: nothing arrives, not even a throw, until the guard runs out.
+func _untouched() -> void:
+	var w = _versus("gozo", "wren", 1, 1, 260.0)
+	play(w, 10, {"block": true})
+	var closest := 999.0
+	w.fighters[1].buf.k = 5
+	for i in 70:
+		play(w, 1, {"block": true})
+		for s in w.shots:
+			closest = minf(closest, absf(s.pos.x - w.fighters[0].pos.x))
+	check(w.fighters[0].damage == 0.0 and closest > 40.0 and w.shots.is_empty() and w.fighters[0].state == "block", "an arrow slows and stops short: %.0f px" % closest)
+	w = _versus("gozo", "bram", 1, 1, 40.0)
+	play(w, 10, {"block": true})
+	var x: float = w.fighters[0].pos.x
+	w.fighters[0].take_hit(w.fighters[1].cfg.moves.throw, "throw", -1, 1.0, w)
+	check(w.fighters[0].damage == 0.0 and w.fighters[0].state == "block", "a throw does not reach either")
+	play(w, 3, {"block": true})
+	check(w.fighters[0].pos.x == x, "and nothing moves him")
+	var broke := false
+	for i in 40:
+		broke = broke or w.fighters[0].take_hit(w.fighters[1].cfg.moves.kf, "kf", -1, 1.0, w) == "break"
+	check(broke, "but the guard does run out")
 
 
 func _straying() -> void:

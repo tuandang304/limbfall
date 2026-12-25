@@ -176,7 +176,7 @@ func _keys() -> Dictionary:
 	inp.k_held = held.call(KEY_K)
 	inp.jump = pressed.has(KEY_W) or pressed.has(KEY_SPACE)
 	inp.dash = pressed.has(KEY_SHIFT)
-	inp.grab = pressed.has(KEY_H)
+	inp.grab = pressed.has(KEY_U)
 	pressed.clear()
 	return inp
 

@@ -126,7 +126,7 @@ func _fight() -> void:
 	if w.frame < 130:
 		Text.put(self, "READY" if w.frame < 70 else "FIGHT!", Vector2(640, 215), 64, GOLD, 0.5, true, 14)
 	if w.frame < 600 and main.rounds == 0 and main.screen == "fight":
-		var row := [["A", "D"], "Move", ["SPACE"], "Jump", ["J"], "Attack", ["K"], "Special", ["L"], "Block", ["H"], "Take, throw", ["S", "L"], "Heal", ["SHIFT"], "Dash", ["ESC"], "All moves"]
+		var row := [["A", "D"], "Move", ["SPACE"], "Jump", ["J"], "Attack", ["K"], "Special", ["L"], "Block", ["U"], "Take, throw", ["S", "L"], "Heal", ["SHIFT"], "Dash", ["ESC"], "All moves"]
 		_card(Rect2(48, 662, 1184, 42), Color(BASE, 0.82), 21)
 		var x := 66.0
 		for part in row:
@@ -348,7 +348,7 @@ func _pause() -> void:
 	_button(Rect2(92, 206, 220, 54), "restart", "Restart")
 	_button(Rect2(92, 270, 220, 54), "select", "Change fighters")
 	_button(Rect2(92, 334, 220, 54), "full", "Full screen")
-	var tips := [["L"], "Block. In time: parry", ["L", "A/D"], "Roll", ["SPACE"], "Again in the air", ["S", "SPACE"], "Drop down", ["H"], "Take, lift, throw", ["F5"], "Reload tuning.json"]
+	var tips := [["L"], "Block. In time: parry", ["L", "A/D"], "Roll", ["SPACE"], "Again in the air", ["S", "SPACE"], "Drop down", ["U"], "Take, lift, throw", ["F5"], "Reload tuning.json"]
 	var y := 412.0
 	for i in range(0, tips.size(), 2):
 		var x := 92.0

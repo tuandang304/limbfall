@@ -31,7 +31,7 @@ godot --path .
 |---|---|
 | A D, W or Space, S | move, jump (twice), crouch, or with jump drop through a platform |
 | J, K, L, Shift | attack, special, block, dash |
-| H | take an upgrade light, lift a rival who cannot stand, or pick up a limb; H again throws it (hold a direction, W up, S down) |
+| U | take an upgrade light, lift a rival who cannot stand, or pick up a limb; U again throws it (hold a direction, W up, S down) |
 | S+L (hold) | stand still and heal; mages also grow limbs back; a hit breaks it off |
 | direction + J or K | another move |
 | L+J, L+side, J+K | throw, roll, super (full bar) |
@@ -71,3 +71,5 @@ Third play (2026-12-25): shots could be spammed, picking up looked stiff, a body
 Fourth build (2026-12-25), by machine only: everyone now starts bare-handed and takes upgrade lights; Gozo added. CPU against CPU (108 matches) the middle match is about 3.5 to 4.5 minutes. Whoever reaches power 2 first wins about 63% of the time; it was 77% before a light fell for whoever lost a life. Gozo wins about 63%, a little strong.
 
 After that build was played: shots, healing and dash come back about a quarter sooner, and every move recovers about 15% faster, because the fight felt delayed.
+
+Fifth build (2026-12-25), by machine only: specials that touch cancel out, or the higher one swallows the lower and goes on at 70% (`clash` in `tuning.json`). Gozo's orbs pull, push and hit much harder, his guard stops everything short, and he heals in mid-air. He now wins about 73% of CPU matches against the others (22 of 30), up from about 63%: strong on purpose, not yet balanced.

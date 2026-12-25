@@ -119,7 +119,7 @@ func _moves() -> void:
 
 ## Upgrades and Gozo: lights, orbs, the pull, the push, purple and the backfire.
 func _gozo() -> void:
-	for what in ["bare", "lights", "take", "blue-charge", "blue", "blue-pull", "red", "red-push", "merge1", "merge2", "charged", "purple", "backfire", "twin", "surge", "armor", "peak-bram", "peak-wren"]:
+	for what in ["bare", "lights", "take", "blue-charge", "blue", "blue-pull", "red", "red-push", "merge1", "merge2", "charged", "purple", "backfire", "twin", "surge", "aura", "guard", "guard-hit", "clash", "armor", "peak-bram", "peak-wren"]:
 		begin(what.get_slice("-", 1) if what.begins_with("peak") else "gozo", "torv")
 		var w = main.world
 		w.next_light = 100000
@@ -165,6 +165,23 @@ func _gozo() -> void:
 				f.wounds.torso = 60.0
 				f.lost.arm_l = true
 				run(12, {"block": true, "down": true})
+			"aura":
+				f.wounds.torso = 60.0
+				run(12, {"block": true, "down": true})
+				run(40)
+			"guard": run(30, {"block": true})
+			"guard-hit":
+				run(12, {"block": true})
+				d.pos.x = f.pos.x + 60
+				run(13, {"block": true}, {"j": true})
+			"clash":
+				d.pos.x = 190
+				run(24, {"k": true}, {"k": true})
+				for i in 20:
+					if w.shots.size() < 2:
+						break
+					run(1)
+				run(3)
 			"armor":
 				f.gain("armor")
 				f.gain("armor")
@@ -305,7 +322,10 @@ func _states() -> void:
 
 ## Real speed on this machine: 6 seconds of CPU against CPU.
 func _fps() -> void:
-	begin("orrin", "bram", true)
+	begin("gozo", "gozo", true)
+	for f in main.world.fighters:
+		f.gain("might")
+		f.gain("might")
 	main.view.still = false
 	main.set_physics_process(true)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)

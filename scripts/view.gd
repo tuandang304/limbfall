@@ -120,6 +120,8 @@ func tick() -> void:
 			var way := signf(f.shove.x if f.shove.length() > 1.5 else f.vel.x)
 			puff(f.pos + Vector2(-way * 10, -2), Vector2(-way * 1.2, -0.9), Color("fff0c0"), 18, 6)
 			fx.append({"kind": "chip", "pos": f.pos, "vel": Vector2(-way * 2.0, -2.4), "g": 0.25, "age": 0, "life": 14, "col": Color("f8c848")})
+		if f.shove.length() > 2.0 and clock % 2 == 0:  # torn along by an orb
+			fx.append({"kind": "streak", "pos": f.pos + Vector2(sin(clock * 1.9) * 16, -14 - clock * 13 % 60), "vel": f.shove * 0.5, "age": 0, "life": 10, "col": Color(1, 1, 1, 0.85), "way": f.shove * 5.0})
 		if f.state == "mend" and f.st > f.mender.start and clock % 5 == 0:
 			var up_by := Vector2(sin(clock * 1.7) * 22, 0)
 			fx.append({"kind": "plus", "pos": f.pos + up_by, "vel": Vector2(0, -1.5), "age": 0, "life": 36, "col": Color("7af0a0")})
@@ -191,11 +193,19 @@ func _react(e: Dictionary) -> void:
 			label(e.pos + Vector2(0, -80), "BACKFIRE!", Color("ff5a50"), 80)
 			for i in 3:
 				fx.append({"kind": "boom", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 22 + i * 9, "col": Color.WHITE, "r": 90.0 + i * 40, "pal": Orbs.PURPLE})
+		"clash":
+			shake = maxf(shake, 9.0)
+			label(e.pos + Vector2(0, -50), "CLASH!" if e.even else "OVERPOWERED", Color("fff08a"), 40)
+			fx.append({"kind": "star", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 14, "col": Color("fff08a"), "r": 64.0 if e.even else 40.0})
+			fx.append({"kind": "ring", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 18, "col": Color.WHITE, "r": 110.0 if e.even else 70.0})
+			for i in 14:
+				fx.append({"kind": "chip", "pos": e.pos, "vel": Vector2.from_angle(i * 0.45) * (4.0 + i % 3 * 2), "g": 0.15, "age": 0, "life": 22, "col": Color("fff08a") if i % 2 else Color.WHITE})
 		"fuse": shake = maxf(shake, 3.0)
 		"surge":
 			label(e.pos + Vector2(0, -126), "WHOLE AGAIN", Color("7af0a0"), 80)
 			for i in 2:
 				fx.append({"kind": "boom", "pos": e.pos + Vector2(0, -36), "vel": Vector2.ZERO, "age": 0, "life": 22 + i * 12, "col": Color.WHITE, "r": 80.0 + i * 50, "pal": [Color("28b060"), Color("7af0a0"), Color("f0fff4")]})
+		"shell" when world.fighters[e.id].me.get("untouched", false): kick[e.id] = 1.0
 		"shell":
 			label(e.pos + Vector2(0, -112), "ABSORBED", Color("60f0d0"), 40)
 			fx.append({"kind": "ring", "pos": e.pos + Vector2(0, -40), "vel": Vector2.ZERO, "age": 0, "life": 18, "col": Color("60f0d0"), "r": 70.0})
@@ -250,6 +260,7 @@ func _destroyed(e: Dictionary) -> void:
 # ---- drawing ----------------------------------------------------------------
 func _cam(t := Transform2D.IDENTITY) -> void:
 	draw_set_transform_matrix(_screen() * t)
+	set_meta("cam", _screen())  # Orbs squashes circles and has to find its way back
 
 
 ## World to a 1280x720 screen. The art is drawn at twice its size.
@@ -340,6 +351,9 @@ func _fighter(f) -> void:
 		col = Color(2.4, 2.2, 1.8)
 	elif f.invuln > 0 and not f.state in ["roll", "climb", "ledge"] and f.invuln < 9999 and clock / 4 % 2 == 0:
 		col = Color(1.5, 1.5, 1.5, 0.5)
+	if f.aura > 0 or f.state == "mend" and f.mender.kind == "aura":
+		var k: float = minf(1.0, f.aura / 25.0) if f.aura > 0 else clampf(f.st / float(f.mender.start), 0.15, 1.0)
+		Orbs.aura(self, here, k, clock + a)
 	draw_texture(rigs[f.id].get_texture(), here - Rig.FEET, col)
 	if f.state == "mend" and f.mender.kind == "focus":  # the circle a mage stands in
 		var wide := 34.0 * minf(1.0, f.st / float(f.mender.start))
@@ -347,7 +361,10 @@ func _fighter(f) -> void:
 			var ring := _oval(here + Vector2(0, 2), Vector2(wide - i * 9, (wide - i * 9) * 0.24))
 			ring.append(ring[0])
 			draw_polyline(ring, Color("7af0a0") if i == 0 else Color("e0ffe8"), 2.5 - i)
-	if f.armor == 2 and f.shell_cd == 0:
+	if f.me.get("untouched", false):
+		if f.state == "block" or kick[f.id] > 0.02:
+			Orbs.untouched(self, here + Vector2(0, -40), f.face, kick[f.id], f.state == "block" and f.st <= world.t.global.parry_frames, clock + a)
+	elif f.armor == 2 and f.shell_cd == 0:
 		for i in 2:
 			draw_arc(here + Vector2(0, -38), 50.0 - i * 4, clock * 0.03 + i * PI, clock * 0.03 + i * PI + 2.4, 24, Color(0.38, 0.94, 0.82, 0.75 - i * 0.25), 3.0 - i)
 	if f.rooted > 0:
@@ -361,7 +378,7 @@ func _fighter(f) -> void:
 		var u: float = f.st / float(f.move.windup)
 		Orbs.ball(self, here + Vector2(f.face * 32, -46), 3.0 + 11.0 * u, pal, clock)
 		Orbs.field(self, here + Vector2(f.face * 32, -46), 40.0, pal, 1, clock * 2.0)
-	if f.state == "block" and f.might == 0:  # bare arms: only how much is left, under the feet
+	if f.state == "block" and (f.might == 0 or f.me.get("untouched", false)):  # bare arms: only how much is left, under the feet
 		pass
 	elif f.state == "block":
 		_cam(Transform2D(0, here) * Transform2D(0, Vector2(f.face, 1), 0, Vector2.ZERO))
@@ -454,15 +471,23 @@ func _shot(s: Dictionary) -> void:
 	var flick := 1.0 + sin(clock * 0.9) * 0.12
 	match s.kind:
 		"blue":
-			Orbs.field(self, p, s.move.shot.radius * 0.62, Orbs.BLUE, 1, clock + a)
+			Orbs.whirl(self, p, s.move.shot.radius * 0.6, Orbs.BLUE, 1, clock + a)
 			Orbs.ball(self, p, 20.0, Orbs.BLUE, clock + a)
 		"red":
-			Orbs.field(self, p, s.move.shot.radius * 0.7, Orbs.RED, -1, (clock + a) * 1.6)
+			Orbs.whirl(self, p, s.move.shot.radius * 0.65, Orbs.RED, -1, clock + a)
 			for i in 4:
 				draw_circle(p - s.vel * i * 1.6, 15.0 - i * 3, Color(Orbs.RED[0], 0.3))
 			Orbs.ball(self, p, 18.0, Orbs.RED, clock + a)
 		"purple":
-			Orbs.field(self, p, s.size.x * 1.25, Orbs.PURPLE, 1, clock + a)
+			for i in 5:  # what it leaves of the air behind it
+				draw_circle(p - s.vel * (i + 1) * 4.5, s.size.x * (0.5 - i * 0.07), Color(Orbs.PURPLE[0], 0.16))
+			Orbs.whirl(self, p, s.size.x * 1.35, Orbs.PURPLE, 1, (clock + a) * 1.4)
+			for i in 4:  # arcs of raw force
+				var from := Vector2.from_angle(clock / 3 * 1.9 + i * TAU / 4.0)
+				var bolt := PackedVector2Array()
+				for n in 6:
+					bolt.append(p + from.rotated(sin(n * 2.6 + clock / 2 + i) * 0.24) * s.size.x * (0.3 + n * 0.13))
+				draw_polyline(bolt, Color("fff0ff"), 2.5)
 			Orbs.purple(self, p, s.size.x * 0.62, clock + a)
 		"twin":
 			var turn := Vector2.from_angle((clock + a) * 0.22) * 44.0
@@ -561,6 +586,7 @@ func _effect(p: Dictionary) -> void:
 				var c := Color(r[1], 1.0 - u)
 				draw_line(p.pos - Vector2(r[0], 0), p.pos + Vector2(r[0], 0), c, r[0] - 1.0)
 				draw_line(p.pos - Vector2(0, r[0]), p.pos + Vector2(0, r[0]), c, r[0] - 1.0)
+		"streak": draw_line(p.pos - p.way, p.pos, Color(p.col, p.col.a * (1.0 - u)), 3.0 * (1.0 - u) + 0.5)
 		"drop":
 			draw_circle(p.pos, 3.4, INK)
 			draw_circle(p.pos, 2.2, p.col)
@@ -591,9 +617,9 @@ func _marker(f, to: Transform2D) -> void:
 	Text.put(self, "YOU" if f.id == 0 else "CPU", p + Vector2(0, -24), 17, col.lightened(0.35), 0.5, true, 5)
 	_poly(PackedVector2Array([p + Vector2(-8, -1), p + Vector2(8, -1), p + Vector2(0, 8)]), col)
 	if f.id == 0 and not f.loaded() and f.state == "free" and world.in_reach(f).has("light"):
-		Text.put(self, "H  TAKE", p + Vector2(0, -52), 22, Color("ffe060"), 0.5, true, 7)
+		Text.put(self, "U  TAKE", p + Vector2(0, -52), 22, Color("ffe060"), 0.5, true, 7)
 	if f.id != 0 and f.can_be_lifted() and not world.fighters[0].loaded() and world._near(world.fighters[0], f.pos):
-		Text.put(self, "H  LIFT", p + Vector2(0, -52), 22, Color("ffe060"), 0.5, true, 7)
+		Text.put(self, "U  LIFT", p + Vector2(0, -52), 22, Color("ffe060"), 0.5, true, 7)
 	if f.state == "held":
 		var grip: float = 1.0 - (f.st + f.struggle * world.t.carry.struggle) / world.t.carry.hold_frames
 		draw_rect(Rect2(p.x - 34, p.y - 58, 68, 8), INK)

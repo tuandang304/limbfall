@@ -37,6 +37,81 @@ static func field(ci: CanvasItem, p: Vector2, r: float, pal: Array, way: int, cl
 		ci.draw_arc(p, r * (1.0 - u if way > 0 else u), 0, TAU, 36, Color(pal[1], sin(u * PI) * 0.3), 2.0)
 
 
+## A whirlpool the size of the orb's reach. way 1: arms wind inward and drag rubble in.
+## way -1: shock fronts and spikes thrown outward.
+static func whirl(ci: CanvasItem, p: Vector2, r: float, pal: Array, way: int, clock: float) -> void:
+	field(ci, p, r, pal, way, clock)
+	if way > 0:
+		for arm in 5:
+			var pts := PackedVector2Array()
+			var cols := PackedColorArray()
+			for i in 22:
+				var u := i / 21.0
+				pts.append(p + Vector2.from_angle(arm * TAU / 5.0 + clock * 0.13 + u * 3.6) * r * (0.08 + 0.92 * (1.0 - u) * (1.0 - u * 0.3)))
+				cols.append(Color(pal[1 if arm % 2 else 0].lerp(pal[2], u * 0.7), u * 0.75))
+			ci.draw_polyline_colors(pts, cols, 5.0)
+		for i in 12:  # rubble spiralling in, smaller as it goes
+			var u := fmod(clock * 0.02 + i * 0.618, 1.0)
+			var q := p + Vector2.from_angle(i * 2.4 + u * u * 6.0) * r * (1.0 - u)
+			ci.draw_rect(Rect2(q, Vector2(6, 6) * (1.1 - u)), Color(Color("e0b060"), sin(u * PI)))
+		return
+	for i in 3:
+		var u := fmod(clock * 0.045 + i / 3.0, 1.0)
+		ci.draw_arc(p, r * sqrt(u), 0, TAU, 44, Color(pal[1], (1.0 - u) * 0.8), 9.0 * (1.0 - u) + 1.0)
+		ci.draw_arc(p, r * sqrt(u) * 0.95, 0, TAU, 44, Color(pal[2], (1.0 - u) * 0.6), 2.0)
+	for i in 16:
+		var u := fmod(clock * 0.05 + i * 0.382, 1.0)
+		var d := Vector2.from_angle(i * TAU / 16.0 + 0.1)
+		var side := d.orthogonal() * 5.0 * (1.0 - u)
+		var q := p + d * r * (0.15 + 0.7 * u)
+		ci.draw_colored_polygon(PackedVector2Array([q + side, q + d * r * 0.24, q - side]), Color(pal[1], (1.0 - u) * 0.8))
+
+
+## Power pouring off someone standing still: flames behind, stones that forget to fall. k 0..1.
+static func aura(ci: CanvasItem, foot: Vector2, k: float, clock: float) -> void:
+	for layer in 3:
+		var pal: Color = [Color("5a18d8"), Color("b048ff"), Color("f4dcff")][layer]
+		for i in 9:
+			var x := (i - 4) * 9.0
+			var tall := (150.0 - absf(i - 4) * 19.0 - layer * 32.0) * k * (0.78 + 0.22 * sin(clock * 0.31 + i * 2.1 + layer))
+			var w := (11.0 - layer * 2.6) * k
+			var lick := sin(clock * 0.17 + i * 1.3) * 8.0
+			ci.draw_colored_polygon(PackedVector2Array([foot + Vector2(x - w, 0), foot + Vector2(x - w * 0.8 + lick * 0.4, -tall * 0.55), foot + Vector2(x + lick, -tall - 6.0), foot + Vector2(x + w * 0.8 + lick * 0.4, -tall * 0.55), foot + Vector2(x + w, 0)]), Color(pal, 0.34 + layer * 0.08))
+	for i in 3:
+		var u := fmod(clock * 0.02 + i / 3.0, 1.0)
+		ci.draw_set_transform_matrix(ci.get_meta("cam") * Transform2D(0, Vector2(1, 0.22), 0, foot))
+		ci.draw_arc(Vector2.ZERO, 95.0 * u * k, 0, TAU, 40, Color(Color("d090ff"), 1.0 - u), 5.0 * (1.0 - u) + 1.0)
+	ci.draw_set_transform_matrix(ci.get_meta("cam"))
+	for i in 10:
+		var u := fmod(clock * 0.009 + i * 0.37, 1.0)
+		var q := foot + Vector2(sin(i * 2.7) * 62.0, -u * 105.0 * k)
+		ci.draw_rect(Rect2(q - Vector2(3.5, 3.5), Vector2(7, 7) * (1.0 - u * 0.5)), Color(Color("20141c"), 1.0 - u))
+		ci.draw_rect(Rect2(q - Vector2(2, 2), Vector2(4, 4) * (1.0 - u * 0.5)), Color([Color("e07038"), Color("4aa0ff"), Color("ff5048")][i % 3], 1.0 - u))
+	var orbit := Vector2(cos(clock * 0.09) * 40.0, sin(clock * 0.09) * 10.0 - 56.0)
+	ball(ci, foot + orbit, 6.0 * k, BLUE, clock)
+	ball(ci, foot + Vector2(-orbit.x, -112.0 - orbit.y), 6.0 * k, RED, clock)
+
+
+## The space nothing crosses. Barely there, until something runs into it.
+static func untouched(ci: CanvasItem, mid: Vector2, face: int, hit: float, fresh: bool, clock: float) -> void:
+	var out := 0.0 if face > 0 else PI
+	for i in 4:
+		var r := 50.0 + i * 9.0
+		var wave := 0.5 + 0.5 * sin(clock * 0.12 - i * 1.3)
+		ci.draw_arc(mid, r, out - 1.15, out + 1.15, 26, Color(1, 1, 1, 0.05 + 0.07 * wave + (0.25 if fresh else 0.0)), 1.5)
+	if hit <= 0.02:
+		return
+	var at := mid + Vector2(face * 62.0, 0)
+	for i in 5:  # ripples across the empty air
+		var r := (8.0 + i * 13.0) * (1.6 - hit)
+		ci.draw_set_transform_matrix(ci.get_meta("cam") * Transform2D(0, Vector2(0.35, 1), 0, at))
+		ci.draw_arc(Vector2.ZERO, r, 0, TAU, 32, Color(Color("e8dcff"), hit * (1.0 - i * 0.16)), 3.0)
+	ci.draw_set_transform_matrix(ci.get_meta("cam"))
+	for i in 8:  # what was thrown hangs there
+		var d := Vector2.from_angle(i * 2.4) * (12.0 + i * 5.0)
+		ci.draw_line(at + d * 0.8, at + d, Color(1, 1, 1, hit), 2.0)
+
+
 ## The two made one: rays, a haze and a ring of sparks.
 static func purple(ci: CanvasItem, p: Vector2, r: float, clock: float) -> void:
 	for i in 7:

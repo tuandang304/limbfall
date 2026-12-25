@@ -57,6 +57,8 @@ var armor := 0             ## armour lights taken: 1 tougher, 2 a shell that eat
 var shell_cd := 0
 var rooted := 0            ## frames pinned to the spot
 var shove := Vector2.ZERO  ## being drawn in or pushed by an orb, on top of its own movement
+var clash := 1.0           ## what is left of a blow after it beat another one
+var aura := 0              ## frames a great healing still shines; looks only
 var hold_t := 0            ## frames a charged move has been held past ready
 var ledge_cd := 0
 var shield := 0.0
@@ -347,6 +349,7 @@ func step(inp: Dictionary, world) -> void:
 	mend_cd = maxi(0, mend_cd - 1)
 	shell_cd = maxi(0, shell_cd - 1)
 	rooted = maxi(0, rooted - 1)
+	aura = maxi(0, aura - 1)
 	for m in cool:
 		cool[m] = maxi(0, cool[m] - 1)
 	rest = maxi(0, rest - 1)
@@ -596,6 +599,7 @@ func start(m: String, inp: Dictionary, world) -> bool:
 	move_id = m
 	move = cfg.moves[m]
 	hit_ids = []
+	clash = 1.0
 	connected = false
 	world.event("move", {"id": id, "move": m, "pos": pos})
 	return true
@@ -702,6 +706,7 @@ func _mend(inp: Dictionary, world) -> void:
 		for l in LIMBS:
 			wounds[l] = maxf(0.0, wounds[l] - m.surge)
 			lost[l] = false
+		aura = 110
 		world.event("surge", {"pos": pos, "id": id})
 		set_state("free")
 		return
@@ -862,12 +867,13 @@ func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world) -> 
 	var w: Dictionary = t.wounds
 	var dmg: float = m.dmg * strength
 	push = dir
-	if state == "block" and m_id != "throw":
+	var untouched: bool = me.get("untouched", false)
+	if state == "block" and (m_id != "throw" or untouched):
 		if st <= g.parry_frames:
 			world.event("parry", {"pos": pos, "id": id})
 			return "parry"
 		_drain(dmg * cfg.guard_drain * (t.lights.guard_drain if armor > 0 else 1.0))
-		vel.x = dir * 2.6
+		vel.x = 0.0 if untouched else dir * 2.6
 		if _guard_left() <= 0.0:
 			shield = cfg.guard_max * 0.5
 			stun = int(g.guard_break_daze)

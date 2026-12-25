@@ -130,7 +130,7 @@ func follow(f, clock: float, delta: float, spin: float, kick: float) -> void:
 	var loose := 1.0            ## how far a broken limb just hangs, 1 = fully
 	hide_shield = (f.state == "block" and f.cfg.guard == "shield") or not f.item.is_empty()
 	bare = f.bare()
-	plated = f.armor > 0
+	plated = f.armor > 0 and not f.me.get("untouched", false)
 	shine = 0.35 + 0.15 * sin(clock * 0.12) if f.might == 2 else 0.0
 	hands_full = f.state == "mend" and f.mender.kind == "bandage"
 	glow = Color.TRANSPARENT
@@ -154,6 +154,8 @@ func follow(f, clock: float, delta: float, spin: float, kick: float) -> void:
 				quick = 30.0
 			elif not f.grounded:
 				_air(p, f.vel.y)
+			elif f.aura > 0:
+				_aura(p, clock)
 			else:
 				_breathe(p, clock, weak)
 			if f.shove.length() > 1.0:
@@ -187,6 +189,8 @@ func follow(f, clock: float, delta: float, spin: float, kick: float) -> void:
 			_strike(p, f)
 		"block":
 			p.merge({"lean": -4.0 - kick * 14.0, "ul": 70.0, "fl": 92.0, "ur": -24.0, "fr": 30.0, "tr": -34.0, "sr": -44.0, "tl": 34.0, "sl": 0.0, "ox": -kick * 7.0}, true)
+			if f.me.get("untouched", false):  # does not even brace: one open hand
+				p.merge({"lean": -5.0, "nod": -5.0, "ul": 8.0, "fl": 14.0, "ur": 78.0, "fr": 98.0, "tr": -12.0, "sr": -16.0, "tl": 14.0, "sl": 4.0, "ox": 0.0}, true)
 			if f.cfg.guard_needs == "weapon":
 				p.merge({"ur": 74.0, "fr": 90.0}, true)
 		"hitstun":
@@ -310,10 +314,19 @@ func _hurl(p: Dictionary, f) -> void:
 	_mix(p, hit, 1.0 - smoothstep(0.45, 1.0, (f.st - f.HURL_AT) / 16.0))
 
 
+## Hanging a hand above the floor, chin up, arms loose and open, cape on the wind of it.
+func _aura(p: Dictionary, clock: float) -> void:
+	var b := sin(clock * 0.07)
+	p.merge({"lean": -9.0, "nod": -20.0 + b * 3.0, "ur": 42.0 + b * 5.0, "fr": 74.0 + b * 6.0, "ul": -40.0 - b * 5.0, "fl": -58.0 - b * 6.0,
+		"tr": -10.0, "sr": -34.0, "tl": 16.0, "sl": -4.0, "oy": -13.0 - b * 4.0}, true)
+	sway = 62.0 + sin(clock * 0.4) * 16.0
+
+
 ## Healing: a mage gathers light, an archer winds a bandage, a knight rests on one knee.
 func _mend(p: Dictionary, f, clock: float) -> void:
 	var b := sin(clock * 0.09)
 	match f.mender.kind:
+		"aura": _aura(p, clock)
 		"focus":
 			p.merge({"lean": -2.0, "nod": -10.0 + b * 4.0, "ul": 58.0 + b * 8.0, "fl": 138.0 + b * 10.0, "ur": 46.0 + b * 8.0, "fr": 120.0 + b * 10.0, "wp": 178.0, "tr": -14.0, "sr": -24.0, "tl": 18.0, "sl": 4.0, "oy": -5.0 - b * 3.0}, true)
 			glow = Color(Color("7af0a0"), 0.75 + b * 0.25)
