@@ -225,7 +225,7 @@ func _defend(world, f, s: Dictionary, gap: Vector2, side: int, out: Dictionary) 
 
 func _attack(f, s: Dictionary, gap: Vector2, side: int) -> bool:
 	var dist := absf(gap.x)
-	if f.meter >= 100.0 and dist < 170 and absf(gap.y) < 60 and smart and f.can_use("super"):
+	if f.meter >= 100.0 and dist < (330 if f.cfg.moves.super.has("realm") else 170) and absf(gap.y) < 60 and smart and f.can_use("super"):
 		_press("j", side, false, false, 1, "k")
 		return true
 	if gap.y < -50:
@@ -286,7 +286,16 @@ func _attack(f, s: Dictionary, gap: Vector2, side: int) -> bool:
 	if dist < 110 and rng.randf() < 0.55:
 		_press("j", side, false, false)
 		return true
-	if f.cfg.moves.has("kp") and f.ready("kp") and f.ready("k") and dist > 110 and absf(gap.y) < 60 and rng.randf() < 0.3 + d.smart * 0.5:
+	if f.cfg.moves.kd.has("beasts") and f.ready("kd") and dist > 90 and rng.randf() < 0.3 + d.smart * 0.5:
+		_press("k", 0, false, true)
+		return true
+	if f.cfg.moves.has("kp") and f.cfg.moves.kp.has("cone"):
+		if f.ready("kp") and f.ready("k") and dist > 80 and dist < 250 and absf(gap.y) < 60 and rng.randf() < 0.25 + d.smart * 0.4:
+			f.face = side
+			holding = 75
+			_press("k", 0, false, false)
+			return true
+	elif f.cfg.moves.has("kp") and f.ready("kp") and f.ready("k") and dist > 110 and absf(gap.y) < 60 and rng.randf() < 0.3 + d.smart * 0.5:
 		f.face = side
 		holding = 46 + rng.randi_range(0, 30) if rng.randf() < 0.6 + d.smart * 0.4 else 130  # a weak rival forgets to let go
 		_press("k", 0, false, false)
@@ -303,7 +312,7 @@ func _attack(f, s: Dictionary, gap: Vector2, side: int) -> bool:
 
 ## How far away a cutting move still lands; 0 when the part it is done with is gone.
 func _reach(f, m: String) -> float:
-	if not f.ready(m):
+	if not f.ready(m) or not f.cfg.moves[m].has("sever"):
 		return 0.0
 	return {"warrior": {"kf": 130.0, "kd": 90.0}, "archer": {"kf": 330.0, "kd": 90.0}, "mage": {"kf": 240.0, "kd": 125.0}}[f.cfg.moves[m].cls][m]
 

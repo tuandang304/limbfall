@@ -7,8 +7,11 @@ extends Node2D
 const Text := preload("res://scripts/text.gd")
 const Rig := preload("res://scripts/rig.gd")
 const Orbs := preload("res://scripts/orbs.gd")
+const Blades := preload("res://scripts/blades.gd")
+const Shrine := preload("res://scripts/shrine.gd")
 const Gear := preload("res://scripts/gear.gd")
-const BEACH := preload("res://assets/beach.png")
+const Arena := preload("res://scripts/arena.gd")
+const Shape := preload("res://scripts/shape.gd")
 const INK := Color("20141c")
 const HOT := [Color("ff5a28"), Color("ffc83c"), Color("fff6d8")]
 const COLD := [Color("3878e8"), Color("78d8ff"), Color("f4ffff")]
@@ -29,13 +32,68 @@ var a := 1.0               ## how far the screen is between two game frames
 var still := false         ## tests draw exact frames
 var kick := {}             ## 1 right after a blocked hit, fading
 var rigs := {}             ## the jointed body of each fighter
+var sky := SubViewport.new() ## the space inside the hollow sky
+var sky_look := ShaderMaterial.new()
+var shrine_look := ShaderMaterial.new()
+var pane := ColorRect.new()
+var floor_line := Color(1.0, 0.98, 0.9)
+var sky_t := -1            ## frames since it opened; -1 = closed
+var sky_left := 0.0        ## 1 open, falling to 0 once it ends
+var arena := Arena.new()    ## sea, ruins and island
+var halo := Node2D.new()   ## light added on top of the picture
+var shock := ColorRect.new() ## bends the picture around great blasts
+var shade := GradientTexture2D.new() ## darker corners
+var soft := GradientTexture2D.new()  ## one round patch of light
+var trail := {}            ## where each fighter was lately, newest last
+var fine := true:          ## false leaves out light, bending and trails, and paints realms smaller
+	set(on):
+		fine = on
+		sky.size = Vector2i(640, 360) if on else Vector2i(320, 180)
+		pane.size = sky.size
 var loose := {}            ## the picture of each severed limb, by its number
 
 
 func _ready() -> void:
+	add_child(arena)
+	for g in [shade, soft]:
+		g.fill = GradientTexture2D.FILL_RADIAL
+		g.fill_from = Vector2(0.5, 0.5)
+		g.fill_to = Vector2(1.0, 0.5)
+		g.width = 128
+		g.height = 128
+		g.gradient = Gradient.new()
+	shade.fill_to = Vector2(1.18, 0.5)
+	shade.gradient.offsets = PackedFloat32Array([0.45, 1.0])
+	shade.gradient.colors = PackedColorArray([Color(0.05, 0.03, 0.14, 0.0), Color(0.05, 0.03, 0.14, 0.62)])
+	soft.gradient.offsets = PackedFloat32Array([0.0, 0.25, 0.6, 1.0])
+	soft.gradient.colors = PackedColorArray([Color.WHITE, Color(0.5, 0.5, 0.5), Color(0.12, 0.12, 0.12), Color.BLACK])
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	material = ShaderMaterial.new()
 	material.shader = preload("res://scripts/pixel.gdshader")
+	sky.size = Vector2i(640, 360)
+	sky.transparent_bg = true
+	sky.disable_3d = true
+	sky.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	sky_look.shader = preload("res://scripts/canvas_vfx_hollow_sky.gdshader")
+	shrine_look.shader = preload("res://scripts/canvas_vfx_red_shrine.gdshader")
+	var shrine := Shrine.new()
+	add_child(shrine)
+	shrine_look.set_shader_parameter("art", shrine.get_texture())
+	halo.material = CanvasItemMaterial.new()
+	halo.material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	halo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	halo.draw.connect(_light_up)
+	add_child(halo)
+	shock.size = Vector2(1280, 720)
+	shock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shock.material = ShaderMaterial.new()
+	shock.material.shader = preload("res://scripts/canvas_vfx_shock.gdshader")
+	shock.visible = false
+	add_child(shock)
+	pane.size = sky.size
+	pane.material = sky_look
+	sky.add_child(pane)
+	add_child(sky)
 
 
 func reset(p_world, p_skins: Array) -> void:
@@ -45,16 +103,20 @@ func reset(p_world, p_skins: Array) -> void:
 	spin.clear()
 	was.clear()
 	kick.clear()
+	trail.clear()
+	arena.build(world.t.stage)
 	for r in rigs.values() + loose.values():
 		r.queue_free()
 	rigs.clear()
 	loose.clear()
 	cam = Vector2(0, -70)
 	zoom = 0.8
+	sky_t = -1
 	for f in world.fighters:
 		kick[f.id] = 0.0
 		rigs[f.id] = Rig.new(f.me.look, tint(f.id))
 		add_child(rigs[f.id])
+		trail[f.id] = []
 	remember()
 
 
@@ -90,13 +152,42 @@ func _process(delta: float) -> void:
 		kick[f.id] = maxf(0.0, kick[f.id] - delta * 5.0)
 		rigs[f.id].follow(f, clock + a, 0.0 if still else delta, spin.get(f.id, 0.0), kick[f.id])
 	_limbs()
+	sky.render_target_update_mode = SubViewport.UPDATE_ALWAYS if sky_t >= 0 else SubViewport.UPDATE_DISABLED
+	if sky_t >= 0:
+		pane.material.set_shader_parameter("age", sky_t + a)
+		pane.material.set_shader_parameter("left", sky_left)
+	arena.build(world.t.stage)
+	_bend()
+	halo.visible = fine
+	halo.queue_redraw()
 	queue_redraw()
+
+
+## Great blasts push the picture outward for a moment.
+func _bend() -> void:
+	var waves := PackedVector4Array([Vector4.ZERO, Vector4.ZERO, Vector4.ZERO])
+	var n := 0
+	for p in fx:
+		if n < 3 and p.has("bend"):
+			var u: float = (p.age + a) / p.life
+			var on: Vector2 = _screen() * p.pos / Vector2(1280, 720)
+			waves[n] = Vector4(on.x, on.y, 0.05 + 0.95 * sqrt(u) * p.bend, 0.045 * p.bend * (1.0 - u) * (1.0 - u))
+			n += 1
+	shock.visible = fine and n > 0
+	if shock.visible:
+		shock.material.set_shader_parameter("waves", waves)
 
 
 ## Once per game frame, after the world has moved.
 func tick() -> void:
 	clock += 1
 	shake *= 0.86
+	if sky_t >= 0:
+		sky_t += 1
+		if world.realm.is_empty():
+			sky_left -= 0.05
+			if sky_left <= 0.0:
+				sky_t = -1
 	for e in world.events:
 		_react(e)
 	world.events.clear()
@@ -106,6 +197,11 @@ func tick() -> void:
 		p.vel.y += p.get("g", 0.0)
 	fx = fx.filter(func(p): return p.age < p.life)
 	for f in world.fighters:
+		var fast: bool = f.state in ["dash", "roll", "hurl"] or f.state == "hitstun" and f.vel.length() > 9.0
+		if fast and fine:
+			trail[f.id].append(f.pos)
+		if trail[f.id].size() > (6 if fast else 0):
+			trail[f.id].pop_front()
 		if f.state == "hitstun" and f.vel.length() > 6.0:
 			spin[f.id] = spin.get(f.id, 0.0) + signf(f.vel.x) * 0.22
 		else:
@@ -127,6 +223,15 @@ func tick() -> void:
 			fx.append({"kind": "plus", "pos": f.pos + up_by, "vel": Vector2(0, -1.5), "age": 0, "life": 36, "col": Color("7af0a0")})
 		if f.frail() > 0.45 and f.state == "free" and clock % 34 == f.id * 9:
 			fx.append({"kind": "drop", "pos": f.pos + Vector2(-f.face * 16, -76), "vel": Vector2(-f.face * 0.8, -1.4), "g": 0.12, "age": 0, "life": 26, "col": Color("a8e8ff")})
+	if pane.material == shrine_look and not world.realm.is_empty() and world.realm.age > 26:  # cuts from every side
+		var r: Dictionary = world.realm
+		for i in 3:
+			var h := clock * 7.0 + i * 31.7
+			var near: Vector2 = r.pos + Vector2(sin(h * 1.3) * 420.0, -90.0 + cos(h * 2.1) * 150.0)
+			if i == 0 and not r.caught.is_empty():
+				near = world.fighters[r.caught[clock % r.caught.size()]].pos + Vector2(sin(h) * 14.0, -40.0 + cos(h * 1.7) * 24.0)
+			var way := Vector2.from_angle(h * 2.39) * (150.0 + 170.0 * absf(sin(h * 0.7)))
+			fx.append({"kind": "cutline", "pos": near, "vel": Vector2.ZERO, "age": 0, "life": 11, "col": Color.WHITE if i < 2 else Color("ff6a70"), "way": way})
 	_follow()
 
 
@@ -138,11 +243,21 @@ func _follow() -> void:
 			box = box.expand(Vector2(clampf(f.pos.x + ahead, -660, 660), clampf(f.pos.y - 36, -430, 190)))
 	var want := clampf(minf(640.0 / (box.size.x + 300.0), 360.0 / (box.size.y + 270.0)), 0.42, 0.9)
 	zoom = lerpf(zoom, want, 0.05)
+	for f in world.fighters:  # come close for the hand sign
+		if f.state == "attack" and f.move.has("realm") and f.st < f.move.windup:
+			zoom = lerpf(zoom, 1.75, 0.14)
+			cam = cam.lerp(f.pos + Vector2(f.face * 12.0, -46), 0.2)
+			return
 	cam = cam.lerp(box.get_center() + Vector2(0, -26.0), 0.08)
 
 
 func puff(p: Vector2, v: Vector2, c: Color, life := 14, r := 6.0) -> void:
 	fx.append({"kind": "puff", "pos": p, "vel": v, "age": 0, "life": life, "col": c, "r": r})
+
+
+## A wave through the picture. size 1 crosses the whole screen.
+func bend(p: Vector2, size: float, life := 26) -> void:
+	fx.append({"kind": "bend", "pos": p, "vel": Vector2.ZERO, "age": 0, "life": life, "col": Color.WHITE, "bend": size})
 
 
 func label(p: Vector2, s: String, c: Color, life := 50) -> void:
@@ -159,6 +274,8 @@ func _react(e: Dictionary) -> void:
 				puff(e.pos + Vector2(0, -36), Vector2.from_angle(i * 0.45) * 2.4, HOT[i % 3], 18, 6)
 		"hit":
 			shake = maxf(shake, minf(e.speed * 0.55, 9.0))
+			if e.speed > 11.0:
+				bend(e.pos, 0.3, 16)
 			fx.append({"kind": "star", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 9, "col": Color("fff08a"), "r": 13.0 + e.speed * 2.6})
 			for i in int(3 + e.speed / 2.0):
 				fx.append({"kind": "chip", "pos": e.pos, "vel": Vector2(e.dir * (2 + i % 4), -3.4 + i * 0.9), "g": 0.25, "age": 0, "life": 18, "col": Color("fff08a")})
@@ -182,19 +299,45 @@ func _react(e: Dictionary) -> void:
 			var pal: Array = Orbs.LIGHT[e.what]
 			label(e.pos + Vector2(0, -126), ("POWER " if e.what == "might" else "ARMOR ") + str(e.level), pal[1], 80)
 			shake = maxf(shake, 5.0)
-			fx.append({"kind": "boom", "pos": e.pos + Vector2(0, -40), "vel": Vector2.ZERO, "age": 0, "life": 26, "col": pal[1], "r": 90.0, "pal": pal})
+			fx.append({"kind": "ascend", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 70, "col": pal[1], "id": e.id, "what": e.what, "level": e.level})
 			for i in 12:
 				puff(e.pos + Vector2(i * 6 - 33, -4), Vector2(0, -2.0 - i % 4), pal[1], 26, 4)
+		"beast", "beast_gone":
+			for i in 12:
+				puff(e.pos + Vector2(i * 6 - 33, -8 - i % 4 * 9), Vector2((i - 6) * 0.3, -1.2 - i % 3), Color("3a2434") if i % 3 else Color("c83a4a"), 26, 9)
+		"beast_hit":
+			fx.append({"kind": "star", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 8, "col": Color("fff08a"), "r": 24.0})
+		"boom" when e.purple:
+			shake = 20.0
+			bend(e.pos, 1.0, 40)
+			fx.append({"kind": "unmake", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 44, "col": Color.WHITE, "r": e.radius * 0.95})
+		"realm":
+			shake = 14.0
+			bend(e.pos + Vector2(0, -56), 1.0, 36)
+			sky_t = 0
+			sky_left = 1.0
+			var on: Vector2 = _screen() * (e.pos + Vector2(0, -56)) / Vector2(1280, 720)
+			pane.material = shrine_look if e.style == "shrine" else sky_look
+			floor_line = Color(1.0, 0.62, 0.5) if e.style == "shrine" else Color(1.0, 0.98, 0.9)
+			pane.material.set_shader_parameter("origin", on)
+		"sear":
+			shake = maxf(shake, 4.0)
+			fx.append({"kind": "crack", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 12, "col": Color("dff6ff")})
+			for i in 6:
+				fx.append({"kind": "chip", "pos": e.pos, "vel": Vector2.from_angle(i * 1.05 + clock) * 3.2, "g": 0.1, "age": 0, "life": 16, "col": Color.WHITE if i % 2 else Color("c8323c")})
 		"boom":
 			shake = maxf(shake, 8.0)
-			fx.append({"kind": "boom", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 20, "col": Color.WHITE, "r": e.radius, "pal": Orbs.RED if e.red else HOT})
+			bend(e.pos, 0.4, 20)
+			fx.append({"kind": "boom", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 20, "col": Color.WHITE, "r": e.radius, "pal": HOT})
 		"backfire":
 			shake = 17.0
+			bend(e.pos, 0.6)
 			label(e.pos + Vector2(0, -80), "BACKFIRE!", Color("ff5a50"), 80)
 			for i in 3:
 				fx.append({"kind": "boom", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 22 + i * 9, "col": Color.WHITE, "r": 90.0 + i * 40, "pal": Orbs.PURPLE})
 		"clash":
 			shake = maxf(shake, 9.0)
+			bend(e.pos, 0.35, 20)
 			label(e.pos + Vector2(0, -50), "CLASH!" if e.even else "OVERPOWERED", Color("fff08a"), 40)
 			fx.append({"kind": "star", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 14, "col": Color("fff08a"), "r": 64.0 if e.even else 40.0})
 			fx.append({"kind": "ring", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 18, "col": Color.WHITE, "r": 110.0 if e.even else 70.0})
@@ -235,6 +378,7 @@ func _react(e: Dictionary) -> void:
 			shake = 13.0
 			var s: Dictionary = world.t.stage
 			var p := Vector2(clampf(e.pos.x, -s.blast_x, s.blast_x), clampf(e.pos.y, s.blast_top, s.blast_bottom))
+			bend(p, 0.8, 34)
 			fx.append({"kind": "burst", "pos": p, "vel": Vector2.ZERO, "age": 0, "life": 34, "col": tint(e.id)})
 
 
@@ -243,7 +387,10 @@ func _destroyed(e: Dictionary) -> void:
 	var mid: Vector2 = e.pos + Vector2(0, -42)
 	var col := tint(e.id)
 	shake = 18.0
-	label(mid + Vector2(0, -80), "CUT IN HALF!" if e.how == "cleave" else "BLOWN APART!", Color("ff5a50"), 90)
+	bend(mid, 0.7, 30)
+	if e.how == "head":
+		mid = e.pos + Vector2(0, -66)
+	label(mid + Vector2(0, -80), {"cleave": "CUT IN HALF!", "head": "HEAD BURST!" if pane.material == sky_look else "HEAD LOST!"}.get(e.how, "BLOWN APART!"), Color("ff5a50"), 90)
 	if e.how == "cleave":
 		fx.append({"kind": "slash", "pos": mid, "vel": Vector2.ZERO, "age": 0, "life": 22, "col": Color.WHITE, "dir": e.dir})
 	else:
@@ -274,11 +421,14 @@ func _draw() -> void:
 	if world == null:
 		return
 	draw_set_transform_matrix(Transform2D.IDENTITY)
-	var k := 2.3 + zoom * 0.3
-	var size := Vector2(640, 480) * k
-	draw_texture_rect(BEACH, Rect2(Vector2(640, 350) - size / 2.0 - cam_was.lerp(cam, a) * 0.16, size), false)
+	if sky_t < 0 or sky_t < 40 or sky_left < 1.0:  # behind a full realm nobody sees it
+		arena.backdrop(self, cam_was.lerp(cam, a), lerpf(zoom_was, zoom, a), clock + a)
+		if fine:
+			_dust()
+		_cam()
+		arena.island(self)
 	_cam()
-	_stage()
+	_hollow_sky()
 	for l in world.lights:
 		Orbs.pickup(self, l, world.t.lights.stay, clock + a)
 	for s in world.shots:
@@ -288,6 +438,17 @@ func _draw() -> void:
 		if not f.gone():
 			_fighter(f)
 	_cam()
+	for b in world.beasts:
+		draw_colored_polygon(_oval(b.pos + Vector2(0, 3), Vector2(24, 4)), Color(0, 0, 0, 0.22))
+		Blades.beast(self, b, b.pos + b.vel * (a - 1.0), tint(b.owner), clock + a)
+	for f in world.fighters:
+		if f.state == "attack" and f.move.has("cone"):
+			var from: Vector2 = at(f) + Vector2(f.face * 26, -46)
+			if f.st < f.move.windup:
+				Blades.charge(self, from + Vector2(f.face * 8, 0), f.st / float(f.move.windup), clock + a)
+			elif f.st < f.move.windup + f.move.active:
+				Blades.cone(self, from, f.face, f.move.cone.length, f.move.cone.spread, (f.st - f.move.windup) / float(f.move.active), clock + a)
+				shake = maxf(shake, 3.0)
 	for f in world.fighters:
 		_swing(f)
 	for i in world.items:
@@ -302,6 +463,7 @@ func _draw() -> void:
 		if p.kind != "text":
 			_effect(p)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
+	draw_texture_rect(shade, Rect2(0, 0, 1280, 720), false)
 	var to := _screen()
 	for f in world.fighters:
 		_marker(f, to)
@@ -312,34 +474,74 @@ func _draw() -> void:
 			Text.put(self, p.s, to * p.pos, 22, Color(p.col, minf(1.0, (1.0 - u) * 3.0)), 0.5, true, 7)
 
 
+## Warm specks on the wind, between the ruins and the island.
+func _dust() -> void:
+	var eye := cam_was.lerp(cam, a) * 0.7
+	for i in 34:
+		var near := 0.5 + fmod(i * 0.618, 1.0)
+		var p := Vector2(fposmod(i * 197.0 + (clock + a) * 0.55 * near - eye.x * near, 1360.0) - 40.0, fposmod(i * 131.0 + sin((clock + a) * 0.012 + i) * 40.0 - (clock + a) * 0.16 * near - eye.y * near, 760.0) - 20.0)
+		draw_rect(Rect2(p, Vector2(3, 3) * near), Color(1.0, 0.82, 0.6, 0.28 + 0.3 * sin((clock + a) * 0.03 + i * 1.7)))
+
+
+func _glow(p: Vector2, r: float, c: Color, k: float) -> void:
+	halo.draw_texture_rect(soft, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), false, Color(c.r * k, c.g * k, c.b * k))
+
+
+## Everything that shines lights the air around it. All of it is one texture, so one draw call.
+func _light_up() -> void:
+	if world == null:
+		return
+	halo.draw_set_transform_matrix(_screen())
+	if sky_t < 0:
+		for i in arena.spots.size():
+			_glow(arena.spots[i], 88.0, Color("ff9a40"), 0.42 + 0.07 * sin(clock * 0.21 + i * 2.0) + 0.04 * sin(clock * 0.53 + i))
+	for l in world.lights:
+		_glow(l.pos + Vector2(0, -30), 100.0, Orbs.LIGHT[l.what][1], 0.5 + 0.1 * sin(clock * 0.1))
+	for s in world.shots:
+		var c: Color = {"blue": Orbs.BLUE[1], "red": Orbs.RED[1], "purple": Orbs.PURPLE[1], "cut": Color("ff5a6a"), "cross": Color("ff5a6a")}.get(s.kind, _palette(s.cls)[1])
+		if s.kind in ["trap", "limb", "boom", "arrow"] or s.age < s.get("arm", 0):
+			continue
+		_glow(s.pos + s.vel * (a - 1.0), 60.0 + maxf(s.size.x, s.size.y) * 0.9, c, 0.6)
+	for f in world.fighters:
+		if f.state == "attack" and f.move.has("cone"):
+			var u: float = minf(1.0, f.st / float(f.move.windup))
+			var burns: bool = f.st >= f.move.windup and f.st < f.move.windup + f.move.active
+			_glow(at(f) + Vector2(f.face * (170 if burns else 34), -46), 260.0 if burns else 110.0 * u, Color("ff7a28"), 0.6)
+		elif f.state == "attack" and f.move.has("overload") and f.st <= f.move.windup:
+			_glow(at(f) + Vector2(f.face * 40, -46), 150.0, Orbs.PURPLE[1], 0.5)
+		elif f.state == "mend":
+			_glow(at(f) + Vector2(0, -36), 100.0, Orbs.PURPLE[1] if f.mender.kind == "aura" else Color("50e090"), 0.35)
+	for p in fx:
+		var left: float = 1.0 - p.age / float(p.life)
+		match p.kind:
+			"star": _glow(p.pos, p.r * 3.4, p.col, 0.55 * left)
+			"boom": _glow(p.pos, p.r * 2.2, p.pal[1], 0.8 * left)
+			"unmake": _glow(p.pos, p.r * 2.6, Orbs.PURPLE[1], 0.9 * left)
+			"ascend": _glow(at(world.fighters[p.id]) + Vector2(0, -60), 170.0, p.col, 0.6 * left)
+			"burst": _glow(p.pos, 420.0, p.col, 0.8 * left)
+
+
+## The other space, over beach and stage alike; only the lines people stand on stay.
+func _hollow_sky() -> void:
+	for f in world.fighters:  # the light goes out while the sign is made
+		if f.state == "attack" and f.move.has("realm") and f.st < f.move.windup:
+			draw_set_transform_matrix(Transform2D.IDENTITY)
+			draw_rect(Rect2(0, 0, 1280, 720), Color(0.01, 0.02, 0.06, 0.78 * f.st / f.move.windup))
+			_cam()
+	if sky_t < 0:
+		return
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+	draw_texture_rect(sky.get_texture(), Rect2(0, 0, 1280, 720), false)
+	_cam()
+	var there := sky_left * smoothstep(10.0, 34.0, sky_t)
+	for p in [[0.0, 0.0, world.t.stage.half_width]] + world.t.stage.platforms:
+		draw_line(Vector2(p[0] - p[2], p[1] + 2), Vector2(p[0] + p[2], p[1] + 2), Color(floor_line, 0.25 * there), 9.0)
+		draw_line(Vector2(p[0] - p[2], p[1] + 1), Vector2(p[0] + p[2], p[1] + 1), Color(floor_line, 0.95 * there), 2.5)
+
+
 func _box(r: Rect2, c: Color, line := 2.0) -> void:
 	draw_rect(r.grow(line), INK)
 	draw_rect(r, c)
-
-
-func _stage() -> void:
-	var s: Dictionary = world.t.stage
-	var h: float = s.half_width
-	var deep: float = s.thickness
-	var body := PackedVector2Array([Vector2(-h + 6, 12), Vector2(h - 6, 12), Vector2(h - 6, 30), Vector2(h - 110, deep + 30), Vector2(-h + 110, deep + 30), Vector2(-h + 6, 30)])
-	draw_colored_polygon(body, Color("c86030"))
-	var row := 0
-	for y in range(28, int(deep) + 30, 16):
-		var cut: float = h - 6 - clampf((y - 30) / deep, 0, 1) * 104
-		draw_line(Vector2(-cut, y), Vector2(cut, y), Color("8c3828"), 2)
-		for x in range(-int(cut) + 14 + row % 2 * 16, int(cut) - 4, 32):
-			draw_line(Vector2(x, y - 16), Vector2(x, y), Color("8c3828"), 2)
-		row += 1
-	body.append(body[0])
-	draw_polyline(body, INK, 3)
-	_box(Rect2(-h, 0, h * 2, 11), Color("f8c848"))
-	draw_rect(Rect2(-h, 0, h * 2, 3), Color("fff0a0"))
-	for x in range(-int(h) + 19, int(h), 38):
-		draw_line(Vector2(x, 0), Vector2(x, 11), INK, 2)
-	for p in s.platforms:
-		var r := Rect2(p[0] - p[2], p[1], p[2] * 2, 8)
-		_box(r, Color("f8c848"))
-		draw_rect(Rect2(r.position, Vector2(r.size.x, 3)), Color("fff0a0"))
 
 
 func _fighter(f) -> void:
@@ -351,9 +553,14 @@ func _fighter(f) -> void:
 		col = Color(2.4, 2.2, 1.8)
 	elif f.invuln > 0 and not f.state in ["roll", "climb", "ledge"] and f.invuln < 9999 and clock / 4 % 2 == 0:
 		col = Color(1.5, 1.5, 1.5, 0.5)
+	for p in fx:  # lit up while an upgrade settles in
+		if p.kind == "ascend" and p.id == f.id and p.age > 13:
+			col = col.lerp(Color(2.2, 2.1, 1.8), 1.0 - (p.age - 13) / 57.0)
 	if f.aura > 0 or f.state == "mend" and f.mender.kind == "aura":
 		var k: float = minf(1.0, f.aura / 25.0) if f.aura > 0 else clampf(f.st / float(f.mender.start), 0.15, 1.0)
 		Orbs.aura(self, here, k, clock + a)
+	for i in trail[f.id].size():
+		draw_texture(rigs[f.id].get_texture(), trail[f.id][i] - Rig.FEET, Color(tint(f.id).lightened(0.3), 0.07 + 0.05 * i))
 	draw_texture(rigs[f.id].get_texture(), here - Rig.FEET, col)
 	if f.state == "mend" and f.mender.kind == "focus":  # the circle a mage stands in
 		var wide := 34.0 * minf(1.0, f.st / float(f.mender.start))
@@ -371,7 +578,7 @@ func _fighter(f) -> void:
 		for i in 2:
 			draw_line(here + Vector2(-7 + i * 14, 2), here + Vector2(-12 + i * 24, -18), INK, 5)
 			draw_line(here + Vector2(-7 + i * 14, 2), here + Vector2(-12 + i * 24, -18), Color("d89858"), 2.5)
-	if f.state == "attack" and f.move_id == "kp" and f.st <= f.move.windup:
+	if f.state == "attack" and f.move.has("overload") and f.st <= f.move.windup:
 		Orbs.merging(self, here + Vector2(f.face * 40, -46), minf(1.0, f.st / (f.move.windup - 1.0)), f.hold_t / float(f.move.overload), clock + a)
 	elif f.state == "attack" and f.move.has("shot") and f.move.shot.kind in ["blue", "red"] and f.st < f.move.windup:
 		var pal: Array = Orbs.BLUE if f.move.shot.kind == "blue" else Orbs.RED
@@ -460,8 +667,7 @@ func _swing(f) -> void:
 
 
 func _poly(pts: PackedVector2Array, c: Color) -> void:
-	if not Geometry2D.triangulate_polygon(pts).is_empty():
-		draw_colored_polygon(pts, c)
+	Shape.fill(self, pts, c)
 
 
 func _shot(s: Dictionary) -> void:
@@ -474,7 +680,14 @@ func _shot(s: Dictionary) -> void:
 			Orbs.whirl(self, p, s.move.shot.radius * 0.6, Orbs.BLUE, 1, clock + a)
 			Orbs.ball(self, p, 20.0, Orbs.BLUE, clock + a)
 		"red":
-			Orbs.whirl(self, p, s.move.shot.radius * 0.65, Orbs.RED, -1, clock + a)
+			var far: float = s.move.shot.radius * (0.9 if s.has("caught") else 0.6)
+			Orbs.whirl(self, p, far, Orbs.RED, -1, clock + a)
+			for i in 7:  # the air torn open behind it
+				var y := (i - 3) * 9.0
+				draw_line(p + Vector2(-dir * (24 + absf(y)), y), p + Vector2(-dir * (90 + 50 * absf(sin(clock * 0.7 + i * 1.9))), y * 1.5), Color(Orbs.RED[1], 0.7), 4.0 - absf(i - 3))
+			if s.has("caught"):  # pressure in front of whoever is being driven
+				for i in 3:
+					draw_arc(p + Vector2(dir * (6 + i * 9), 0), 46.0 + i * 5, -1.1 if dir > 0 else PI - 1.1, 1.1 if dir > 0 else PI + 1.1, 20, Color(Orbs.RED[2], 0.85 - i * 0.25), 5.0 - i)
 			for i in 4:
 				draw_circle(p - s.vel * i * 1.6, 15.0 - i * 3, Color(Orbs.RED[0], 0.3))
 			Orbs.ball(self, p, 18.0, Orbs.RED, clock + a)
@@ -489,16 +702,11 @@ func _shot(s: Dictionary) -> void:
 					bolt.append(p + from.rotated(sin(n * 2.6 + clock / 2 + i) * 0.24) * s.size.x * (0.3 + n * 0.13))
 				draw_polyline(bolt, Color("fff0ff"), 2.5)
 			Orbs.purple(self, p, s.size.x * 0.62, clock + a)
-		"twin":
-			var turn := Vector2.from_angle((clock + a) * 0.22) * 44.0
-			Orbs.field(self, p, s.size.x, Orbs.PURPLE, 1, clock + a)
-			for i in 5:
-				var trail := turn.rotated(-i * 0.22)
-				draw_circle(p + trail, 16.0 - i * 2, Color(Orbs.BLUE[0], 0.3))
-				draw_circle(p - trail, 16.0 - i * 2, Color(Orbs.RED[0], 0.3))
-			Orbs.ball(self, p + turn, 22.0, Orbs.BLUE, clock + a)
-			Orbs.ball(self, p - turn, 22.0, Orbs.RED, clock + a)
 		"boom": pass
+		"cut": Blades.cut(self, p, s.vel, 0.35 * dir * (1 if int(s.n) % 2 else -1), clock + a)
+		"cross":
+			Blades.cut(self, p, s.vel, 0.75, clock + a)
+			Blades.cut(self, p + Vector2(dir * 5, 0), s.vel, -0.75, clock + a)
 		"limb": _limb(s.item, p + Vector2(0, 5), clock * 0.4 * dir)
 		"wave":
 			for ring in 3:
@@ -567,6 +775,7 @@ func _shot(s: Dictionary) -> void:
 func _effect(p: Dictionary) -> void:
 	var u: float = p.age / float(p.life)
 	match p.kind:
+		"bend": pass
 		"puff": draw_circle(p.pos, p.r * (1.0 - u * 0.7), Color(p.col, p.col.a * (1.0 - u)))
 		"chip": draw_rect(Rect2(p.pos - Vector2(2, 2), Vector2(4, 4) * (1.2 - u) * p.get("size", 1.0)), p.col)
 		"slash":
@@ -590,6 +799,9 @@ func _effect(p: Dictionary) -> void:
 		"drop":
 			draw_circle(p.pos, 3.4, INK)
 			draw_circle(p.pos, 2.2, p.col)
+		"ascend": Orbs.ascend(self, at(world.fighters[p.id]), p.what, p.level, u, clock + a)
+		"cutline": Blades.flying(self, p.pos, p.way, u, p.col)
+		"unmake": Orbs.unmake(self, p.pos, p.r, u, clock + a)
 		"boom": Orbs.boom(self, p.pos, p.r, p.pal, maxf(u, 0.02))
 		"crack":
 			for i in 5:

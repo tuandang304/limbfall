@@ -145,6 +145,28 @@ static func merging(ci: CanvasItem, p: Vector2, u: float, held: float, clock: fl
 	ci.draw_circle(p, 16.0 * u, Color(PURPLE[1], u * 0.6))
 
 
+## Purple let loose: it swells to its full size, holds, and tears itself apart. u 0..1.
+static func unmake(ci: CanvasItem, p: Vector2, r: float, u: float, clock: float) -> void:
+	var big := r * (0.25 + 0.75 * ease(minf(1.0, u / 0.35), 0.35))
+	var left := 1.0 - smoothstep(0.55, 1.0, u)
+	if u < 0.12:
+		ci.draw_circle(p, big * 1.25, Color(1, 1, 1, 0.9))
+	for i in 5:
+		ci.draw_circle(p, big * (1.0 - i * 0.15), Color(PURPLE[0].darkened(0.45 - i * 0.1).lerp(PURPLE[1], i / 6.0), (0.34 + i * 0.05) * left))
+	for i in 16:  # lightning from the middle to the rim
+		var line := PackedVector2Array()
+		var a := i * TAU / 16.0 + clock * 0.02
+		for n in 7:
+			line.append(p + Vector2.from_angle(a + sin(n * 2.3 + i * 1.7 + int(clock) / 2) * 0.16) * big * (0.18 + n * 0.15))
+		ci.draw_polyline(line, Color(PURPLE[2] if i % 2 else PURPLE[1], left), 3.0 if i % 2 else 5.0)
+	ci.draw_circle(p, big * 0.26 * left, Color(PURPLE[2], left))
+	ci.draw_arc(p, big, 0, TAU, 64, Color(PURPLE[2], left), 9.0 * left + 1.0)
+	ci.draw_arc(p, r * (0.4 + u * 1.1), 0, TAU, 64, Color(PURPLE[1], (1.0 - u) * 0.8), 5.0)
+	for i in 36:
+		var out := 1.0 + u * (0.2 + 0.5 * fmod(i * 0.618, 1.0))
+		ci.draw_rect(Rect2(p + Vector2.from_angle(i * TAU / 36.0 + u) * big * out - Vector2(2, 2), Vector2(5, 5) * left), PURPLE[2])
+
+
 static func boom(ci: CanvasItem, p: Vector2, r: float, pal: Array, u: float) -> void:
 	for i in 3:
 		ci.draw_circle(p, r * sqrt(u) * (1.0 - i * 0.22), Color(pal[i], (1.0 - u) * 0.5))
@@ -170,6 +192,52 @@ static func pickup(ci: CanvasItem, l: Dictionary, stay: float, clock: float) -> 
 		ci.draw_circle(foot + Vector2(sin(i * 2.1 + clock * 0.03) * 20, -u * 130), 2.4 * (1.0 - u) + 0.6, Color(pal[2], 1.0 - u))
 	var p := foot + Vector2(0, -34 + sin(clock * 0.07) * 4.0)
 	ball(ci, p, 17.0, pal, clock)
-	var ink := Color("20141c")
-	var sign_of := [Vector2(0, -12), Vector2(4, -7), Vector2(4, 3), Vector2(8, 3), Vector2(8, 6), Vector2(2, 6), Vector2(2, 12), Vector2(-2, 12), Vector2(-2, 6), Vector2(-8, 6), Vector2(-8, 3), Vector2(-4, 3), Vector2(-4, -7)] if l.what == "might" else [Vector2(0, -11), Vector2(9, -7), Vector2(8, 4), Vector2(0, 12), Vector2(-8, 4), Vector2(-9, -7)]
-	ci.draw_colored_polygon(PackedVector2Array(sign_of.map(func(v): return p + v)), ink)
+	emblem(ci, p, l.what, 1.0, Color("20141c"))
+
+
+## Sword or shield.
+static func emblem(ci: CanvasItem, p: Vector2, what: String, k: float, c: Color) -> void:
+	var sign_of := [Vector2(0, -12), Vector2(4, -7), Vector2(4, 3), Vector2(8, 3), Vector2(8, 6), Vector2(2, 6), Vector2(2, 12), Vector2(-2, 12), Vector2(-2, 6), Vector2(-8, 6), Vector2(-8, 3), Vector2(-4, 3), Vector2(-4, -7)] if what == "might" else [Vector2(0, -11), Vector2(9, -7), Vector2(8, 4), Vector2(0, 12), Vector2(-8, 4), Vector2(-9, -7)]
+	ci.draw_colored_polygon(PackedVector2Array(sign_of.map(func(v): return p + v * k)), c)
+
+
+## An upgrade taken: light falls in, bursts up as a column, winds round the body and leaves its sign overhead. u 0..1.
+static func ascend(ci: CanvasItem, foot: Vector2, what: String, level: int, u: float, clock: float) -> void:
+	var pal: Array = LIGHT[what]
+	var mid := foot + Vector2(0, -40)
+	if u < 0.2:  # drawn in
+		var v := u / 0.2
+		for i in 20:
+			var d := Vector2.from_angle(i * TAU / 20.0 + 0.1)
+			ci.draw_line(mid + d * 130.0 * (1.0 - v), mid + d * (130.0 * (1.0 - v) + 34.0), Color(pal[1], v), 3.0)
+		ci.draw_circle(mid, 26.0 * v, Color(pal[2], 0.6 * v))
+		return
+	var v := (u - 0.2) / 0.8
+	var out := 1.0 - smoothstep(0.5, 1.0, v)
+	for i in 3:  # the column
+		var w := (46.0 - i * 13.0) * (1.0 + 0.5 * exp(-v * 9.0)) * (0.35 + 0.65 * out)
+		ci.draw_polygon(PackedVector2Array([foot + Vector2(-w, 2), foot + Vector2(w, 2), foot + Vector2(w * 0.8, -340), foot + Vector2(-w * 0.8, -340)]),
+			PackedColorArray([Color(pal[i], 0.5 * out), Color(pal[i], 0.5 * out), Color(pal[i], 0.0), Color(pal[i], 0.0)]))
+	ci.draw_set_transform_matrix(ci.get_meta("cam") * Transform2D(0, Vector2(1, 0.24), 0, foot))
+	for i in 3:  # rings running out along the floor
+		var r := smoothstep(0.0, 1.0, v * 1.5 - i * 0.16)
+		if r > 0.0 and r < 1.0:
+			ci.draw_arc(Vector2.ZERO, 170.0 * r, 0, TAU, 48, Color(pal[1], 1.0 - r), 12.0 * (1.0 - r) + 2.0)
+	ci.draw_set_transform_matrix(ci.get_meta("cam"))
+	for strand in level + 1:  # ribbons winding upward, one more at level 2
+		var last := Vector2.ZERO
+		for i in 26:
+			var h := i / 25.0
+			var a := h * 9.0 + clock * 0.22 + strand * TAU / (level + 1.0)
+			var q := foot + Vector2(cos(a) * (36.0 - h * 10.0), -h * 118.0 * minf(1.0, v * 3.0) + sin(a) * 7.0)
+			if i > 0:
+				ci.draw_line(last, q, Color(pal[2 if sin(a) > 0.0 else 1], out * (0.95 if sin(a) > 0.0 else 0.35)), 4.0 * (1.0 - h * 0.6))
+			last = q
+	for i in 22:
+		var k := fmod(i * 0.618 + v * 1.4, 1.0)
+		var q := foot + Vector2(sin(i * 2.4) * (30.0 + 30.0 * k), -k * 190.0)
+		ci.draw_rect(Rect2(q - Vector2(2.5, 2.5), Vector2(5, 5) * (1.0 - k)), Color(pal[2], out))
+	var over := foot + Vector2(0, -128.0 - 26.0 * ease(v, 0.3))
+	var pop := (1.0 + 1.4 * exp(-v * 12.0)) * 2.1
+	emblem(ci, over, what, pop * 1.35, Color(Color("20141c"), out))
+	emblem(ci, over, what, pop, Color(pal[1].lerp(pal[2], 0.4), out))

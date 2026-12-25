@@ -5,16 +5,12 @@ extends RefCounted
 ## What a class holds: weapons, the three ways to block, and the class icons.
 ## Everything is drawn around (0,0) = the feet, facing +x.
 
+const Shape := preload("res://scripts/shape.gd")
 const INK := Color("20141c")
 
 
 static func _poly(ci: CanvasItem, pts: PackedVector2Array, c: Color, line := 0.0) -> void:
-	if line > 0.0:
-		var loop := pts.duplicate()
-		loop.append(pts[0])
-		loop.append(pts[1])
-		ci.draw_polyline(loop, INK, line)
-	ci.draw_colored_polygon(pts, c)
+	Shape.fill(ci, pts, c, line)
 
 
 static func _put(pts: Array, at: Vector2, turn: float, size := 1.0) -> PackedVector2Array:

@@ -5,7 +5,7 @@
 
 **Hypothesis:** hurting and cutting off limbs makes a platform fighter more interesting than knockback alone, and fighters who mix one or two classes feel different enough to pick between.
 
-**Status:** in progress. Built and tested by machine; fifth build, after the fourth round of feedback.
+**Status:** in progress. Built and tested by machine; eighth build.
 
 ## Run
 
@@ -37,10 +37,11 @@ godot --path .
 | L+J, L+side, J+K | throw, roll, super (full bar) |
 | mouse | works on every menu |
 | Esc, F5, F11 | pause and move list, reload `tuning.json`, full screen |
+| M | sound on or off; volume and high or low graphics are in the pause menu and are remembered |
 
 ## Tune
 
-Every number is in `tuning.json`: `fighters` says who carries which classes, `classes` holds the moves, `wounds` what an injury does; `carry` is lifting and throwing, `shared` the kick and the thrown limb; `cooldown` on a move, `mend` on a fighter (healing), `stray` and `toughness` for where blows land and how much a part takes; `lights`, `bare`, `peak` and `own` for the upgrades and for Gozo. `_help` at its top explains the fields. Save, then press F5 in the game. A broken file is reported on screen and the old numbers stay.
+Every number is in `tuning.json`: `fighters` says who carries which classes, `classes` holds the moves, `wounds` what an injury does; `carry` is lifting and throwing, `shared` the kick and the thrown limb; `cooldown` on a move, `mend` on a fighter (healing), `stray` and `toughness` for where blows land and how much a part takes; `lights`, `bare`, `peak` and `own` for the upgrades and for Gozo and Saku. `_help` at its top explains the fields. Save, then press F5 in the game. A broken file is reported on screen and the old numbers stay.
 
 ## Check
 
@@ -54,11 +55,11 @@ godot --path . -s tests/shots.gd -- <folder> play    # pictures
 
 ## Files
 
-`fighter.gd` one fighter's rules · `world.gd` hits, shots, lifting, limbs on the floor, falls · `cpu.gd` the rival · `view.gd`, `hud.gd`, `rig.gd` (the jointed bodies and every pose), `gear.gd` (blocks, class signs), `orbs.gd` (orbs, explosions, upgrade lights), `text.gd` drawing · `main.gd` keys and screens.
+`fighter.gd` one fighter's rules · `world.gd` hits, shots, lifting, limbs on the floor, falls · `cpu.gd` the rival · `view.gd`, `hud.gd`, `rig.gd` (the jointed bodies and every pose), `gear.gd` (blocks, class signs), `orbs.gd` (orbs, explosions, upgrade lights), `canvas_vfx_hollow_sky.gdshader` (the space behind Gozo's super), `blades.gd` (Saku's cuts, fire, hound and guard), `shrine.gd` with `canvas_vfx_red_shrine.gdshader` (the shrine behind Saku's super), `arena.gd` (sea, ruins, island and lanterns, each painted once), `canvas_vfx_shock.gdshader` (blasts bend the picture), `shape.gd`, `text.gd` drawing · `sound.gd` which sound plays when, `assets/make_sounds.py` makes all of them · `main.gd` keys and screens.
 
 ## Art
 
-Font: Lato (OFL, `assets/LICENSE-lato-OFL.txt`). Fighters are drawn by `rig.gd`. Background, and the old fighter sheets no longer used: Superpowers Asset Packs by Pixel-boy (CC0, `assets/LICENSE-superpowers-CC0.txt`), https://github.com/sparklinlabs/superpowers-asset-packs. All of it is a stand-in until the gameplay is right.
+Font: Lato (OFL, `assets/LICENSE-lato-OFL.txt`). Fighters are drawn by `rig.gd`. The sounds are made by `assets/make_sounds.py` (needs numpy), nothing recorded. The old background and fighter sheets, no longer used: Superpowers Asset Packs by Pixel-boy (CC0, `assets/LICENSE-superpowers-CC0.txt`), https://github.com/sparklinlabs/superpowers-asset-packs. All of it is a stand-in until the gameplay is right.
 
 ## Findings
 
@@ -73,3 +74,13 @@ Fourth build (2026-12-25), by machine only: everyone now starts bare-handed and 
 After that build was played: shots, healing and dash come back about a quarter sooner, and every move recovers about 15% faster, because the fight felt delayed.
 
 Fifth build (2026-12-25), by machine only: specials that touch cancel out, or the higher one swallows the lower and goes on at 70% (`clash` in `tuning.json`). Gozo's orbs pull, push and hit much harder, his guard stops everything short, and he heals in mid-air. He now wins about 73% of CPU matches against the others (22 of 30), up from about 63%: strong on purpose, not yet balanced.
+
+Sixth build (2026-12-25), by machine only: a blow that lands on the head now wounds the head; before, only the move's own target counted, so a slash into the face hurt the body. Head hits went from 16% to 19% of all hits. Gozo again: red carries its victim to the end of its flight, purple flies small and blows up big on the first touch or at the end (Gozo included), and his super, HOLLOW SKY, wounds the head past any block and bursts a weak one at once. He won 30 of 30 CPU matches against the others at first; with longer waits and a shorter red he wins 23 of 30 (77%).
+
+Seventh build (2026-12-25), by machine only: Saku added; taking an upgrade light now plays a full effect; purple flies faster, and blue flies as fast and as far as red. The faster blue made Gozo win 31 of 36 CPU matches against the others, so blue and red wait longer and blue hurts less: 25 of 36 (69%). Saku wins 21 of 36 (58%). Three matches a pairing each way, so these are rough.
+
+A video of Saku's moves: `godot --path . --write-movie demo.avi --fixed-fps 60 -s tests/shots.gd -- . demo` (add `gozo` for Gozo's)
+
+Eighth build (2026-12-25), by machine only: 64 sounds, a new arena at sunset, light around everything that shines, trails, and blasts that bend the picture. One picture now takes 4.2 ms instead of 7.2 on the same laptop (five pairs, taken in turn) (430 draw calls instead of 990): the bars are redrawn 20 times a second, the menu's bodies rest during a fight, still things are painted once, and shapes are cut into triangles once. The rules are untouched: the CPU matches came out the same. Nobody has judged the sounds by ear yet.
+
+Measure it: `godot --path . -s tests/bench.gd`. A fight with sound as a video: as above, with `reel` in place of `demo`.

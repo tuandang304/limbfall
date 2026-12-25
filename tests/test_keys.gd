@@ -69,7 +69,10 @@ func _initialize() -> void:
 	Engine.time_scale = 1.0
 	Engine.physics_ticks_per_second = 600
 	Engine.max_physics_steps_per_frame = 40
+	var kept := "user://test_settings.cfg"  # never the player's own
+	DirAccess.remove_absolute(kept)
 	main = load("res://main.tscn").instantiate()
+	main.settings_path = kept
 	root.add_child(main)
 	await wait(3)
 	check(main.screen == "select", "starts on the fighter select")
@@ -186,6 +189,28 @@ func _initialize() -> void:
 		check(main.note.begins_with("Tuning error") and main.tuning.global.lives == 3, "F5 with %s keeps the old numbers: %s" % [bad[0], main.note])
 	DirAccess.remove_absolute(tmp)
 
+	# sound and graphics
+	check(main.volume > 0.0 and main.fine, "sound and high graphics are on at first")
+	await tap(KEY_M)
+	check(main.volume == 0.0 and AudioServer.is_bus_mute(0), "M silences the game")
+	await tap(KEY_M)
+	check(main.volume > 0.0 and not AudioServer.is_bus_mute(0), "M again brings it back")
+	await click("sound")
+	await click("fine")
+	check(is_equal_approx(main.volume, 0.6) and not main.fine and not main.view.fine, "the pause buttons change both: %.1f" % main.volume)
+	var c := ConfigFile.new()
+	check(c.load(main.settings_path) == OK and is_equal_approx(c.get_value("game", "volume"), 0.6) and c.get_value("game", "fine") == false, "and they are kept for next time")
+	DirAccess.remove_absolute(main.settings_path)
+	var lost := []
+	for list in [main.sound.PLAIN, main.sound.SHOTS]:
+		for k in list:
+			if not main.sound._files.has(list[k][0]):
+				lost.append(k)
+	for s in main.sound._files:
+		if main.sound._files[s] == null:
+			lost.append(s)
+	check(lost.is_empty(), "every sound has its file %s" % [lost])
+
 	await click("resume")
 	check(main.screen == "fight", "the Resume button resumes, screen " + main.screen)
 	for i in 3:
@@ -194,6 +219,7 @@ func _initialize() -> void:
 		await wait(3)
 	await wait(100)
 	check(main.screen == "result" and main.world.winner == 0, "three falls bring the result screen")
+	check(["jump", "swing", "fall", "win", "ui_ok"].all(func(s): return main.sound.played.has(s)), "the fight was heard: %s" % ", ".join(main.sound.played.keys()))
 	await tap(KEY_J)
 	check(main.screen == "fight" and main.world.fighters[1].lives == 3, "J starts a rematch")
 	await tap(KEY_ESCAPE)

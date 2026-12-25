@@ -9,7 +9,6 @@ const Text := preload("res://scripts/text.gd")
 const Rig := preload("res://scripts/rig.gd")
 const Gear := preload("res://scripts/gear.gd")
 const View := preload("res://scripts/view.gd")
-const BEACH := preload("res://assets/beach.png")
 const BASE := Color("12141d")
 const CARD := Color("1d2130")
 const LIFT := Color("2b3147")
@@ -107,6 +106,7 @@ func _body(who: String, skin: int, side: float) -> Texture2D:
 		var c := Color(row.color)
 		_people[key] = Rig.new(row.look, View.other(c) if skin == 1 else c, "", {}, row.get("fists", false))
 		add_child(_people[key])
+	_people[key].render_target_update_mode = SubViewport.UPDATE_ONCE  # only while someone looks at it
 	_people[key].stand(main.view.clock, side)
 	return _people[key].get_texture()
 
@@ -243,7 +243,7 @@ func _doll(f, p: Vector2, k: float) -> void:
 
 # ---- select ---------------------------------------------------------------
 func _backdrop(dark: float) -> void:
-	draw_texture_rect(BEACH, Rect2(0, -130, 1280, 960), false)
+	main.view.arena.backdrop(self, Vector2(sin(main.view.clock * 0.002) * 120.0, 0), 0.9, main.view.clock)
 	draw_rect(Rect2(0, 0, 1280, 720), Color(BASE, dark))
 
 
@@ -256,7 +256,7 @@ func _select() -> void:
 		_person(side, Rect2(40 + side * 610, 82, 590, 330))
 	var people: Array = main.tuning.fighters.keys()
 	Text.put(self, "Choose %s fighter" % ("your" if main.row != 1 else "the rival's"), Vector2(640, 424), 17, DIM, 0.5)
-	var w := 176.0
+	var w := minf(176.0, 1212.0 / people.size() - 12.0)
 	var x0 := 640 - (people.size() * (w + 12) - 12) / 2.0
 	for i in people.size():
 		_tile(people[i], Rect2(x0 + i * (w + 12), 452, w, 146))
@@ -326,7 +326,7 @@ func _tile(who: String, r: Rect2) -> void:
 		var cls: String = row.main if i == 0 else row.sub
 		if cls == "":
 			continue
-		var at := r.position + Vector2(140, 34 + i * 44)
+		var at := r.position + Vector2(r.size.x - 32, 34 + i * 44)
 		_card(Rect2(at - Vector2(18, 18), Vector2(36, 36)), Color(main.tuning.classes[cls].color).darkened(0.2 if i == 0 else 0.5), 10)
 		Gear.icon(self, cls, at, 12 if i == 0 else 10, Color.WHITE)
 	Text.put(self, row.name, r.position + Vector2(14, 108), 20, Color.WHITE, 0.0, true)
@@ -344,18 +344,18 @@ func _pause() -> void:
 	var f = main.world.fighters[0]
 	_card(Rect2(60, 56, 1160, 608), Color(CARD, 0.98), 22)
 	Text.put(self, "Paused", Vector2(92, 78), 34, Color.WHITE, 0.0, true)
-	_button(Rect2(92, 142, 220, 54), "resume", "Resume", true)
-	_button(Rect2(92, 206, 220, 54), "restart", "Restart")
-	_button(Rect2(92, 270, 220, 54), "select", "Change fighters")
-	_button(Rect2(92, 334, 220, 54), "full", "Full screen")
-	var tips := [["L"], "Block. In time: parry", ["L", "A/D"], "Roll", ["SPACE"], "Again in the air", ["S", "SPACE"], "Drop down", ["U"], "Take, lift, throw", ["F5"], "Reload tuning.json"]
-	var y := 412.0
+	var y := 130.0
+	for b in [["resume", "Resume"], ["restart", "Restart"], ["select", "Change fighters"], ["full", "Full screen"], ["sound", "Sound: %d%%" % roundi(main.volume * 100) if main.volume > 0 else "Sound: off"], ["fine", "Graphics: high" if main.fine else "Graphics: low"]]:
+		_button(Rect2(92, y, 220, 43), b[0], b[1], b[0] == "resume", 18)
+		y += 49
+	var tips := [["L"], "Block. In time: parry", ["L", "A/D"], "Roll", ["SPACE"], "Again in the air", ["S", "SPACE"], "Drop down", ["U"], "Take, lift, throw", ["M"], "Sound on or off"]
+	y += 6
 	for i in range(0, tips.size(), 2):
 		var x := 92.0
 		for k in tips[i]:
 			x += _key(k, Vector2(x, y)) + 4
 		Text.put(self, tips[i + 1], Vector2(x + 6, y + 3), 15, DIM)
-		y += 38
+		y += 34
 	_moves(f, Rect2(344, 80, 846, 560))
 
 
@@ -378,7 +378,15 @@ func _moves(f, r: Rect2) -> void:
 		Text.put(self, "needs power light %d" % m.level if locked else NEEDS[m.needs], Vector2(r.position.x + 370, y + 3), 14, DIM if ok else LEVEL_COLOR[2])
 		var info: String = "beats block" if rows[i][1] == "throw" else "hits the " + {"torso": "body"}.get(m.part, m.part)
 		var c := DIM
-		if m.has("sever"):
+		if m.has("realm"):
+			info = "bursts a weak head" if m.realm.has("weak_head") else "cuts every part"
+		elif m.has("cone"):
+			info = "hold K until it comes"
+		elif m.has("beasts"):
+			info = "a hound and a guard"
+		elif m.has("boom") and m.boom.has("self"):
+			info = "blast hits you too"
+		elif m.has("sever"):
 			info = "cuts a broken " + ("limb" if m.sever == "any" else m.sever)
 			c = LEVEL_COLOR[2].lightened(0.25)
 		if m.has("cooldown"):

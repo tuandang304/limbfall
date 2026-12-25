@@ -3,7 +3,8 @@
 # Date: 2026-12-25
 extends SceneTree
 ## Pictures of every screen. Run (needs a window):
-## godot --path . -s tests/shots.gd -- <folder> [select|limbs|guards|moves|states|menus|gozo|play|fps]
+## godot --path . -s tests/shots.gd -- <folder> [select|limbs|guards|moves|states|menus|gozo|saku|play|fps|demo|reel]
+## demo plays Saku's moves one after another ("demo gozo": Gozo's); record it with --write-movie <file.avi> --fixed-fps 60 before -s
 
 const Cpu := preload("res://scripts/cpu.gd")
 var main
@@ -23,6 +24,7 @@ func _initialize() -> void:
 
 
 func snap(what: String) -> void:
+	await process_frame  # the space inside the hollow sky is drawn a frame behind
 	main.hud.queue_redraw()
 	main.view.queue_redraw()
 	await process_frame
@@ -66,6 +68,14 @@ func _select() -> void:
 	main.picks = ["torv", "torv"]
 	main.row = 1
 	await snap("select-mirror")
+	main.picks = ["saku", "gozo"]
+	main.row = 0
+	await snap("select-saku")
+	begin("saku", "gozo")
+	run(150)
+	main.world.fighters[0].gain("might")
+	main.screen = "pause"
+	await snap("pause-saku")
 
 
 func _limbs() -> void:
@@ -119,7 +129,7 @@ func _moves() -> void:
 
 ## Upgrades and Gozo: lights, orbs, the pull, the push, purple and the backfire.
 func _gozo() -> void:
-	for what in ["bare", "lights", "take", "blue-charge", "blue", "blue-pull", "red", "red-push", "merge1", "merge2", "charged", "purple", "backfire", "twin", "surge", "aura", "guard", "guard-hit", "clash", "armor", "peak-bram", "peak-wren"]:
+	for what in ["bare", "lights", "take", "blue-charge", "blue", "blue-pull", "red", "red-push", "merge1", "merge2", "charged", "purple", "purple-burst", "purple-burst2", "backfire", "seal1", "seal2", "realm1", "realm2", "realm3", "realm-head", "realm-body", "surge", "aura", "guard", "guard-hit", "clash", "armor", "peak-bram", "peak-wren"]:
 		begin(what.get_slice("-", 1) if what.begins_with("peak") else "gozo", "torv")
 		var w = main.world
 		w.next_light = 100000
@@ -158,9 +168,19 @@ func _gozo() -> void:
 				run(70, {"k": true, "k_held": true})
 				run(24)
 			"backfire": run(128, {"k": true, "k_held": true})
-			"twin":
+			"purple-burst", "purple-burst2":
+				d.pos.x = 170
+				run(70, {"k": true, "k_held": true})
+				for i in 60:
+					run(1)
+					if w.shots.any(func(s): return s.kind == "boom"):
+						break
+				run(3 if what == "purple-burst" else 14)
+			"seal1", "seal2", "realm1", "realm2", "realm3", "realm-head", "realm-body":
 				f.meter = 100.0
-				run(46, {"j": true, "k": true})
+				if what in ["realm-head", "realm-body"]:
+					d.wounds.head = 80.0
+				run({"seal1": 20, "seal2": 41, "realm1": 48, "realm2": 58, "realm3": 110, "realm-head": 78, "realm-body": 150}[what], {"j": true, "k": true})
 			"surge":
 				f.wounds.torso = 60.0
 				f.lost.arm_l = true
@@ -188,11 +208,66 @@ func _gozo() -> void:
 				d.gain("armor")
 				run(10)
 			_: run(30, {"k": true})
-		main.view.zoom = 1.1
-		main.view.zoom_was = 1.1
-		main.view.cam = Vector2(0, -60)
+		if not what.begins_with("seal") and not what.begins_with("realm"):
+			main.view.zoom = 1.1
+			main.view.cam = Vector2(0, -60)
+		main.view.zoom_was = main.view.zoom
 		main.view.cam_was = main.view.cam
 		await snap("gozo-" + what)
+
+
+## Taking an upgrade, and everything Saku does.
+func _saku() -> void:
+	for what in ["take1", "take2", "take3", "armor", "stand", "cut", "cross", "charge", "fire1", "fire2", "call", "pair", "leap", "guard", "seal", "shrine1", "shrine2", "shrine3", "three"]:
+		begin("saku", "wren")
+		var w = main.world
+		w.next_light = 100000
+		run(140)
+		var f = w.fighters[0]
+		var d = w.fighters[1]
+		f.pos.x = -110
+		d.pos.x = 110
+		var taking: bool = what.begins_with("take") or what == "armor"
+		if not taking:
+			f.gain("might")
+			d.gain("might")
+		match what:
+			"take1", "take2", "take3", "armor":
+				f.pos.x = -200
+				w._light("armor" if what == "armor" else "might", -190.0)
+				run(170)
+				run(1, {"grab": true})
+				run({"take1": 18, "take2": 30, "take3": 48, "armor": 34}[what])
+			"stand": run(20)
+			"cut": run(17, {"k": true})
+			"cross": run(24, {"k": true, "x": 1})
+			"three":
+				f.gain("might")
+				run(18, {"k": true})
+			"charge": run(48, {"k": true, "k_held": true})
+			"fire1": run(72, {"k": true, "k_held": true})
+			"fire2": run(88, {"k": true, "k_held": true})
+			"call": run(32, {"k": true, "down": true})
+			"pair": run(62, {"k": true, "down": true})
+			"leap", "guard":
+				run(32, {"k": true, "down": true})
+				for i in 300:
+					run(1)
+					if w.beasts.size() == 2 and w.beasts[0].act == "leap" and w.beasts[0].st == 5:
+						break
+				if what == "guard":
+					d.pos.x = f.pos.x + 105
+					d.face = -1
+					run(8, {}, {"j": true})
+			_:
+				f.meter = 100.0
+				run({"seal": 40, "shrine1": 48, "shrine2": 62, "shrine3": 120}[what], {"j": true, "k": true})
+		if not what in ["seal", "shrine1", "shrine2", "shrine3"]:
+			main.view.zoom = 1.3
+			main.view.cam = Vector2(-160 if taking else 0, -60)
+		main.view.cam_was = main.view.cam
+		main.view.zoom_was = main.view.zoom
+		await snap("saku-" + what)
 
 
 func _menus() -> void:
@@ -320,6 +395,116 @@ func _states() -> void:
 			main.view.set_process(true)
 
 
+## Gozo's moves in turn, with a caption, for a video.
+func _demo() -> void:
+	var note := Label.new()
+	var font: FontFile = load("res://assets/Lato-Black.ttf")
+	note.add_theme_font_override("font", font)
+	note.add_theme_font_size_override("font_size", 34)
+	note.add_theme_color_override("font_outline_color", Color("20141c"))
+	note.add_theme_constant_override("outline_size", 12)
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	note.position = Vector2(0, 596)
+	note.size = Vector2(1280, 50)
+	var top := CanvasLayer.new()
+	top.layer = 50
+	top.add_child(note)
+	root.add_child(top)
+	# [caption, gap, frames, [[at frame, input], ...], what to prepare]
+	var blue := {"k": true}
+	var red := {"k": true, "x": 1}
+	var fused := {"k": true, "k_held": true}
+	var sky := {"j": true, "k": true}
+	var call_pair := {"k": true, "down": true}
+	var saku := [
+		["Nhặt ánh sáng nâng cấp: hiệu ứng mới", 500.0, 130, [[20, {"grab": true}]], "light"],
+		["Nhặt nâng cấp phòng thủ", 500.0, 120, [[20, {"grab": true}]], "shield"],
+		["K: nhát chém không khí", 330.0, 90, [[15, blue]], "one"],
+		["K ở nâng cấp 2: ba nhát một lúc", 330.0, 90, [[15, blue]], ""],
+		["A/D+K: chém chéo, cắt tay đã gãy", 330.0, 100, [[15, red]], "one"],
+		["Giữ K đủ lâu: lửa hình nón", 230.0, 160, [[15, fused]], "let go"],
+		["S+K: gọi chó săn và vệ binh", 420.0, 330, [[15, call_pair]], "shoots"],
+		["J+K khi đủ nộ: ngàn nhát chém", 320.0, 260, [[25, sky]], "limb"],
+		["Gozo: cầu xanh bay xa như cầu đỏ", 520.0, 120, [[20, blue]], "gozo"],
+		["Gozo: cầu tím bay nhanh hơn", 460.0, 170, [[20, fused]], "gozo let go"]]
+	var gozo := [
+		["K: cầu xanh hút mạnh và nhanh", 460.0, 150, [[20, blue]], ""],
+		["A/D+K: cầu đỏ đẩy đối thủ tới điểm cuối", 150.0, 150, [[20, red]], ""],
+		["Giữ K rồi thả: cầu tím nhỏ, chạm là nổ to", 420.0, 190, [[20, fused]], "let go"],
+		["Không trúng ai thì nổ ở điểm cuối", 1000.0, 200, [[20, fused]], "let go"],
+		["Đứng quá gần: Gozo cũng dính nổ", 130.0, 170, [[20, fused]], "let go"],
+		["Đòn trúng mặt giờ làm đầu bị thương", 58.0, 110, [[10, {"jump": true}], [47, {"j": true}]], "face"],
+		["J+K khi đủ nộ: đánh thẳng vào đầu", 320.0, 260, [[25, sky]], ""],
+		["Mục tiêu đã yếu: đầu nổ ngay, mất mạng", 320.0, 270, [[25, sky]], "weak"]]
+	var old: bool = OS.get_cmdline_user_args().has("gozo")
+	for part in (gozo if old else saku):
+		begin("gozo" if old or part[4].begins_with("gozo") else "saku", "wren" if part[4] == "shoots" else "bram")
+		note.text = part[0]
+		for c in part[0]:
+			if not font.has_char(c.unicode_at(0)):
+				print("no letter ", c)
+		var w = main.world
+		w.next_light = 100000
+		for i in 140:
+			run(1)
+		for x in w.fighters:
+			if not part[4] in ["light", "shield"]:
+				x.gain("might")
+				if part[4] != "one":
+					x.gain("might")
+		w.fighters[0].pos.x = -part[1] / 2
+		w.fighters[1].pos.x = part[1] / 2
+		if part[4] == "weak":
+			w.fighters[1].wounds.head = 62.0
+		w.t.global.stray = 0.0
+		if part[4] == "face":
+			w.fighters[1].wounds.head = 30.0
+		if part[4] in ["light", "shield"]:
+			w._light("might" if part[4] == "light" else "armor", w.fighters[0].pos.x + 10.0)
+			for i in 120:
+				run(1)
+		if part[4] == "limb":
+			w.fighters[1].wounds.arm_l = 75.0
+		if part[3][0][1] == sky:
+			w.fighters[0].meter = 100.0
+		for i in 60:
+			run(1)
+		for i in part[2]:
+			var p := {}
+			for at in part[3]:
+				if i == at[0]:
+					p = at[1]
+			if part[4].ends_with("let go") and i > part[3][0][0] and i < 85:
+				p = {"k_held": true}
+			run(1, p, blue if part[4] == "shoots" and i in [80, 200] else {})
+			await process_frame
+		if part[4] == "face":
+			print("face: ", w.fighters[1].wounds)
+
+
+## A real fight between two rivals, with its sound, for a video.
+func _reel() -> void:
+	for i in 80:
+		await physics_frame
+	begin("saku", "gozo", true)
+	var w = main.world
+	for f in w.fighters:
+		f.gain("might")
+		f.gain("might")
+	w._light("armor", -60.0)
+	main.view.still = false
+	main.brains[1] = Cpu.new(1, main.tuning.cpu.hard, 9)
+	main.set_physics_process(true)
+	for i in 1500:
+		main.screen = "fight"
+		if i == 420:
+			w.fighters[0].meter = 100.0
+		if i == 950:
+			w.fighters[1].meter = 100.0
+		await physics_frame
+	print(main.sound.played)
+
+
 ## Real speed on this machine: 6 seconds of CPU against CPU.
 func _fps() -> void:
 	begin("gozo", "gozo", true)
@@ -328,6 +513,10 @@ func _fps() -> void:
 		f.gain("might")
 	main.view.still = false
 	main.set_physics_process(true)
+	if OS.get_cmdline_user_args().has("sky"):  # the dearest picture: the hollow sky, open all the time
+		main.set_physics_process(false)
+		main.view.sky_t = 60
+		main.view.sky_left = 1.0
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	var worst := 0.0
 	var start := Time.get_ticks_usec()

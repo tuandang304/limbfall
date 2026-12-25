@@ -8,8 +8,16 @@ const BOLD := preload("res://assets/Lato-Bold.ttf")
 const BLACK := preload("res://assets/Lato-Black.ttf")
 
 
+static var _widths := {}   ## measured once each
+
+
 static func width(s: String, size: int, heavy := false) -> float:
-	return (BLACK if heavy else BOLD).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var key := s + ("#%d" if heavy else "_%d") % size
+	if not _widths.has(key):
+		if _widths.size() > 3000:
+			_widths.clear()
+		_widths[key] = (BLACK if heavy else BOLD).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	return _widths[key]
 
 
 static func put(ci: CanvasItem, s: String, at: Vector2, size: int, col := Color.WHITE, align := 0.0, heavy := false, edge := 0) -> void:

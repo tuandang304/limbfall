@@ -14,6 +14,8 @@ var frame := 0
 var items: Array = []      ## severed limbs lying around: {n, id, limb, pos, vel, turn, still}
 var lights: Array = []     ## upgrades to take: {n, what, pos, age, still}
 var next_light := 0
+var beasts: Array = []     ## Saku's pair: {n, owner, kind hound|guard, pos, vel, face, hp, age, cd, act, st, flash, grounded}
+var realm := {}            ## the space Gozo opens: {owner, age, pos, caught}; empty = none
 var shot_count := 0
 var rng := RandomNumberGenerator.new()
 var over := false
@@ -47,9 +49,12 @@ func step(inputs: Array) -> void:
 	for i in fighters.size():
 		fighters[i].step(inputs[i], self)
 	_holding()
+	_step_realm()
 	_clashes()
 	_melee()
+	_cones()
 	_fields()
+	_step_beasts()
 	_step_shots()
 	_step_lights()
 	_step_items()
@@ -61,15 +66,23 @@ func _melee() -> void:
 	var hits := []  # collected first, so two blows on the same frame trade
 	for a in fighters:
 		for box in a.melee_boxes():
+			for b in beasts.duplicate():
+				if b.owner != a.id and not a.hit_ids.has(-b.n) and box.intersects(_beast_box(b)):
+					a.hit_ids.append(-b.n)
+					if b.kind == "guard" and absf(b.pos.x - fighters[b.owner].pos.x) < 80.0 and (b.pos.x - a.pos.x) * (fighters[b.owner].pos.x - a.pos.x) > 0.0:
+						a.hit_ids.append(b.owner)  # it took the blow for its master
+					a.freeze = int(t.global.hit_pause)
+					a.connected = true
+					_hurt_beast(b, a.move.dmg * a.power(), a.face)
 			for d in fighters:
 				if d.id != a.id and not a.hit_ids.has(d.id) and box.intersects(d.hurtbox()):
 					a.hit_ids.append(d.id)
-					hits.append([a, d, a.move, a.move_id, a.power() * a.clash])
+					hits.append([a, d, a.move, a.move_id, a.power() * a.clash, box.get_center().y])
 	for h in hits:
 		var a = h[0]
 		var d = h[1]
 		var dir: int = a.face if h[2].get("both", false) == false else (1 if d.pos.x >= a.pos.x else -1)
-		var res: String = d.take_hit(h[2], h[3], dir, h[4], self)
+		var res: String = d.take_hit(h[2], h[3], dir, h[4], self, h[5])
 		if res == "parry":
 			if not a.gone():
 				a.stun = int(t.global.parry_stun)
@@ -79,6 +92,216 @@ func _melee() -> void:
 			_landed(a, d, h[2], h[4], res)
 			if res == "block" and d.state == "block" and d.me.get("untouched", false):
 				a.shove = Vector2(-dir * 5.0, 0)
+
+
+# ---- fire and beasts -------------------------------------------------------
+func _cones() -> void:
+	for a in fighters:
+		if a.state != "attack" or not a.move.has("cone") or a.hit_ids.has(a.st):
+			continue
+		var c: Dictionary = a.move.cone
+		var since: int = a.st - int(a.move.windup)
+		var last: bool = since == int(a.move.active) - 1
+		if since < 0 or since >= a.move.active or not (last or since % int(c.every) == 0):
+			continue
+		a.hit_ids.append(a.st)  # a slowed fighter stays on one frame for longer
+		var from: Vector2 = a.pos + Vector2(a.face * 26.0, -46)
+		var inside := func(p: Vector2) -> bool:
+			var ahead: float = (p.x - from.x) * a.face
+			return ahead > -14.0 and ahead < c.length + 12.0 and absf(p.y - from.y) < 34.0 + ahead * c.spread
+		var covered := {}
+		for b in beasts.duplicate():
+			if b.owner != a.id and inside.call(b.pos + Vector2(0, -20)):
+				if b.kind == "guard" and (b.pos.x - a.pos.x) * (fighters[b.owner].pos.x - b.pos.x) > 0.0:
+					covered[b.owner] = true
+				_hurt_beast(b, a.move.dmg * a.power(), a.face)
+		var m: Dictionary = a.move.duplicate()
+		m.shot = {}  # it is not a blow of the hand: the caster does not pause with it
+		if last:
+			m.merge(c.end, true)
+		for d in fighters:
+			if d.id == a.id or covered.has(d.id) or not inside.call(d.pos + Vector2(0, -36)):
+				continue
+			var res: String = d.take_hit(m, "kp", a.face, a.power(), self)
+			if res == "parry":
+				a.stun = int(t.global.parry_stun)
+				a.set_state("daze")
+				break
+			if res != "none":
+				_landed(a, d, m, a.power(), res)
+
+
+## A hound that hunts and a guard that stays in front of its master. A new pair replaces the old one.
+func call_beasts(f) -> void:
+	beasts = beasts.filter(func(b): return b.owner != f.id)
+	for kind in ["hound", "guard"]:
+		shot_count += 1
+		beasts.append({"n": shot_count, "owner": f.id, "kind": kind, "pos": f.pos + Vector2(f.face * (62 if kind == "guard" else -40), -6), "vel": Vector2.ZERO, "face": f.face,
+			"hp": f.move.beasts[kind + "_hp"], "row": f.move.beasts, "age": 0, "cd": 30, "act": "rise", "st": 0, "flash": 0, "grounded": false, "bit": false})
+		event("beast", {"pos": beasts[-1].pos, "id": f.id})
+
+
+func _beast_box(b: Dictionary) -> Rect2:
+	return Rect2(b.pos + Vector2(-26, -34), Vector2(52, 34)) if b.kind == "hound" else Rect2(b.pos + Vector2(-22, -58), Vector2(44, 58))
+
+
+func _hurt_beast(b: Dictionary, dmg: float, dir: int) -> void:
+	b.hp -= dmg
+	b.flash = 8
+	if b.kind == "hound":
+		b.vel = Vector2(dir * 4.0, -3.0)
+		b.act = "reel"
+		b.st = 0
+	event("beast_hit", {"pos": b.pos + Vector2(0, -26), "dir": dir})
+	if b.hp <= 0.0:
+		_end_beast(b)
+
+
+func _end_beast(b: Dictionary) -> void:
+	beasts.erase(b)
+	event("beast_gone", {"pos": b.pos})
+
+
+func _step_beasts() -> void:
+	for b in beasts.duplicate():
+		var f = fighters[b.owner]
+		b.age += 1
+		b.st += 1
+		b.cd = maxi(0, b.cd - 1)
+		b.flash = maxi(0, b.flash - 1)
+		if b.age > b.row.life or f.gone() or b.pos.y > t.stage.blast_bottom:
+			_end_beast(b)
+			continue
+		var foe = null
+		for d in fighters:
+			if d.id != b.owner and not d.gone() and (foe == null or d.pos.distance_to(b.pos) < foe.pos.distance_to(b.pos)):
+				foe = d
+		var want := 0.0
+		match b.act:
+			"rise":
+				if b.st > 24:
+					b.act = "run"
+			"reel":
+				b.vel.x *= 0.92
+				want = b.vel.x
+				if b.st > 26:
+					b.act = "run"
+			"crouch":
+				if b.st > 15:
+					b.act = "leap"
+					b.st = 0
+					b.bit = false
+					b.vel = Vector2(b.face * 9.0, -4.0)
+					b.grounded = false
+			"leap":
+				want = b.face * 9.0
+				if not b.bit and foe != null and _beast_box(b).intersects(foe.hurtbox()):
+					b.bit = true
+					var res: String = foe.take_hit(b.row.bite, "bite", b.face, 1.0, self, b.pos.y - 24.0)
+					if res == "parry":
+						_hurt_beast(b, 4.0, -b.face)
+					elif res != "none":
+						_landed(f, foe, b.row.bite, 1.0, res)
+				if b.act == "leap" and b.st > 6 and b.grounded:
+					b.act = "run"
+					b.cd = int(b.row.every)
+			"run":
+				if b.kind == "guard":  # between its master and the foe
+					var side: int = f.face if foe == null else (1 if foe.pos.x >= f.pos.x else -1)
+					b.face = side
+					want = clampf((f.pos.x + side * 46.0 - b.pos.x) * 0.2, -b.row.speed - 1.0, b.row.speed + 1.0)
+					if b.grounded and f.pos.y < b.pos.y - 60.0 and f.grounded:
+						b.vel.y = -11.0
+				elif foe != null:
+					var gap: Vector2 = foe.pos - b.pos
+					if absf(gap.x) > 8.0:
+						b.face = 1 if gap.x > 0.0 else -1
+					if absf(gap.x) < 110.0 and absf(gap.y) < 60.0 and b.grounded:
+						if b.cd == 0:
+							b.act = "crouch"
+							b.st = 0
+					else:
+						want = b.face * b.row.speed
+						if b.grounded and gap.y < -60.0 and absf(gap.x) < 160.0:
+							b.vel.y = -11.0
+				if b.grounded and absf(b.pos.x + want * 3.0) > t.stage.half_width - 12.0 and absf(b.pos.x) < t.stage.half_width:
+					want = 0.0  # it will not run off the stage
+		b.vel.x = move_toward(b.vel.x, want, 0.9)
+		b.vel.y = minf(b.vel.y + t.global.gravity, t.global.max_fall)
+		var from: float = b.pos.y
+		b.pos += b.vel
+		b.grounded = false
+		for p in [[0.0, 0.0, t.stage.half_width]] + t.stage.platforms:
+			var through: bool = p[1] < 0.0 and b.act == "run" and (f if b.kind == "guard" or foe == null else foe).pos.y > p[1] + 40.0
+			if b.vel.y > 0.0 and not through and from <= p[1] + 0.01 and b.pos.y >= p[1] and absf(b.pos.x - p[0]) <= p[2]:
+				b.pos.y = p[1]
+				b.vel.y = 0.0
+				b.grounded = true
+				break
+
+
+## A shot runs into the pair. Returns true if it stops there.
+func _into_beasts(s: Dictionary, box: Rect2) -> bool:
+	for b in beasts.duplicate():
+		if b.owner == s.owner or s.hits.has(-b.n) or not box.intersects(_beast_box(b)):
+			continue
+		if s.move.has("shot") and s.move.shot.get("burst", false):
+			return true
+		s.hits.append(-b.n)
+		_hurt_beast(b, s.move.dmg * s.power, s.face)
+		if s.kind != "boom" and (b.kind == "guard" or not s.pierce):
+			return true
+	return false
+
+
+# ---- the hollow sky --------------------------------------------------------
+## Everyone near enough is held where they are. A full armour shell saves its wearer, once.
+func open_realm(f) -> void:
+	var r: Dictionary = f.move.realm
+	realm = {"owner": f.id, "age": 0, "pos": f.pos, "caught": []}
+	event("realm", {"pos": f.pos, "id": f.id, "style": r.get("style", "sky")})
+	for d in fighters:
+		if d.id == f.id or d.gone() or d.invuln > 0 or d.held_by >= 0 or d.pos.distance_to(f.pos) > r.radius:
+			continue
+		if d.armor == 2 and d.shell_cd == 0:
+			d.shell_cd = int(t.lights.shell_cooldown)
+			event("shell", {"pos": d.pos, "id": d.id})
+			continue
+		realm.caught.append(d.id)
+
+
+func _step_realm() -> void:
+	if realm.is_empty():
+		return
+	var f = fighters[realm.owner]
+	realm.age += 1
+	if f.state != "attack" or not f.move.has("realm") or realm.age >= f.move.active:
+		realm = {}
+		event("realm_end", {})
+		return
+	var r: Dictionary = f.move.realm
+	for id in realm.caught.duplicate():
+		var d = fighters[id]
+		if d.gone():
+			realm.caught.erase(id)
+			continue
+		if d.state != "daze":
+			d.set_state("daze")
+		d.st = 0
+		d.stun = 12
+		d.shove = Vector2.ZERO
+		d.vel = Vector2(0, 0.0 if d.grounded else -t.global.gravity)
+		var since: int = realm.age - int(r.opens)
+		if since >= 0 and since % int(r.every) == 0:
+			f.stats.dealt += f.move.dmg
+			if not r.has("weak_head"):  # cuts from everywhere: any part, and one broken limb comes off
+				var left: Array = d.LIMBS.filter(func(l): return not d.lost[l])
+				if d.sear(f.move.dmg, false, self, left[rng.randi() % left.size()], not realm.has("cut")):
+					realm.cut = true
+					f.stats.cut += 1
+				continue
+			var weak: bool = since == 0 and (d.wounds.head >= r.weak_head or d.frail() >= r.weak_frail)
+			d.sear(f.move.dmg, weak, self)
 
 
 # ---- specials meeting ------------------------------------------------------
@@ -245,10 +468,15 @@ func shed(f, limb: String, dir: int, v := Vector2.ZERO) -> void:
 ## how: "fall" off the stage, "blast" to pieces, "cleave" in two.
 func lose_life(f, how: String, dir := 0) -> void:
 	f.lives -= 1
+	for b in beasts.duplicate():
+		if b.owner == f.id:
+			_end_beast(b)
 	event("ko", {"pos": f.pos, "id": f.id, "lives": f.lives, "how": how, "dir": dir})
 	if how == "cleave":
 		shed(f, "top", dir, Vector2(dir * 5.0, -8.5))
 		shed(f, "bottom", dir, Vector2(-dir * 1.6, -3.5))
+	elif how == "head":
+		shed(f, "body", dir, Vector2(-f.face * 1.5, -3.0))
 	elif how == "blast":
 		var parts: Array = f.LIMBS.filter(func(l): return l != "torso" and not f.lost[l])
 		for i in parts.size():
@@ -303,6 +531,8 @@ func _step_items() -> void:
 func _landed(a, d, m: Dictionary, power: float, res: String) -> void:
 	var pause := int(t.global.hit_pause) + int(m.dmg / 5.0)
 	d.freeze = pause
+	if a == d:  # caught in their own blast: nothing to be proud of
+		return
 	if not m.has("shot"):
 		a.freeze = pause
 		a.connected = true
@@ -339,24 +569,34 @@ func _step_shots() -> void:
 	var keep := []
 	for s in shots:
 		s.age += 1
+		if s.move.has("shot") and s.age == int(s.move.shot.get("stop", -1)):
+			s.vel = Vector2.ZERO
 		s.pos += s.vel
 		if s.move.has("shot"):
 			s.vel *= s.move.shot.get("drag", 1.0)
 		if s.kind == "trap":
 			_drop_trap(s)
 		var alive: bool = s.age < s.life and absf(s.pos.x) < t.stage.blast_x
+		_haul(s, not alive)
 		if alive and s.age >= s.arm:
 			var box := Rect2(s.pos - s.size / 2.0, s.size)
+			if not beasts.is_empty() and _into_beasts(s, box):
+				alive = false
 			for d in fighters:
 				if alive and d.id != s.owner and _stopped_short(s, d):
 					alive = false
-				if not alive or d.id == s.owner or s.hits.has(d.id) or not box.intersects(d.hurtbox()):
+				if not alive or (d.id == s.owner and not s.has("self")) or s.hits.has(d.id) or not box.intersects(d.hurtbox()):
 					continue
 				if d.invuln > 0 or d.gone():
 					continue
+				if s.move.has("shot") and s.move.shot.get("burst", false):  # a touch sets it off
+					alive = false
+					break
 				s.hits.append(d.id)
 				var dir: int = s.face if s.vel.x != 0.0 or s.kind == "beam" else (1 if d.pos.x >= s.pos.x else -1)
-				var res: String = d.take_hit(s.move, s.id, dir, s.power, self)
+				var res: String = d.take_hit(s.move, s.id, dir, s.power * (s.self if d.id == s.owner else 1.0), self, INF if s.kind == "boom" else s.pos.y)
+				if res == "hit" and s.move.has("shot") and s.move.shot.has("haul"):
+					s.caught = d.id
 				if res == "parry":
 					d.meter = minf(100.0, d.meter + 15.0)
 					if s.vel == Vector2.ZERO:
@@ -400,11 +640,41 @@ func _boom(s: Dictionary) -> Dictionary:
 	var m: Dictionary = s.move.duplicate()
 	for k in ["shot", "sever", "boom"]:
 		m.erase(k)
-	m.merge({"dmg": b.dmg, "kb": b.kb}, true)
+	m.merge(b, true)
 	shot_count += 1
-	event("boom", {"pos": s.pos, "radius": b.radius, "red": s.kind == "red"})
-	return {"n": shot_count, "kind": "boom", "cls": s.cls, "pos": s.pos, "vel": Vector2.ZERO, "face": s.face, "owner": s.owner, "move": m, "id": s.id,
+	event("boom", {"pos": s.pos, "radius": b.radius, "purple": s.kind == "purple"})
+	var out := {"n": shot_count, "kind": "boom", "cls": s.cls, "pos": s.pos, "vel": Vector2.ZERO, "face": s.face, "owner": s.owner, "move": m, "id": s.id,
 		"life": 6, "age": 0, "arm": 0, "size": Vector2.ONE * b.radius * 1.7, "power": s.power, "pierce": true, "hits": s.hits.duplicate()}
+	if b.has("self"):
+		out.self = b.self
+	return out
+
+
+## The red orb takes whoever it hit along, wounding them on the way, and throws them off at the end.
+func _haul(s: Dictionary, done: bool) -> void:
+	if not s.has("caught"):
+		return
+	var d = fighters[s.caught]
+	var h: Dictionary = s.move.shot.haul
+	if d.state != "hitstun" or d.invuln > 0 or s.has("spent"):  # gone, or free again
+		s.erase("caught")
+		return
+	var m: Dictionary = s.move.duplicate()
+	m.erase("sever")
+	if done:
+		m.merge(h.end, true)
+	d.pos = Vector2(s.pos.x + s.face * h.ahead, minf(d.pos.y, s.pos.y + 38.0))
+	if done or s.age % int(h.every) == 0:
+		m.dmg = h.end.dmg if done else h.dmg
+		var res: String = d.take_hit(m, s.id, s.face, s.power, self)
+		_landed(fighters[s.owner], d, m, s.power, res)
+		if not done:
+			d.freeze = 0
+	if not done and d.state == "hitstun":
+		d.st = 0
+		d.vel = Vector2.ZERO
+		d.shove = Vector2.ZERO
+		d.grounded = false
 
 
 ## Orbs draw everyone else in, or push them away. Blocking holds against most of it.
@@ -419,7 +689,7 @@ func _fields() -> void:
 			var to: Vector2 = s.pos - f.pos - Vector2(0, -36)
 			if to.length() < row.radius and to.length() > 12.0:
 				var k: float = row.pull * (1.0 - 0.6 * to.length() / row.radius) * (0.35 if f.state == "block" else 1.0) / f.me.weight
-				f.shove = (f.shove + to.normalized() * k).limit_length(10.0)
+				f.shove = (f.shove + to.normalized() * k).limit_length(minf(row.get("grip", 10.0), 1.0 + to.length() * 0.3))  # settles in the middle
 		for i in items:
 			var to: Vector2 = s.pos - i.pos
 			if to.length() < row.radius and to.length() > 12.0:

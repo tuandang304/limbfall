@@ -7,6 +7,7 @@ extends SubViewport
 ## Angles are degrees from straight down; positive = the way the fighter faces.
 ## Right arm = weapon arm, left arm = shield arm, as in fighter.gd.
 
+const Shape := preload("res://scripts/shape.gd")
 const SIZE := Vector2i(260, 230)
 const FEET := Vector2(130, 160)
 const INK := Color("20141c")
@@ -25,6 +26,7 @@ const LOOKS := {
 	"archer": {"head": "hood", "skin": "f2c49a", "dark": "5a4638", "trim": "e8e0c0", "weapon": "bow", "wide": 6.5},
 	"mage": {"head": "hat", "skin": "f2c49a", "dark": "3c2c5c", "trim": "ffd860", "weapon": "staff", "robe": true, "wide": 7.5},
 	"viking": {"head": "horns", "skin": "eab088", "dark": "6a4630", "trim": "d8dce4", "weapon": "spear", "shield": true, "wide": 10.0},
+	"ronin": {"head": "mane", "skin": "e2b494", "dark": "2a2030", "trim": "e8dcc4", "weapon": "", "cape": true, "wide": 8.5},
 	"monk": {"head": "knot", "skin": "c98a5e", "dark": "2c3050", "trim": "48e0c8", "weapon": "", "cape": true, "wide": 8.0},
 }
 
@@ -53,6 +55,7 @@ const BLOWS := {
 	"stomp": [{"lean": 0, "tr": 70, "sr": -40, "tl": 60, "sl": -50}, {"lean": 10, "tr": 8, "sr": 4, "tl": 50, "sl": -60, "ur": -70, "fr": -100, "ul": 80, "fl": 110}],
 	"jab": [{"lean": -8, "ur": -40, "fr": 80, "ul": 50, "fl": 120}, {"lean": 20, "ur": 86, "fr": 90, "ul": 20, "fl": 120, "tr": -42, "sr": -50, "tl": 38, "sl": 4}],
 	"fuse": [{"lean": -6, "ul": 70, "fl": 104, "ur": 62, "fr": 92, "tr": -30, "sr": -40, "tl": 34, "sl": 6}, {"lean": 26, "ul": 88, "fl": 90, "ur": 84, "fr": 90, "tr": -52, "sr": -60, "tl": 46, "sl": 4}],
+	"seal": [{"lean": -3, "nod": 6, "tr": -62, "sr": -4, "tl": 62, "sl": 4, "ur": 74, "fr": 172, "ul": -42, "fl": 58}, {"lean": -3, "nod": 6, "tr": -62, "sr": -4, "tl": 62, "sl": 4, "ur": 74, "fr": 172, "ul": -42, "fl": 58}],
 	"butt": [{"lean": -20}, {"lean": 50, "nod": 20}],
 }
 const ANIM := {
@@ -68,6 +71,7 @@ var flip := 1.0                 ## 1 faces right, -1 left; in between the body r
 var level := {"head": 0, "torso": 0, "arm_l": 0, "arm_r": 0, "leg_l": 0, "leg_r": 0}
 var only := ""                  ## draw just this severed limb, or "top" / "bottom" of a body
 var hold_at := Vector2(6, -40)  ## the carrying hand, seen from the feet
+var fingers := false            ## two fingers of the right hand held up together
 var hide_shield := false
 var bare := false               ## no weapon, no shield
 var shine := 0.0                ## the weapon or fists glow at full power
@@ -134,6 +138,7 @@ func follow(f, clock: float, delta: float, spin: float, kick: float) -> void:
 	shine = 0.35 + 0.15 * sin(clock * 0.12) if f.might == 2 else 0.0
 	hands_full = f.state == "mend" and f.mender.kind == "bandage"
 	glow = Color.TRANSPARENT
+	fingers = f.state == "attack" and f.move.get("anim", "") == "seal" and f.st > 8 and f.st < f.move.windup + f.move.active
 	stage_y = f.grounded
 	step_phase += going * delta * 3.6
 	sway = lerpf(sway, clampf(going * 7.0, -60, 60) + (clampf(-f.vel.y * 4.0, -30, 50) if not f.grounded else 0.0), 1.0 if delta == 0.0 else 1.0 - exp(-delta * 9.0))
@@ -360,7 +365,7 @@ func _strike(p: Dictionary, f) -> void:
 	if m.get("both", false) and f.st >= m.windup:
 		p.roll = 0.0
 		p.lean = -10.0 + 40.0 * (f.st % 6) / 6.0
-	if not f.grounded and not kind in ["kick", "slide", "flip", "stomp"]:
+	if not f.grounded and not kind in ["kick", "slide", "flip", "stomp", "seal"]:
 		p.merge({"tr": -30.0, "sr": -62.0, "tl": 46.0, "sl": -26.0}, true)
 
 
@@ -403,14 +408,7 @@ func _bone(a: Vector2, b: Vector2, w: float, c: Color) -> void:
 
 func _fill(pts: Array, c: Color, line := 2.0) -> void:
 	var v := PackedVector2Array(pts)
-	if Geometry2D.triangulate_polygon(v).is_empty():
-		return
-	if line > 0.0:
-		var loop := v.duplicate()
-		loop.append(v[0])
-		loop.append(v[1])
-		_c.draw_polyline(loop, INK, line * 2.0)
-	_c.draw_colored_polygon(v, c)
+	Shape.fill(_c, v, c, line * 2.0)
 
 
 ## Weapon side is nearer the viewer when facing right, and stays readable both ways.
@@ -488,6 +486,8 @@ func _arm(s: String, shoulder: Vector2, far: bool) -> void:
 	_bone(shoulder, elbow, 6.0, sleeve)
 	_bone(elbow, hand, 5.0, Color(look.skin).darkened(0.2 if far else 0.0))
 	_wound(elbow, hand, lv)
+	if s == "r" and fingers:
+		_two_fingers(hand)
 	if s == "l" and look.get("shield", false) and not hide_shield and not bare:
 		_shield(hand)
 	if s == ("r" if level.arm_l == 3 else "l"):
@@ -495,6 +495,21 @@ func _arm(s: String, shoulder: Vector2, far: bool) -> void:
 	if glow.a > 0.0 and s == ("r" if level.arm_l == 3 else "l"):
 		_c.draw_circle(hand, 8.0 * glow.a, Color(glow, 0.5))
 		_c.draw_circle(hand, 5.0 * glow.a, Color.WHITE)
+
+
+## First and middle finger straight up and pressed together, crossing at the tips; the rest folded.
+func _two_fingers(hand: Vector2) -> void:
+	var skin := Color(look.skin)
+	var up := hand + Vector2(0, -3)
+	for pass_no in 2:
+		for i in 2:
+			var from := up + Vector2((i * 3.4 - 1.7) * flip, 0)
+			var to := up + Vector2((1.3 - i * 2.2) * flip, -12.0 + i)
+			_c.draw_line(from, to + Vector2(0, -1.5 if pass_no == 0 else 0.0), INK if pass_no == 0 else skin.lightened(0.18 - i * 0.12), 5.5 if pass_no == 0 else 2.6)
+	_c.draw_circle(hand, 5.0, INK)
+	_c.draw_circle(hand, 3.6, skin)
+	for i in 2:
+		_c.draw_line(hand + Vector2(-1.5 * flip, 0.2 + i * 1.8), hand + Vector2(3.0 * flip, 0.2 + i * 1.8), INK, 0.8)
 
 
 func _wound(a: Vector2, b: Vector2, lv: int) -> void:
@@ -544,6 +559,9 @@ func _torso(root: Vector2, neck: Vector2, up: Vector2) -> void:
 
 
 func _head(neck: Vector2, up: Vector2) -> void:
+	if level.head == 3:
+		_stump(neck + up * 2)
+		return
 	var tilt := deg_to_rad(now.lean * 0.45 + now.nod) * flip
 	var at: Vector2 = neck + up * 3 + Vector2(sin(tilt), -cos(tilt)) * 9.0
 	var put := func(x: float, y: float) -> Vector2: return at + Vector2(x * flip, y).rotated(tilt)
@@ -578,6 +596,14 @@ func _head(neck: Vector2, up: Vector2) -> void:
 			_c.draw_line(flat.call(-9, -5), flat.call(9, -5), trim, 3.0)
 			_c.draw_line(put.call(-9, -5), put.call(-17, -1 + sway * 0.05), trim, 2.5)
 			_eyes(put)
+		"mane":  # ash hair standing up like a fire, a bone jaw, one broken horn
+			_fill([put.call(-6, 5), put.call(-13, 1), put.call(-11, -4), put.call(-18, -8), put.call(-10, -10), put.call(-13, -19), put.call(-4, -14), put.call(0, -23), put.call(4, -13), put.call(11, -16), put.call(9, -6), put.call(4, -8), put.call(-2, -4)], Color("d9d6e0"), 1.5)
+			_fill([put.call(1, 3), put.call(9, 2), put.call(8, 9), put.call(2, 11)], Color(look.trim), 1.5)
+			for i in 3:
+				_c.draw_line(put.call(3.0 + i * 2, 4), put.call(3.0 + i * 2, 8), INK, 1.0)
+			_fill([put.call(5, -9), put.call(9, -8), put.call(12, -15)], Color(look.trim), 1.5)
+			_c.draw_line(put.call(2, -2), put.call(8, -1), INK, 4.0)
+			_c.draw_rect(Rect2(put.call(6, -1) - Vector2(1.5, 1), Vector2(3, 2)), Color("ff4040"))
 		"horns":
 			_fill([put.call(-3, 3), put.call(8, 3), put.call(7, 13), put.call(1, 16), put.call(-3, 10)], Color("d8703c"))
 			_eyes(put)
@@ -684,6 +710,17 @@ func _severed() -> void:
 			_torso(root, root + up * BODY, up)
 			_head(root + up * BODY, up)
 			_arm("r", root + up * BODY, false)
+			return
+		"body":  # whole, but for the head
+			now.merge({"lean": 84.0, "ul": 60.0, "fl": 84.0, "ur": 104.0, "fr": 84.0, "wp": 88.0, "tl": -86.0, "sl": -88.0, "tr": -80.0, "sr": -90.0}, true)
+			var mid := FEET + Vector2(2, -8)
+			var way := Vector2(sin(deg_to_rad(84.0)), -cos(deg_to_rad(84.0)))
+			_leg("l", mid, true)
+			_leg("r", mid, false)
+			_arm("l", mid + way * BODY, true)
+			_torso(mid, mid + way * BODY, way)
+			_head(mid + way * BODY, way)
+			_arm("r", mid + way * BODY, false)
 			return
 		"bottom":
 			now.merge({"tl": 78.0, "sl": 86.0, "tr": 88.0, "sr": 92.0}, true)

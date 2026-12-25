@@ -118,7 +118,7 @@ func _build() -> void:
 				cfg[g] = t.bare[g]
 	for m in ["k", "kf", "kd", "super", "kp"]:
 		if cfg.moves.has(m):
-			cfg.moves[m].level = 2 if m == "kp" else 1
+			cfg.moves[m].level = cfg.moves[m].get("level", 2 if m == "kp" else 1)
 	mender = me.mend.duplicate(true)
 	if might == 2:
 		var peak: Dictionary = me.peak
@@ -632,7 +632,19 @@ func _attack(inp: Dictionary, world) -> void:
 			else:
 				st -= 1
 			return
+	if move.has("charge") and st < move.windup:
+		vel.x *= 0.8
+		if not inp.get("k_held", false):  # let go too soon: nothing comes
+			cool[move_id] = 40
+			set_state("free")
+			return
+	if move.has("realm") and st >= move.windup and st < move.windup + move.active and not grounded:
+		vel = Vector2(0, -g.gravity)  # hangs in the air while the space is open
 	if st == int(move.windup):
+		if move.has("realm"):
+			world.open_realm(self)
+		if move.has("beasts"):
+			world.call_beasts(self)
 		if move.has("blink"):
 			world.event("blink", {"pos": pos, "id": id})
 			pos += Vector2(inp.x * 70.0, -move.blink)
@@ -859,8 +871,8 @@ func _hit_stage_body(was: Vector2, s: Dictionary) -> void:
 
 
 # ---- being hit ------------------------------------------------------------
-## Returns "none", "parry", "block", "break" or "hit".
-func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world) -> String:
+## Returns "none", "parry", "block", "break" or "hit". at_y = the height it lands at, if that matters.
+func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world, at_y := INF) -> String:
 	if invuln > 0 or gone():
 		return "none"
 	var g: Dictionary = t.global
@@ -895,10 +907,12 @@ func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world) -> 
 
 	damage += dmg
 	meter = minf(100.0, meter + dmg * g.meter_per_damage_taken)
-	var limb := pick_limb(m.part)
+	var high: bool = pos.y - at_y > hurtbox().size.y * g.head_zone and not m.has("sever") and m_id != "throw"
+	var part: String = "head" if high else m.part
+	var limb := pick_limb(part)
 	var cut: bool = m.has("sever") and _can_cut(limb, m.sever)
 	if not cut and world.rng.randf() < g.stray:  # a cut that is ready never strays
-		var close: Array = NEAR[m.part]
+		var close: Array = NEAR[part]
 		limb = pick_limb(close[world.rng.randi() % close.size()])
 		cut = m.has("sever") and _can_cut(limb, m.sever)
 	if m.get("sever", "") == "any" and not cut:
@@ -939,6 +953,27 @@ func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world) -> 
 	if limb in ["head", "torso"] and wounds[limb] >= 100.0:  # nothing left of it: that is a life
 		world.lose_life(self, "cleave" if m.get("cls", "") == "warrior" and m.needs == "weapon" else "blast", dir)
 	return "hit"
+
+
+## Inside a realm: a wound past any guard. weak = that part gives way at once. Returns true if a limb came off.
+func sear(dmg: float, weak: bool, world, limb := "head", may_cut := false) -> bool:
+	dmg *= t.lights.dmg_taken if armor > 0 else 1.0
+	damage += dmg
+	var kind: String = limb.get_slice("_", 0)
+	world.event("sear", {"pos": pos + Vector2(0, {"head": -66, "torso": -42, "arm": -44}.get(kind, -16)), "id": id})
+	if may_cut and _can_cut(limb, "any"):
+		lost[limb] = true
+		world.shed(self, limb, push)
+		world.event("sever", {"pos": pos, "id": id, "limb": limb, "dir": push})
+		return true
+	var before := level(limb)
+	wounds[limb] = 100.0 if weak else minf(100.0, wounds[limb] + dmg * t.wounds.wound_per_damage / t.wounds.toughness[kind])
+	if level(limb) != before and not weak:
+		world.event("wound", {"pos": pos, "id": id, "limb": limb, "level": level(limb)})
+	if limb in ["head", "torso"] and wounds[limb] >= 100.0:
+		lost.head = limb == "head"
+		world.lose_life(self, "head" if limb == "head" else "cleave", push)
+	return false
 
 
 func _can_cut(limb: String, sever: String) -> bool:
