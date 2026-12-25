@@ -68,6 +68,8 @@ var haste := 0             ## frames the J moves stay quicker
 var again := 0             ## frames in which the same keys do the second half of a move
 var slowed := 0
 var slow_share := 1.0
+var taking := 0            ## frames an arm still reaches for a light; looks only
+var light_at := Vector2.ZERO
 var flip_t := 0            ## frames left of the somersault of a second jump; looks only
 var hold_t := 0            ## frames a charged move has been held past ready
 var ledge_cd := 0
@@ -401,6 +403,7 @@ func step(inp: Dictionary, world) -> void:
 		world.event("faded", {"pos": pos, "id": id})
 	aura = maxi(0, aura - 1)
 	flip_t = maxi(0, flip_t - 1)
+	taking = maxi(0, taking - 1)
 	for m in cool:
 		cool[m] = maxi(0, cool[m] - 1)
 	rest = maxi(0, rest - 1)
@@ -503,17 +506,17 @@ func _free(inp: Dictionary, world) -> void:
 	if loaded():
 		_carry(inp, world)
 		return
-	if buf.grab > 0 or _light_at_hand(inp, world):
-		if buf.grab == 0:
-			buf.j = 0
-		buf.grab = 0
-		if grounded and able("arm") and not downed():
+	if (buf.grab > 0 or _wants_light(inp, world)) and able("arm") and not downed():
+		var light: Dictionary = world.light_near(self)
+		if not light.is_empty():  # on the run or in the air: nothing stops for it
+			buf["grab" if buf.grab > 0 else "j"] = 0
+			world.take_light(self, light)
+		elif buf.grab > 0 and grounded:
 			var got: Dictionary = world.in_reach(self)
-			if got.has("light"):
-				got.item = got.light
 			lift_at = world.fighters[got.foe].pos if got.has("foe") else got.item.pos if got.has("item") else pos + Vector2(face * 24.0, 0)
 			if absf(lift_at.x - pos.x) > 2.0:
 				face = 1 if lift_at.x > pos.x else -1
+			buf.grab = 0
 			set_state("lift")
 			return
 	if inp.block and inp.down and can_mend():
@@ -554,12 +557,10 @@ func _free(inp: Dictionary, world) -> void:
 
 
 ## J takes an upgrade light too, as long as no rival is near enough to be hit instead.
-func _light_at_hand(inp: Dictionary, world) -> bool:
-	if buf.j == 0 or buf.k > 0 or inp.up or inp.down or not grounded or not able("arm") or downed():
+func _wants_light(inp: Dictionary, world) -> bool:
+	if buf.j == 0 or buf.k > 0 or inp.up or inp.down:
 		return false
-	if world.fighters.any(func(d): return d.id != id and not d.gone() and d.pos.distance_to(pos) < t.lights.fight_first):
-		return false
-	return world.in_reach(self).has("light")
+	return not world.fighters.any(func(d): return d.id != id and not d.gone() and d.pos.distance_to(pos) < t.lights.fight_first)
 
 
 func _walk(inp: Dictionary, slow: float) -> void:

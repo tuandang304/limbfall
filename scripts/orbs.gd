@@ -178,6 +178,13 @@ static func boom(ci: CanvasItem, p: Vector2, r: float, pal: Array, u: float) -> 
 
 ## An upgrade waiting on the floor: a column of light and its sign, sword or shield.
 static func pickup(ci: CanvasItem, l: Dictionary, stay: float, clock: float) -> void:
+	if l.has("to"):  # on its way to a hand
+		var at: Vector2 = l.pos + Vector2(0, -34)
+		var trail: Vector2 = at - (l.from + Vector2(0, -34))
+		for i in 6:
+			ci.draw_circle(at - trail * i * 0.09, 14.0 - i * 2.0, Color(LIGHT[l.what][1], 0.4 - i * 0.06))
+		ball(ci, at, lerpf(17.0, 9.0, l.gone / 9.0), LIGHT[l.what], clock)
+		return
 	var left: float = stay - l.age
 	if left < 180 and int(clock) / 6 % 2 == 0:
 		return
@@ -217,7 +224,7 @@ static func ascend(ci: CanvasItem, foot: Vector2, what: String, level: int, u: f
 	for i in 3:  # the column
 		var w := (46.0 - i * 13.0) * (1.0 + 0.5 * exp(-v * 9.0)) * (0.35 + 0.65 * out)
 		ci.draw_polygon(PackedVector2Array([foot + Vector2(-w, 2), foot + Vector2(w, 2), foot + Vector2(w * 0.8, -340), foot + Vector2(-w * 0.8, -340)]),
-			PackedColorArray([Color(pal[i], 0.5 * out), Color(pal[i], 0.5 * out), Color(pal[i], 0.0), Color(pal[i], 0.0)]))
+			PackedColorArray([Color(pal[i], 0.3 * out), Color(pal[i], 0.3 * out), Color(pal[i], 0.0), Color(pal[i], 0.0)]))
 	ci.draw_set_transform_matrix(ci.get_meta("cam") * Transform2D(0, Vector2(1, 0.24), 0, foot))
 	for i in 3:  # rings running out along the floor
 		var r := smoothstep(0.0, 1.0, v * 1.5 - i * 0.16)

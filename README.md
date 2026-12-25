@@ -31,7 +31,7 @@ godot --path .
 |---|---|
 | A D, W or Space, S | move, jump (twice), crouch, or with jump drop through a platform |
 | J, K, L, Shift | attack, special, block, dash |
-| J | beside an upgrade light, with no rival near: take it |
+| J | near an upgrade light, also in the air, with no rival near: take it |
 | U | take an upgrade light, lift a rival who cannot stand, or pick up a limb; U again throws it (hold a direction, W up, S down) |
 | S+L (hold) | stand still and heal; mages also grow limbs back; a hit breaks it off |
 | direction + J or K | another move |
@@ -64,7 +64,7 @@ godot --path . -s tests/shots.gd -- <folder> play    # pictures
 
 ## Art
 
-Font: Lato (OFL, `assets/LICENSE-lato-OFL.txt`). Fighters are drawn by `rig.gd`. The sounds are made by `assets/make_sounds.py` (needs numpy), nothing recorded. The old background and fighter sheets, no longer used: Superpowers Asset Packs by Pixel-boy (CC0, `assets/LICENSE-superpowers-CC0.txt`), https://github.com/sparklinlabs/superpowers-asset-packs. All of it is a stand-in until the gameplay is right.
+Font: Lato (OFL, `assets/LICENSE-lato-OFL.txt`). Fighters are drawn by `rig.gd`. The sounds are made by `assets/make_sounds.py` (needs numpy), nothing recorded. All of it is a stand-in until the gameplay is right.
 
 ## Findings
 
@@ -93,5 +93,7 @@ Ninth build (2026-12-26), by machine only: Sylos added, Wren and Torv removed, p
 Later the same day: Bram and Orrin removed too. The game now has Valen, Gozo, Saku and Sylos; new fighters come from the owner. The archer class and the warrior and mage move sets stay in `tuning.json`, and the tests bring one plain fighter of each class. In the CPU matches Valen is now the weakest.
 
 Tenth build (2026-12-26), by machine only: Sylos's specials rebuilt to the owner's design. Each special leaves a mark (three at most) and the next J spends one on a whirl round him, with quicker J moves for a second after it. K whips two chains into an X that slows and then blows up; A/D+K dives in and heals him, more the worse he is hurt; W+K is a dash nothing can hit, W+K again a chain that pulls him to whoever it catches; J+K takes their super and a held K lets it go once, within 12 seconds (16 at power 2). S+K, the J moves and healing keep their shape. The first version won all 15 CPU matches against the others; weaker numbers bring that to 15 of 21, about where Gozo and Saku stand.
+
+Later on 2026-12-26: taking an upgrade light no longer stops anyone. J or U sends a light within reach flying to the hand in 9 frames, on the run or in the air (`lights.reach`, `lights.fly`); kneeling is left for bodies and limbs. The old picture sheets are gone: everything on screen is drawn by code.
 
 Measure it: `godot --path . -s tests/bench.gd`. A fight with sound as a video: as above, with `reel` in place of `demo`.

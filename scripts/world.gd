@@ -418,9 +418,6 @@ func _clashes() -> void:
 # ---- lifting and throwing -------------------------------------------------
 ## The nearest downed fighter in reach, else the nearest limb.
 func in_reach(f) -> Dictionary:
-	for l in lights:
-		if f.wants(l.what) and _near(f, l.pos):
-			return {"light": l}
 	for d in fighters:
 		if d.id != f.id and d.can_be_lifted() and _near(f, d.pos):
 			return {"foe": d.id}
@@ -436,11 +433,7 @@ func _near(f, p: Vector2) -> bool:
 
 func pick_up(f) -> bool:
 	var got := in_reach(f)
-	if got.has("light"):
-		f.gain(got.light.what)
-		lights.erase(got.light)
-		event("upgrade", {"pos": f.pos, "id": f.id, "what": got.light.what, "level": f.might if got.light.what == "might" else f.armor})
-	elif got.has("foe"):
+	if got.has("foe"):
 		var d = fighters[got.foe]
 		f.holds = d.id
 		f.face = 1 if d.pos.x >= f.pos.x else -1
@@ -822,8 +815,12 @@ func _step_lights() -> void:
 			if not kinds.is_empty():
 				var spots := [-385.0, -190.0, 0.0, 190.0, 385.0]
 				_light(kinds[rng.randi() % kinds.size()], spots[rng.randi() % spots.size()])
-	for l in lights:
+	for l in lights.duplicate():
 		l.age += 1
+		l.was = l.pos
+		if l.has("to"):
+			_fly(l)
+			continue
 		if l.still:
 			continue
 		var from: float = l.pos.y
@@ -832,7 +829,43 @@ func _step_lights() -> void:
 			if from <= p[1] and l.pos.y >= p[1] and absf(l.pos.x - p[0]) <= p[2]:
 				l.pos.y = p[1]
 				l.still = true
-	lights = lights.filter(func(l): return l.age < t.lights.stay)
+	lights = lights.filter(func(l): return l.age < t.lights.stay or l.has("to"))
+
+
+## The nearest light this fighter can use and get a hand to, on the floor or in the air. Empty = none.
+func light_near(f) -> Dictionary:
+	var best := {}
+	var r: Array = t.lights.reach
+	for l in lights:
+		var to: Vector2 = l.pos - f.pos
+		if not l.has("to") and f.wants(l.what) and absf(to.x) <= r[0] and to.y >= -r[1] and to.y <= r[2] and (best.is_empty() or to.length() < (best.pos - f.pos).length()):
+			best = l
+	return best
+
+
+## It lets go of its place and flies to the hand.
+func take_light(f, l: Dictionary) -> void:
+	l.to = f.id
+	l.from = l.pos
+	l.gone = 0
+	f.taking = int(t.lights.fly) + 9
+	event("take", {"pos": l.pos, "id": f.id, "what": l.what})
+
+
+func _fly(l: Dictionary) -> void:
+	var f = fighters[l.to]
+	if f.gone():  # nobody there any more: it falls again
+		l.erase("to")
+		l.still = false
+		return
+	l.gone += 1
+	var u: float = l.gone / float(t.lights.fly)
+	l.pos = l.from.lerp(f.pos + Vector2(0, -10), u * u) + Vector2(0, -26.0 * sin(u * PI))
+	f.light_at = l.pos + Vector2(0, -34)
+	if u >= 1.0:
+		lights.erase(l)
+		f.gain(l.what)
+		event("upgrade", {"pos": f.pos, "id": f.id, "what": l.what, "level": f.might if l.what == "might" else f.armor})
 
 
 func _light(what: String, x: float) -> void:

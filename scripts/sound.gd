@@ -15,7 +15,7 @@ const LOOPS := {"sea": -21.0, "sky_hum": -13.0, "shrine_hum": -10.0, "fire": -5.
 const VOICES := 20
 
 ## event -> [sound, decibels]. Those that need a closer look are in _hear().
-const PLAIN := {"jump": ["jump", -13], "land": ["land", -11], "dash": ["dash", -9], "blink": ["blink", -8], "ledge": ["ledge", -9],
+const PLAIN := {"take": ["full", -15], "jump": ["jump", -13], "land": ["land", -11], "dash": ["dash", -9], "blink": ["blink", -8], "ledge": ["ledge", -9],
 	"block": ["block", -7], "parry": ["parry", -4], "break": ["guard_break", -3], "slam": ["slam", -3], "stumble": ["stumble", -8], "topple": ["stumble", -5],
 	"lift": ["lift", -7], "hurl": ["hurl", -5], "escape": ["free", -7], "slip": ["stumble", -6], "pinned": ["trap", -5], "clash": ["clash", -3],
 	"shell": ["shell", -6], "backfire": ["backfire", -2], "fuse": ["fuse", -6], "surge": ["surge", -4], "regrow": ["regrow", -6],

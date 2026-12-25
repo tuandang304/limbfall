@@ -228,6 +228,9 @@ func follow(f, clock: float, delta: float, spin: float, kick: float) -> void:
 		"climb":
 			p.merge({"lean": 40.0, "ur": 60.0, "fr": 20.0, "ul": 60.0, "fl": 20.0, "tr": 80.0, "sr": -20.0, "tl": -20.0, "sl": -50.0}, true)
 			quick = 34.0
+	if f.taking > 0 and f.state in ["free", "squat"]:
+		_take(p, f)
+		quick = maxf(quick, 30.0)
 	_hurt(p, clock, loose, f)
 	p.roll += rad_to_deg(spin) * f.face
 	var k := 1.0 if delta == 0.0 else 1.0 - exp(-delta * quick)
@@ -337,6 +340,16 @@ func _lift(p: Dictionary, f) -> float:
 		return 32.0
 	_lift_arms(p, f)
 	return 28.0
+
+
+## One hand goes out to a light, whatever the legs are doing, and brings it to the chest.
+func _take(p: Dictionary, f) -> void:
+	var side := "r" if bare and f.able("weapon") or not f.able("off") else "l"  # the near one, unless it holds a weapon
+	var to: Vector2 = f.light_at - f.pos - Vector2(0, -50)
+	var home: float = clampf(1.0 - (f.taking - 9) / float(f.t.lights.fly), 0.0, 1.0)  # 1 = it has arrived
+	var on := rad_to_deg(atan2(to.x * f.face, to.y))
+	var k := smoothstep(0.0, 9.0, f.taking)
+	_mix(p, {"u" + side: lerpf(on, 30.0, home * home), "f" + side: lerpf(on, 128.0, home * home), "nod": clampf((90.0 - on) * 0.2, -16.0, 16.0), "lean": p.lean + 8.0 * (1.0 - home)}, k)
 
 
 ## Wind up with the whole body, step in, follow through.

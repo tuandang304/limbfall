@@ -812,12 +812,31 @@ func _taking() -> void:
 		check(w.fighters[0].armor == (0 if near else 1), "J with a rival %s: armour %d" % ["near" if near else "far away", w.fighters[0].armor])
 	var w = duel("warrior", "warrior", 400.0)
 	w.lights = [{"n": 91, "what": "armor", "pos": w.fighters[0].pos + Vector2(20, 0), "age": 0, "still": true}]
+	play(w, 15, {"x": 1})
+	w.lights[0].pos = w.fighters[0].pos + Vector2(40, 0)
+	play(w, 1, {"grab": true, "x": 1})
+	var slowest := 99.0
+	var states := {}
+	for i in 12:
+		play(w, 1, {"x": 1})
+		slowest = minf(slowest, w.fighters[0].vel.x)
+		states[w.fighters[0].state] = true
+	check(w.fighters[0].armor == 1 and states.keys() == ["free"] and slowest > w.fighters[0].me.run * 0.95, "a light is taken on the run, at full speed: %.1f" % slowest)
+	for key in ["grab", "j"]:
+		w = duel("warrior", "warrior", 400.0)
+		var f = w.fighters[0]
+		play(w, 16, {"jump": true})
+		w.lights = [{"n": 91, "what": "armor", "pos": f.pos + Vector2(40, -60), "age": 0, "still": true}]
+		play(w, 11, {key: true})
+		check(f.armor == 1 and not f.grounded and f.state == "free", "%s takes a light in mid-air" % key)
+	w = duel("warrior", "warrior", 400.0)
+	w.fighters[0].armor = 1
+	for x in [-20, 20]:
+		w.lights.append({"n": 91 + x, "what": "armor", "pos": w.fighters[0].pos + Vector2(x, 0), "age": 0, "still": true})
 	play(w, 1, {"grab": true})
-	var n := 0
-	while w.fighters[0].state == "lift" and n < 60:
-		play(w, 1)
-		n += 1
-	check(w.fighters[0].armor == 1 and n <= 14, "taking a light keeps the hands busy for %d frames" % n)
+	w.lose_life(w.fighters[0], "blast")
+	play(w, 60)
+	check(w.lights.filter(func(l): return l.what == "armor").size() == 2 and w.lights.all(func(l): return not l.has("to")), "a light on its way to someone who falls stays in the fight")
 	# a held K still leads to purple while K itself cools; a tap does not
 	for held in [true, false]:
 		w = _versus("gozo", "warrior", 2, 1, 420.0)

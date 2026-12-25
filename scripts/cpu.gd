@@ -346,14 +346,13 @@ func _reach(f, m: String) -> float:
 func _fetch(world, f, foe, out: Dictionary) -> bool:
 	var best = null
 	for l in world.lights:
-		if f.wants(l.what) and (best == null or l.pos.distance_to(f.pos) < best.pos.distance_to(f.pos)):
+		if not l.has("to") and f.wants(l.what) and (best == null or l.pos.distance_to(f.pos) < best.pos.distance_to(f.pos)):
 			best = l
 	if best == null or not f.able("arm") or absf(foe.pos.x - f.pos.x) < 75 and foe.state != "burst" and rng.randf() > d.smart * 0.5:
 		return false
 	var to: Vector2 = best.pos - f.pos
-	if world._near(f, best.pos) and f.grounded:
+	if not world.light_near(f).is_empty():
 		out.grab = true
-		return true
 	out.x = signi(int(to.x / 14.0))
 	if to.y < -50 and absf(to.x) < 120 and best.still and clock - last_jump > 26:
 		out.jump = true

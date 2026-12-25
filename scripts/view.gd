@@ -302,8 +302,8 @@ func _react(e: Dictionary) -> void:
 		"upgrade":
 			var pal: Array = Orbs.LIGHT[e.what]
 			label(e.pos + Vector2(0, -126), ("POWER " if e.what == "might" else "ARMOR ") + str(e.level), pal[1], 80)
-			shake = maxf(shake, 5.0)
-			fx.append({"kind": "ascend", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 70, "col": pal[1], "id": e.id, "what": e.what, "level": e.level})
+			shake = maxf(shake, 3.0)
+			fx.append({"kind": "ascend", "pos": e.pos, "vel": Vector2.ZERO, "age": 12, "life": 54, "col": pal[1], "id": e.id, "what": e.what, "level": e.level})
 			for i in 12:
 				puff(e.pos + Vector2(i * 6 - 33, -4), Vector2(0, -2.0 - i % 4), pal[1], 26, 4)
 		"beast", "beast_gone":
@@ -458,7 +458,9 @@ func _draw() -> void:
 	_cam()
 	_hollow_sky()
 	for l in world.lights:
-		Orbs.pickup(self, l, world.t.lights.stay, clock + a)
+		var shown: Dictionary = l.duplicate()
+		shown.pos = l.get("was", l.pos).lerp(l.pos, a)
+		Orbs.pickup(self, shown, world.t.lights.stay, clock + a)
 	for s in world.shots:
 		if s.kind in ["trap", "pillar", "sun"]:
 			_shot(s)
@@ -598,7 +600,7 @@ func _fighter(f) -> void:
 		col = Color(1.5, 1.5, 1.5, 0.5)
 	for p in fx:  # lit up while an upgrade settles in
 		if p.kind == "ascend" and p.id == f.id and p.age > 13:
-			col = col.lerp(Color(2.2, 2.1, 1.8), 1.0 - (p.age - 13) / 57.0)
+			col = col.lerp(Color(2.2, 2.1, 1.8), 1.0 - (p.age - 13) / float(p.life - 13))
 	if f.aura > 0 or f.state == "mend" and f.mender.kind == "aura":
 		var k: float = minf(1.0, f.aura / 25.0) if f.aura > 0 else clampf(f.st / float(f.mender.start), 0.15, 1.0)
 		Orbs.aura(self, here, k, clock + a)
@@ -887,7 +889,7 @@ func _marker(f, to: Transform2D) -> void:
 	var p: Vector2 = to * (here + Vector2(0, -104))
 	Text.put(self, "YOU" if f.id == 0 else "CPU", p + Vector2(0, -24), 17, col.lightened(0.35), 0.5, true, 5)
 	_poly(PackedVector2Array([p + Vector2(-8, -1), p + Vector2(8, -1), p + Vector2(0, 8)]), col)
-	if f.id == 0 and not f.loaded() and f.state == "free" and world.in_reach(f).has("light"):
+	if f.id == 0 and not f.loaded() and f.state == "free" and f.able("arm") and not f.downed() and not world.light_near(f).is_empty():
 		Text.put(self, "J / U  TAKE", p + Vector2(0, -52), 22, Color("ffe060"), 0.5, true, 7)
 	if f.id != 0 and f.can_be_lifted() and not world.fighters[0].loaded() and world._near(world.fighters[0], f.pos):
 		Text.put(self, "U  LIFT", p + Vector2(0, -52), 22, Color("ffe060"), 0.5, true, 7)

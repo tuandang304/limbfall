@@ -3,7 +3,7 @@
 # Date: 2026-12-25
 extends SceneTree
 ## Pictures of every screen. Run (needs a window):
-## godot --path . -s tests/shots.gd -- <folder> [select|limbs|guards|moves|states|menus|gozo|saku|play|fps|demo|reel|sylos]
+## godot --path . -s tests/shots.gd -- <folder> [select|limbs|guards|moves|states|menus|gozo|saku|play|fps|demo|reel|sylos|take]
 ## demo plays Saku's moves one after another ("demo gozo": Gozo's, "demo sylos": Sylos and what is new); record it with --write-movie <file.avi> --fixed-fps 60 before -s
 
 const Cpu := preload("res://scripts/cpu.gd")
@@ -129,8 +129,8 @@ func _moves() -> void:
 
 ## Upgrades and Gozo: lights, orbs, the pull, the push, purple and the backfire.
 func _gozo() -> void:
-	for what in ["bare", "lights", "take", "blue-charge", "blue", "blue-pull", "red", "red-push", "merge1", "merge2", "charged", "purple", "purple-burst", "purple-burst2", "backfire", "seal1", "seal2", "realm1", "realm2", "realm3", "realm-head", "realm-body", "surge", "aura", "guard", "guard-hit", "clash", "armor", "peak-bram", "peak-wren"]:
-		begin(what.get_slice("-", 1) if what.begins_with("peak") else "gozo", "sylos")
+	for what in ["bare", "lights", "take", "blue-charge", "blue", "blue-pull", "red", "red-push", "merge1", "merge2", "charged", "purple", "purple-burst", "purple-burst2", "backfire", "seal1", "seal2", "realm1", "realm2", "realm3", "realm-head", "realm-body", "surge", "aura", "guard", "guard-hit", "clash", "armor"]:
+		begin("gozo", "sylos")
 		var w = main.world
 		w.next_light = 100000
 		run(140)
@@ -337,6 +337,29 @@ func _sylos() -> void:
 	main.screen = "pause"
 	await snap("pause")
 	main.level = "normal"
+
+
+## A light taken on the run and in the air, frame by frame.
+func _take() -> void:
+	for how in ["run", "air", "high"]:
+		for i in [2, 5, 8, 11, 16, 26]:
+			begin("sylos", "valen")
+			run(140)
+			var w = main.world
+			w.next_light = 100000
+			w.fighters[0].pos.x = -200.0
+			if how == "run":
+				run(20, {"x": 1})
+			else:
+				run(16 if how == "air" else 10, {"jump": true, "x": 1})
+			var f = w.fighters[0]
+			w.lights = [{"n": 9, "what": "might" if how != "high" else "armor", "pos": f.pos + (Vector2(55, 0) if how == "run" else Vector2(50, -20) if how == "air" else Vector2(30, -90)), "age": 0, "still": true}]
+			run(i, {"grab": true, "x": 1})
+			main.view.zoom = 1.3
+			main.view.zoom_was = 1.3
+			main.view.cam = f.pos + Vector2(20, -60)
+			main.view.cam_was = main.view.cam
+			await snap("%s%02d" % [how, i])
 
 
 func _menus() -> void:
