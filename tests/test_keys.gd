@@ -1,0 +1,178 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# Question: is crippling limbs, then knocking someone off the stage, fun?
+# Date: 2026-12-25
+extends SceneTree
+## Plays the whole flow through real key events: select, fight, pause, result, F5.
+## Run: godot --headless --path . -s tests/test_keys.gd
+
+var main
+var fails := 0
+
+
+func check(ok: bool, what: String) -> void:
+	print("ok    " if ok else "FAIL  ", what)
+	fails += int(not ok)
+
+
+func key(k: int, down := true) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = k
+	e.keycode = k
+	e.pressed = down
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
+
+func tap(k: int) -> void:
+	key(k)
+	await wait(2)
+	key(k, false)
+	await wait(1)
+
+
+func click(action: String) -> void:
+	await process_frame
+	await process_frame
+	for b in main.hud.buttons:
+		if b[1] == action:
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.pressed = true
+			e.position = root.get_final_transform() * b[0].get_center()  # window pixels, as a real mouse sends
+			Input.parse_input_event(e)
+			Input.flush_buffered_events()
+			await wait(2)
+			return
+	check(false, "no button " + action)
+
+
+func wait(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+
+func me():
+	return main.world.fighters[0]
+
+
+func fresh() -> void:
+	main.brains[1] = load("res://scripts/cpu.gd").new(1, {"react": 1, "cooldown": 1e6, "block": 0.0, "combo": 0.0, "smart": 0.0}, 1)
+	main.brains[1].wait = 1000000
+	me().pos = Vector2(-150, 0)
+	me().vel = Vector2.ZERO
+	main.world.fighters[1].pos = Vector2(200, 0)
+
+
+func _initialize() -> void:
+	Engine.time_scale = 1.0
+	Engine.physics_ticks_per_second = 600
+	Engine.max_physics_steps_per_frame = 40
+	main = load("res://main.tscn").instantiate()
+	root.add_child(main)
+	await wait(3)
+	check(main.screen == "select", "starts on the fighter select")
+	await tap(KEY_D)
+	check(main.picks[0] == "bram", "D changes my fighter")
+	await tap(KEY_A)
+	await tap(KEY_S)
+	await tap(KEY_S)
+	await tap(KEY_A)
+	check(main.picks[0] == "valen" and main.level == "easy", "S goes down the rows, A changes the CPU")
+	await click("pick:torv")
+	check(main.picks[0] == "torv", "a click picks my fighter")
+	await click("side:1")
+	await click("pick:wren")
+	check(main.picks[1] == "wren", "after a click on the rival's card, a click picks the rival")
+	await click("level:hard")
+	check(main.level == "hard", "a click sets the CPU level")
+	await click("side:0")
+	await click("pick:valen")
+	await tap(KEY_J)
+	check(main.screen == "fight", "J starts the fight")
+	fresh()
+	await wait(70)
+	var x: float = me().pos.x
+	key(KEY_D)
+	await wait(12)
+	check(me().pos.x > x + 15, "D walks right")
+	await tap(KEY_J)
+	check(me().move_id == "jf", "side + J lunges")
+	key(KEY_D, false)
+	await wait(50)
+	await tap(KEY_SPACE)
+	await wait(6)
+	check(not me().grounded, "Space jumps")
+	await tap(KEY_W)
+	await wait(6)
+	check(me().air_jumps == 0, "W jumps again in the air")
+	await wait(120)
+	key(KEY_W)
+	key(KEY_J)
+	await wait(3)
+	check(me().move_id == "ju", "W + J is the launcher, not a jump")
+	key(KEY_W, false)
+	key(KEY_J, false)
+	await wait(90)
+	key(KEY_L)
+	await wait(4)
+	check(me().state == "block", "L blocks")
+	key(KEY_A)
+	await wait(3)
+	check(me().state == "roll", "L + side rolls")
+	key(KEY_A, false)
+	key(KEY_L, false)
+	await wait(60)
+	await tap(KEY_I)
+	check(me().cls == "warrior", "I switches to the second class")
+	await wait(30)
+	await tap(KEY_I)
+	check(me().cls == "mage", "I switches back")
+	await tap(KEY_SHIFT)
+	check(me().state == "dash", "Shift dashes")
+	await wait(60)
+	me().meter = 100.0
+	key(KEY_J)
+	key(KEY_K)
+	await wait(4)
+	check(me().move_id == "super", "J + K is the super")
+	key(KEY_J, false)
+	key(KEY_K, false)
+	await wait(120)
+	await tap(KEY_ESCAPE)
+	var f: int = main.world.frame
+	await wait(20)
+	check(main.screen == "pause" and main.world.frame == f, "Esc stops the fight")
+
+	var tmp := OS.get_temp_dir().path_join("limbfall-tuning-%d.json" % OS.get_process_id())
+	var good := FileAccess.get_file_as_string("res://tuning.json")
+	main.tuning_path = tmp
+	_save(tmp, good.replace("\"gravity\": 0.45", "\"gravity\": 0.5"))
+	await tap(KEY_F5)
+	check(main.tuning.global.gravity == 0.5 and main.world.t.global.gravity == 0.5 and me().t.global.gravity == 0.5, "F5 changes the running fight")
+	for bad in [["a missing comma", good.replace("\"lives\": 3,", "\"lives\": 3")], ["a missing number", good.replace("\"lives\": 3,", "")], ["text for a number", good.replace("\"lives\": 3,", "\"lives\": \"3\",")]]:
+		_save(tmp, bad[1])
+		await tap(KEY_F5)
+		check(main.note.begins_with("Tuning error") and main.tuning.global.lives == 3, "F5 with %s keeps the old numbers: %s" % [bad[0], main.note])
+	DirAccess.remove_absolute(tmp)
+
+	await click("resume")
+	check(main.screen == "fight", "the Resume button resumes, screen " + main.screen)
+	for i in 3:
+		main.world.fighters[1].pos = Vector2(2000, 0)
+		main.world.fighters[1].grounded = false
+		await wait(3)
+	await wait(100)
+	check(main.screen == "result" and main.world.winner == 0, "three falls bring the result screen")
+	await tap(KEY_J)
+	check(main.screen == "fight" and main.world.fighters[1].lives == 3, "J starts a rematch")
+	await tap(KEY_ESCAPE)
+	await tap(KEY_Q)
+	check(main.screen == "select", "Q goes back to the select")
+	print("%d failed" % fails)
+	quit(1 if fails else 0)
+
+
+func _save(path: String, text: String) -> void:
+	var out := FileAccess.open(path, FileAccess.WRITE)
+	out.store_string(text)
+	out.close()

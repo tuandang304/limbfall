@@ -1,0 +1,364 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# Question: is crippling limbs, then knocking someone off the stage, fun?
+# Date: 2026-12-25
+extends Node2D
+## Everything flat on a 1280x720 screen: fight panels and the select, pause and result screens.
+## Every button is drawn by _button(), which also makes it clickable.
+
+const Text := preload("res://scripts/text.gd")
+const Sprites := preload("res://scripts/sprites.gd")
+const Gear := preload("res://scripts/gear.gd")
+const View := preload("res://scripts/view.gd")
+const BEACH := preload("res://assets/beach.png")
+const BASE := Color("12141d")
+const CARD := Color("1d2130")
+const LIFT := Color("2b3147")
+const DIM := Color("9aa3bd")
+const GOLD := Color("ffcf4a")
+const LEVEL_COLOR := [Color("4fd08a"), Color("ffc83c"), Color("ff5548"), Color("5a6078")]
+const PART := {"head": "HEAD", "torso": "BODY", "arm_l": "ARM", "arm_r": "ARM", "leg_l": "LEG", "leg_r": "LEG"}
+const MOVE_ROWS := [
+	["J J J", "j3"], ["A/D+J", "jf"], ["W+J", "ju"], ["S+J", "jd"], ["AIR S+J", "jad"],
+	["K", "k"], ["A/D+K", "kf"], ["W+K", "ku"], ["S+K", "kd"], ["L+J", "throw"], ["J+K", "super"],
+]
+
+var main
+var buttons: Array = []    ## [Rect2, action] of what is on screen now
+var _box := StyleBoxFlat.new()
+
+
+func _draw() -> void:
+	buttons.clear()
+	match main.screen:
+		"select": _select()
+		"fight": _fight()
+		"pause":
+			_fight()
+			buttons.clear()
+			_pause()
+		"result":
+			_fight()
+			buttons.clear()
+			_result()
+	if main.note_time > 0:
+		var bad: bool = main.note.begins_with("Tuning error")
+		var w := Text.width(main.note, 18) + 40
+		_card(Rect2(640 - w / 2, 664, w, 38), LEVEL_COLOR[2].darkened(0.45) if bad else LEVEL_COLOR[0].darkened(0.55), 19)
+		Text.put(self, main.note, Vector2(640, 672), 18, Color.WHITE, 0.5)
+
+
+# ---- parts ----------------------------------------------------------------
+func _card(r: Rect2, c: Color, round_by := 14, line := Color.TRANSPARENT, line_w := 2) -> void:
+	_box.bg_color = c
+	_box.set_corner_radius_all(round_by)
+	_box.set_border_width_all(line_w if line.a > 0 else 0)
+	_box.border_color = line
+	draw_style_box(_box, r)
+
+
+func _over(r: Rect2) -> bool:
+	return main.mouse_on and r.has_point(get_local_mouse_position())
+
+
+func _button(r: Rect2, action: String, s: String, strong := false, size := 20, on := false) -> void:
+	buttons.append([r, action])
+	var c := GOLD if strong else LIFT
+	if _over(r):
+		c = c.lightened(0.18)
+	_card(r, c, 12, GOLD if on else Color.TRANSPARENT, 3)
+	Text.put(self, s, r.get_center() - Vector2(0, size * 0.62), size, BASE if strong else Color.WHITE, 0.5, true)
+
+
+func _key(s: String, at: Vector2) -> float:
+	var w := maxf(26.0, Text.width(s, 15, true) + 14)
+	_card(Rect2(at + Vector2(0, 3), Vector2(w, 25)), Color("8790aa"), 6)
+	_card(Rect2(at, Vector2(w, 25)), Color("f0f3fa"), 6)
+	Text.put(self, s, at + Vector2(w / 2, 3), 15, BASE, 0.5, true)
+	return w
+
+
+func _bar(r: Rect2, u: float, c: Color) -> void:
+	_card(r, Color(0, 0, 0, 0.45), int(r.size.y / 2))
+	if u > 0.02:
+		_card(Rect2(r.position, Vector2(maxf(r.size.y, r.size.x * minf(u, 1.0)), r.size.y)), c, int(r.size.y / 2))
+
+
+## A class name with its sign. on = the class in hand.
+func _chip(cls: String, at: Vector2, on: bool, tag := "") -> float:
+	var cfg: Dictionary = main.tuning.classes[cls]
+	var c := Color(cfg.color)
+	var w := 40 + Text.width(cfg.name, 15, true) + (Text.width(tag, 11, true) + 8 if tag != "" else 0.0)
+	_card(Rect2(at, Vector2(w, 28)), c.darkened(0.25) if on else Color(1, 1, 1, 0.08), 14)
+	var ink := Color.WHITE if on else DIM
+	Gear.icon(self, cls, at + Vector2(16, 14), 9, ink)
+	Text.put(self, cfg.name, at + Vector2(30, 5), 15, ink, 0.0, true)
+	if tag != "":
+		Text.put(self, tag, at + Vector2(w - 10, 8), 11, Color(ink, 0.75), 1.0, true)
+	return w
+
+
+func _face(who: String, r: Rect2, skin: int, look_right: bool) -> void:
+	var row: Dictionary = main.tuning.fighters[who]
+	var s: Dictionary = Sprites.SHEETS[row.sheet]
+	var c := Color(row.color)
+	_card(r, (View.other(c) if skin == 1 else c).darkened(0.15), 10)
+	if look_right:  # the sheets face left
+		draw_set_transform(Vector2(r.position.x * 2 + r.size.x, 0), 0, Vector2(-1, 1))
+	draw_texture_rect_region(s.tex[skin], Rect2(r.get_center() - Vector2(44, 44), Vector2(88, 88)).intersection(r.grow(-2)), Rect2(s.face.position + (Vector2(44, 44) - (r.size - Vector2(4, 4)) / 2).max(Vector2.ZERO) / 2, ((r.size - Vector2(4, 4)) / 2).min(Vector2(44, 44))))
+	draw_set_transform(Vector2.ZERO)
+
+
+# ---- fight ----------------------------------------------------------------
+func _fight() -> void:
+	var w = main.world
+	for f in w.fighters:
+		_plate(f, f.id == 1)
+	if w.frame < 130:
+		Text.put(self, "READY" if w.frame < 70 else "FIGHT!", Vector2(640, 215), 64, GOLD, 0.5, true, 14)
+	if w.frame < 600 and main.rounds == 0 and main.screen == "fight":
+		var row := [["A", "D"], "Move", ["SPACE"], "Jump", ["J"], "Attack", ["K"], "Special", ["L"], "Block", ["I"], "Switch class", ["SHIFT"], "Dash", ["ESC"], "All moves"]
+		_card(Rect2(134, 662, 1012, 42), Color(BASE, 0.82), 21)
+		var x := 158.0
+		for part in row:
+			if part is Array:
+				for k in part:
+					x += _key(k, Vector2(x, 669)) + 4
+			else:
+				Text.put(self, part, Vector2(x + 2, 672), 16)
+				x += Text.width(part, 16) + 22
+
+
+func _plate(f, right: bool) -> void:
+	var col: Color = main.view.tint(f.id)
+	var x := 1280.0 - 20 - 430 if right else 20.0
+	_card(Rect2(x, 16, 430, 112), Color(BASE, 0.86), 16)
+	_card(Rect2(x + (424.0 if right else 0.0), 34, 6, 76), col, 3)
+	_face(f.who, Rect2(x + 330 if right else x + 16, 28, 84, 88), main.view.skins[f.id], not right)
+	var tx := x + 88 if right else x + 114
+	Text.put(self, f.me.name, Vector2(tx, 24), 25, Color.WHITE, 0.0, true)
+	var lives := int(main.tuning.global.lives)
+	for i in lives:
+		var c := Vector2(tx + 226 - i * 22, 41)
+		draw_circle(c, 8, Color(1, 1, 1, 0.12), true, -1.0, true)
+		if i < f.lives:
+			draw_circle(c, 7, col, true, -1.0, true)
+	var cx := tx
+	cx += _chip(f.me.main, Vector2(cx, 58), f.cls == f.me.main) + 6
+	if f.me.sub != "":
+		_chip(f.me.sub, Vector2(cx, 58), f.cls == f.me.sub)
+	var full: bool = f.meter >= 100.0
+	_bar(Rect2(tx, 98, 236, 14), f.meter / 100.0, Color.WHITE if full and main.view.clock / 8 % 2 == 0 else GOLD if full else Color("6f8cff"))
+	Text.put(self, "SUPER READY  J+K" if full else "ENERGY", Vector2(tx + 118, 98), 11, BASE if full else Color(1, 1, 1, 0.75), 0.5, true)
+	_doll(f, Vector2(x + 46 if right else x + 390, 24), 1.0)
+
+	# what the wounds do, in numbers
+	var stats := [["SPEED", f.speed_mult()], ["POWER", f.power() / (1.0 if f.cls == f.me.main else main.tuning.global.sub_power)], ["BALANCE", 1.0 - f.frail()]]
+	for i in 3:
+		var r := Rect2(x + i * 145, 134, 140, 26)
+		var u: float = stats[i][1]
+		var c := Color("ff5548").lerp(Color("ffc83c"), clampf((u - 0.4) / 0.3, 0, 1)).lerp(Color("4fd08a"), clampf((u - 0.7) / 0.25, 0, 1))
+		_card(r, Color(BASE, 0.82), 13)
+		_card(Rect2(r.position, Vector2(maxf(26, 140 * u), 26)), Color(c, 0.32), 13)
+		Text.put(self, stats[i][0], r.position + Vector2(12, 6), 12, Color.WHITE, 0.0, true)
+		Text.put(self, "%d%%" % roundi(u * 100), r.position + Vector2(128, 4), 16, c, 1.0, true)
+	var said := {}
+	for l in f.LIMBS:
+		var lv: int = f.level(l)
+		if lv >= 2:
+			var key: String = PART[l] + (" LOST" if lv == 3 else " BROKEN")
+			said[key] = said.get(key, 0) + 1
+	var y := 166.0
+	var px := x + 430 if right else x
+	for key in said:
+		var s: String = key + (" x2" if said[key] == 2 else "")
+		var w := Text.width(s, 13, true) + 20
+		if (px - w < x) if right else (px + w > x + 430):
+			px = x + 430 if right else x
+			y += 27
+		_card(Rect2(px - w if right else px, y, w, 23), Color("7c2430") if key.ends_with("LOST") else Color("a4521c"), 11)
+		Text.put(self, s, Vector2(px - w / 2 if right else px + w / 2, y + 4), 13, Color.WHITE, 0.5, true)
+		px += -w - 5 if right else w + 5
+
+
+## The body, seen from the front: green, yellow, red, outline only when gone.
+func _doll(f, p: Vector2, k: float) -> void:
+	var parts := {"head": Rect2(-9, 0, 18, 18), "torso": Rect2(-12, 21, 24, 32), "arm_l": Rect2(-22, 21, 8, 31), "arm_r": Rect2(14, 21, 8, 31), "leg_l": Rect2(-12, 56, 11, 36), "leg_r": Rect2(1, 56, 11, 36)}
+	for l in parts:
+		var r := Rect2(p + parts[l].position * k, parts[l].size * k)
+		var lv: int = f.level(l)
+		var c: Color = LEVEL_COLOR[lv]
+		if lv == 2 and main.view.clock / 12 % 2 == 0:
+			c = c.lightened(0.3)
+		if lv == 3:
+			_card(r, Color(0, 0, 0, 0.3), 4, LEVEL_COLOR[3], 1)
+			draw_line(r.position + Vector2(1, 4), r.end - Vector2(1, 4), LEVEL_COLOR[2], 2, true)
+		else:
+			_card(r, c, 8 if l == "head" else 4)
+
+
+# ---- select ---------------------------------------------------------------
+func _backdrop(dark: float) -> void:
+	draw_texture_rect(BEACH, Rect2(0, -130, 1280, 960), false)
+	draw_rect(Rect2(0, 0, 1280, 720), Color(BASE, dark))
+
+
+func _select() -> void:
+	_backdrop(0.72)
+	Text.put(self, "LIMBFALL", Vector2(40, 18), 42, Color.WHITE, 0.0, true)
+	Text.put(self, "Break them. Then knock them off.", Vector2(262, 37), 19, DIM)
+	_button(Rect2(1160, 24, 80, 38), "quit", "Quit", false, 17)
+	for side in 2:
+		_person(side, Rect2(40 + side * 610, 82, 590, 330))
+	var people: Array = main.tuning.fighters.keys()
+	Text.put(self, "Choose %s fighter" % ("your" if main.row != 1 else "the rival's"), Vector2(640, 424), 17, DIM, 0.5)
+	var w := 180.0
+	var x0 := 640 - (people.size() * (w + 12) - 12) / 2.0
+	for i in people.size():
+		_tile(people[i], Rect2(x0 + i * (w + 12), 452, w, 146))
+	Text.put(self, "CPU level", Vector2(40, 636), 18, DIM)
+	for i in 3:
+		var l: String = main.LEVELS[i]
+		var r := Rect2(136 + i * 118, 624, 112, 46)
+		buttons.append([r, "level:" + l])
+		var on: bool = main.level == l
+		_card(r, Color("5470e8") if on else LIFT.lightened(0.15) if _over(r) else LIFT, 12, GOLD if on and main.row == 2 else Color.TRANSPARENT, 3)
+		Text.put(self, l.capitalize(), r.get_center() - Vector2(0, 12), 19, Color.WHITE if on else DIM, 0.5, true)
+	var hx := 524.0
+	for part in [["A", "D"], "Change", ["W", "S"], "Next row", ["J"], "Fight"]:
+		if part is Array:
+			for k in part:
+				hx += _key(k, Vector2(hx, 634)) + 4
+		else:
+			Text.put(self, part, Vector2(hx + 2, 637), 16, DIM)
+			hx += Text.width(part, 16) + 20
+	_button(Rect2(980, 616, 260, 62), "fight", "FIGHT", true, 28, main.row == 3)
+
+
+func _person(side: int, r: Rect2) -> void:
+	var who: String = main.picks[side]
+	var row: Dictionary = main.tuning.fighters[who]
+	var skin := 1 if side == 1 and main.picks[0] == who else 0
+	var col := View.other(Color(row.color)) if skin == 1 else Color(row.color)
+	var on: bool = main.row == side
+	buttons.append([r, "side:%d" % side])
+	_card(r, Color(CARD, 0.94), 20, GOLD if on else Color(1, 1, 1, 0.07), 3 if on else 1)
+	_card(Rect2(r.position + Vector2(14, 14), Vector2(262, r.size.y - 28)), col.darkened(0.45), 14)
+	_card(Rect2(r.position + Vector2(24, 24), Vector2(62, 26)), GOLD if side == 0 else LIFT, 13)
+	Text.put(self, "YOU" if side == 0 else "CPU", r.position + Vector2(55, 27), 15, BASE if side == 0 else Color.WHITE, 0.5, true)
+	var s: Dictionary = Sprites.SHEETS[row.sheet]
+	var fr: int = s.idle[main.view.clock / 7 % s.idle.size()]
+	draw_colored_polygon(main.view._oval(r.position + Vector2(145, 286), Vector2(92, 13)), Color(0, 0, 0, 0.3))
+	draw_set_transform(r.position + Vector2(145, 284), 0, Vector2(-2 if side == 0 else 2, 2))
+	draw_texture_rect_region(s.tex[skin], Rect2(-s.foot, Vector2(s.w, s.h)), Rect2(fr % int(s.cols) * s.w, fr / int(s.cols) * s.h, s.w, s.h))
+	draw_set_transform(Vector2.ZERO)
+	var p := r.position + Vector2(298, 16)
+	Text.put(self, row.name, p, 36, Color.WHITE, 0.0, true)
+	Text.put(self, row.title, p + Vector2(0, 44), 17, col.lightened(0.35))
+	Text.put(self, row.note, p + Vector2(0, 68), 15, DIM)
+	for i in 2:
+		var cls: String = row.main if i == 0 else row.sub
+		var y := 98 + i * 58
+		_card(Rect2(p + Vector2(0, y), Vector2(276, 52)), LIFT, 12)
+		if cls == "":
+			Text.put(self, "No second class", p + Vector2(14, y + 16), 16, DIM)
+			continue
+		var cfg: Dictionary = main.tuning.classes[cls]
+		_card(Rect2(p + Vector2(8, y + 8), Vector2(36, 36)), Color(cfg.color).darkened(0.2), 10)
+		Gear.icon(self, cls, p + Vector2(26, y + 26), 12, Color.WHITE)
+		Text.put(self, cfg.name, p + Vector2(54, y + 7), 18, Color.WHITE, 0.0, true)
+		Text.put(self, cfg.note, p + Vector2(54, y + 29), 13, DIM)
+		Text.put(self, "MAIN CLASS" if i == 0 else "SECOND", p + Vector2(266, y + 10), 11, GOLD if i == 0 else DIM, 1.0, true)
+	var bars := [["Speed", row.run / 5.6], ["Weight", (row.weight - 0.6) / 0.68], ["Jump", (row.jump - 8.0) / 3.0]]
+	for i in 3:
+		Text.put(self, bars[i][0], p + Vector2(0, 220 + i * 26), 15, DIM)
+		_bar(Rect2(p + Vector2(66, 225 + i * 26), Vector2(210, 9)), bars[i][1], col)
+
+
+func _tile(who: String, r: Rect2) -> void:
+	var row: Dictionary = main.tuning.fighters[who]
+	buttons.append([r, "pick:" + who])
+	var side: int = 1 if main.row == 1 else 0
+	var mine: bool = main.picks[side] == who
+	_card(r, LIFT.lightened(0.12) if _over(r) else Color(CARD, 0.94), 14, GOLD if mine else Color(1, 1, 1, 0.07), 3 if mine else 1)
+	_face(who, Rect2(r.position + Vector2(12, 12), Vector2(88, 88)), 0, true)
+	for i in 2:
+		var cls: String = row.main if i == 0 else row.sub
+		if cls == "":
+			continue
+		var at := r.position + Vector2(140, 34 + i * 44)
+		_card(Rect2(at - Vector2(18, 18), Vector2(36, 36)), Color(main.tuning.classes[cls].color).darkened(0.2 if i == 0 else 0.5), 10)
+		Gear.icon(self, cls, at, 12 if i == 0 else 10, Color.WHITE)
+	Text.put(self, row.name, r.position + Vector2(14, 108), 20, Color.WHITE, 0.0, true)
+	var tag := ""
+	if main.picks[0] == who:
+		tag = "YOU"
+	if main.picks[1] == who:
+		tag = "BOTH" if tag != "" else "CPU"
+	Text.put(self, tag, r.position + Vector2(r.size.x - 14, 113), 13, GOLD, 1.0, true)
+
+
+# ---- pause and result -----------------------------------------------------
+func _pause() -> void:
+	draw_rect(Rect2(0, 0, 1280, 720), Color(BASE, 0.72))
+	var f = main.world.fighters[0]
+	_card(Rect2(60, 56, 1160, 608), Color(CARD, 0.98), 22)
+	Text.put(self, "Paused", Vector2(92, 78), 34, Color.WHITE, 0.0, true)
+	_button(Rect2(92, 142, 220, 54), "resume", "Resume", true)
+	_button(Rect2(92, 206, 220, 54), "restart", "Restart")
+	_button(Rect2(92, 270, 220, 54), "select", "Change fighters")
+	_button(Rect2(92, 334, 220, 54), "full", "Full screen")
+	var tips := [["L"], "Block. In time: parry", ["L", "A/D"], "Roll", ["SPACE"], "Again in the air", ["S"], "Drop faster", ["I"], "Switch class", ["F5"], "Reload tuning.json"]
+	var y := 412.0
+	for i in range(0, tips.size(), 2):
+		var x := 92.0
+		for k in tips[i]:
+			x += _key(k, Vector2(x, y)) + 4
+		Text.put(self, tips[i + 1], Vector2(x + 6, y + 3), 15, DIM)
+		y += 38
+	var x0 := 344.0
+	for i in 2:
+		var cls: String = f.me.main if i == 0 else f.me.sub
+		if cls != "":
+			_moves(cls, Rect2(x0 + i * 430, 80, 416, 560), i == 0)
+
+
+func _moves(cls: String, r: Rect2, is_main: bool) -> void:
+	var cfg: Dictionary = main.tuning.classes[cls]
+	_card(r, LIFT.darkened(0.2), 16)
+	_card(Rect2(r.position + Vector2(16, 14), Vector2(40, 40)), Color(cfg.color).darkened(0.2), 11)
+	Gear.icon(self, cls, r.position + Vector2(36, 34), 13, Color.WHITE)
+	Text.put(self, cfg.name, r.position + Vector2(68, 18), 24, Color.WHITE, 0.0, true)
+	Text.put(self, "MAIN CLASS" if is_main else "SECOND CLASS", r.position + Vector2(r.size.x - 18, 26), 13, GOLD if is_main else DIM, 1.0, true)
+	for i in MOVE_ROWS.size():
+		var y := r.position.y + 72 + i * 43
+		var m: Dictionary = cfg.moves[MOVE_ROWS[i][1]]
+		_key(MOVE_ROWS[i][0], Vector2(r.position.x + 16, y))
+		Text.put(self, m.name.capitalize(), Vector2(r.position.x + 116, y - 1), 18)
+		var info: String = "beats block" if MOVE_ROWS[i][1] == "throw" else "hits the " + {"torso": "body"}.get(m.part, m.part)
+		var c := DIM
+		if m.has("sever"):
+			info = "cuts a broken " + ("limb" if m.sever == "any" else m.sever)
+			c = LEVEL_COLOR[2].lightened(0.25)
+		Text.put(self, info, Vector2(r.end.x - 18, y + 3), 14, c, 1.0)
+
+
+func _result() -> void:
+	draw_rect(Rect2(0, 0, 1280, 720), Color(BASE, 0.6))
+	var w = main.world
+	var won: bool = w.winner == 0
+	_card(Rect2(320, 150, 640, 420), Color(CARD, 0.98), 24)
+	Text.put(self, "You win!" if won else "Draw" if w.winner < 0 else "You lose", Vector2(640, 170), 48, GOLD if won else Color.WHITE, 0.5, true)
+	Text.put(self, "%s   ·   %d:%02d" % [main.level.capitalize() + " CPU", main.length / 3600, main.length / 60 % 60], Vector2(640, 230), 17, DIM, 0.5)
+	for k in 2:
+		Text.put(self, w.fighters[k].me.name, Vector2(700 + k * 170, 270), 20, main.view.tint(k).lightened(0.25), 0.5, true)
+	var rows := [["Lives left", "lives"], ["Damage dealt", "dealt"], ["Bones broken", "broken"], ["Limbs cut off", "cut"]]
+	for i in 4:
+		var y := 304 + i * 38
+		if i % 2 == 0:
+			_card(Rect2(344, y - 5, 592, 36), Color(1, 1, 1, 0.05), 10)
+		Text.put(self, rows[i][0], Vector2(364, y), 19, DIM)
+		for k in 2:
+			var f = w.fighters[k]
+			Text.put(self, str(int(f.lives if i == 0 else f.stats[rows[i][1]])), Vector2(700 + k * 170, y - 1), 21, Color.WHITE, 0.5, true)
+	_button(Rect2(344, 488, 330, 58), "restart", "Rematch  (J)", true, 22)
+	_button(Rect2(686, 488, 250, 58), "select", "Change fighters")
