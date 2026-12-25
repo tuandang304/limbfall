@@ -3,8 +3,8 @@
 # Date: 2026-12-25
 extends SceneTree
 ## Pictures of every screen. Run (needs a window):
-## godot --path . -s tests/shots.gd -- <folder> [select|limbs|guards|moves|states|menus|gozo|saku|play|fps|demo|reel|sylos|take]
-## demo plays Saku's moves one after another ("demo gozo": Gozo's, "demo sylos": Sylos and what is new); record it with --write-movie <file.avi> --fixed-fps 60 before -s
+## godot --path . -s tests/shots.gd -- <folder> [select|limbs|guards|moves|states|menus|gozo|saku|play|fps|demo|reel|sylos|take|varro]
+## demo plays Saku's moves one after another ("demo gozo": Gozo's, "demo sylos": Sylos, "demo varro": the steel man); record it with --write-movie <file.avi> --fixed-fps 60 before -s
 
 const Cpu := preload("res://scripts/cpu.gd")
 var main
@@ -339,6 +339,50 @@ func _sylos() -> void:
 	main.level = "normal"
 
 
+## The steel man: every move, his flight, his wounds.
+func _varro() -> void:
+	main.picks = ["varro", "valen"]
+	main.row = 0
+	await snap("select")
+	var list := [["idle", {}, 5, 150.0], ["jab", {"j": true}, 7, 80.0], ["punch", {"j": true, "x": 1}, 11, 120.0], ["upper", {"j": true, "up": true}, 10, 90.0], ["pulse", {"k": true}, 15, 300.0], ["pulse2", {"k": true}, 20, 300.0],
+		["pods", {"k": true, "x": 1}, 13, 360.0], ["rockets", {"k": true, "x": 1}, 27, 360.0], ["rockets2", {"k": true, "x": 1}, 38, 360.0], ["blast", {"k": true, "x": 1}, 50, 360.0],
+		["lift1", {"k": true, "up": true}, 10, 200.0], ["lift2", {"k": true, "up": true, "x": 1}, 18, 200.0], ["pound1", {"k": true, "down": true}, 12, 110.0], ["pound2", {"k": true, "down": true}, 20, 110.0],
+		["charge", {"k": true, "k_held": true}, 40, 260.0], ["ray1", {"k": true, "k_held": true}, 58, 260.0], ["ray2", {"k": true, "k_held": true}, 70, 260.0], ["super0", {"j": true, "k": true}, 25, 260.0], ["super1", {"j": true, "k": true}, 45, 260.0], ["super2", {"j": true, "k": true}, 75, 260.0],
+		["guard", {"block": true}, 20, 90.0], ["mend", {"block": true, "down": true}, 60, 260.0], ["dash", {"dash": true, "x": 1}, 7, 300.0], ["fly1", {"jump": true, "x": 1}, 12, 400.0], ["fly2", {"jump": true, "x": 1}, 30, 400.0],
+		["broken", {}, 5, 150.0], ["severed", {}, 40, 150.0], ["armor", {}, 5, 150.0], ["run", {"x": 1}, 20, 400.0], ["wide", {"j": true, "k": true}, 60, 700.0]]
+	for part in list:
+		begin("varro", "valen")
+		run(140)
+		var w = main.world
+		var f = w.fighters[0]
+		for x in w.fighters:
+			x.gain("might")
+		w.next_light = 99999
+		f.pos.x = -part[3] / 2
+		w.fighters[1].pos.x = part[3] / 2
+		if part[0].begins_with("super") or part[0] == "wide":
+			f.meter = 100.0
+		if part[0] == "mend":
+			f.wounds.torso = 60.0
+		if part[0] == "armor":
+			f.gain("armor")
+		if part[0] == "broken":
+			f.wounds.arm_r = 80.0
+			f.wounds.leg_l = 80.0
+			f.wounds.head = 80.0
+		if part[0] == "severed":
+			for l in ["arm_r", "leg_l"]:
+				f.lost[l] = true
+				w.shed(f, l, 1)
+		run(part[2], part[1])
+		if part[0] != "wide":
+			main.view.zoom = 1.3
+			main.view.zoom_was = 1.3
+			main.view.cam = f.pos + Vector2(60, -50)
+			main.view.cam_was = main.view.cam
+		await snap(part[0])
+
+
 ## A light taken on the run and in the air, frame by frame.
 func _take() -> void:
 	for how in ["run", "air", "high"]:
@@ -545,10 +589,22 @@ func _demo() -> void:
 		["Gozo: K đang hồi vẫn giữ K ra cầu tím", 460.0, 150, [[10, blue], [60, fused]], "gozo again"],
 		["J cũng nhặt được nâng cấp", 500.0, 80, [[20, {"j": true}]], "light"],
 		["Hoạt ảnh bay và nhào lộn", 900.0, 130, walk, "sylos"]]
+	var varro := [
+		["Varro  J J J: đấm rồi đẩy phản lực", 80.0, 110, [[15, {"j": true}], [28, {"j": true}], [42, {"j": true}]], "varro"],
+		["K: tia lòng bàn tay", 420.0, 90, [[15, blue]], "varro"],
+		["A/D+K: loạt tên lửa tự bám", 420.0, 130, [[15, red]], "varro"],
+		["W+K: phóng lên, giữ A/D để lao chéo", 700.0, 110, range(15, 70).map(func(i): return [i, {"k": i == 15, "up": i == 15, "x": 1}]), "varro"],
+		["S+K: đập đất, sóng hất hai bên", 100.0, 110, [[15, call_pair]], "varro"],
+		["Nhảy rồi S+K: lao xuống đập đất", 130.0, 120, [[10, {"jump": true}], [30, call_pair]], "varro"],
+		["Giữ K: tia lõi ngực", 420.0, 150, [[15, fused]], "varro let go"],
+		["J+K khi đủ nộ: tia cực đại ngang màn hình", 420.0, 170, [[20, sky]], "varro"],
+		["S+L: khép giáp, hồi máu", 420.0, 130, range(15, 120).map(func(i): return [i, {"block": true, "down": true}]), "varro hurt"],
+		["Bay và lướt", 900.0, 120, range(15, 100).map(func(i): return [i, {"x": 1, "jump": i in [15, 38], "dash": i == 62}]), "varro"]]
+	var steel: bool = OS.get_cmdline_user_args().has("varro")
 	var old: bool = OS.get_cmdline_user_args().has("gozo")
 	var new: bool = OS.get_cmdline_user_args().has("sylos")
-	for part in (gozo if old else sylos if new else saku):
-		var hero: String = "gozo" if old else part[4].get_slice(" ", 0) if part[4].get_slice(" ", 0) in ["gozo", "sylos"] else "saku"
+	for part in (gozo if old else sylos if new else varro if steel else saku):
+		var hero: String = "gozo" if old else part[4].get_slice(" ", 0) if part[4].get_slice(" ", 0) in ["gozo", "sylos", "varro"] else "saku"
 		begin(hero, "gozo" if part[4] == "shoots" or part[4].contains("vsgozo") else "valen" if part[4].contains("valen") else "valen")
 		note.text = part[0]
 		for c in part[0]:

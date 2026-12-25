@@ -5,7 +5,7 @@
 
 **Hypothesis:** hurting and cutting off limbs makes a platform fighter more interesting than knockback alone, and fighters who mix one or two classes feel different enough to pick between.
 
-**Status:** in progress. Built and tested by machine; ninth build.
+**Status:** in progress. Built and tested by machine; eleventh build.
 
 ## Run
 
@@ -60,7 +60,7 @@ godot --path . -s tests/shots.gd -- <folder> play    # pictures
 
 ## Files
 
-`fighter.gd` one fighter's rules · `world.gd` hits, shots, lifting, limbs on the floor, falls · `cpu.gd` the rival · `view.gd`, `hud.gd`, `rig.gd` (the jointed bodies and every pose), `gear.gd` (blocks, class signs), `orbs.gd` (orbs, explosions, upgrade lights), `canvas_vfx_hollow_sky.gdshader` (the space behind Gozo's super), `blades.gd` (Saku's cuts, fire, hound and guard), `chains.gd` (Sylos's chains), `shrine.gd` with `canvas_vfx_red_shrine.gdshader` (the shrine behind Saku's super), `arena.gd` (sea, ruins, island and lanterns, each painted once), `canvas_vfx_shock.gdshader` (blasts bend the picture), `shape.gd`, `text.gd` drawing · `sound.gd` which sound plays when, `assets/make_sounds.py` makes all of them · `main.gd` keys and screens.
+`fighter.gd` one fighter's rules · `world.gd` hits, shots, lifting, limbs on the floor, falls · `cpu.gd` the rival · `view.gd`, `hud.gd`, `rig.gd` (the jointed bodies and every pose), `gear.gd` (blocks, class signs), `orbs.gd` (orbs, explosions, upgrade lights), `canvas_vfx_hollow_sky.gdshader` (the space behind Gozo's super), `blades.gd` (Saku's cuts, fire, hound and guard), `thrust.gd` (Varro's jets, beams, rockets), `chains.gd` (Sylos's chains), `shrine.gd` with `canvas_vfx_red_shrine.gdshader` (the shrine behind Saku's super), `arena.gd` (sea, ruins, island and lanterns, each painted once), `canvas_vfx_shock.gdshader` (blasts bend the picture), `shape.gd`, `text.gd` drawing · `sound.gd` which sound plays when, `assets/make_sounds.py` makes all of them · `main.gd` keys and screens.
 
 ## Art
 
@@ -84,7 +84,7 @@ Sixth build (2026-12-25), by machine only: a blow that lands on the head now wou
 
 Seventh build (2026-12-25), by machine only: Saku added; taking an upgrade light now plays a full effect; purple flies faster, and blue flies as fast and as far as red. The faster blue made Gozo win 31 of 36 CPU matches against the others, so blue and red wait longer and blue hurts less: 25 of 36 (69%). Saku wins 21 of 36 (58%). Three matches a pairing each way, so these are rough.
 
-A video of Saku's moves: `godot --path . --write-movie demo.avi --fixed-fps 60 -s tests/shots.gd -- . demo` (add `gozo` for Gozo's, `sylos` for the ninth build)
+A video of Saku's moves: `godot --path . --write-movie demo.avi --fixed-fps 60 -s tests/shots.gd -- . demo` (add `gozo` for Gozo's, `sylos` for the ninth build, `varro` for the Steel Man)
 
 Eighth build (2026-12-25), by machine only: 64 sounds, a new arena at sunset, light around everything that shines, trails, and blasts that bend the picture. One picture now takes 4.2 ms instead of 7.2 on the same laptop (five pairs, taken in turn) (430 draw calls instead of 990): the bars are redrawn 20 times a second, the menu's bodies rest during a fight, still things are painted once, and shapes are cut into triangles once. The rules are untouched: the CPU matches came out the same. Nobody has judged the sounds by ear yet.
 
@@ -95,5 +95,7 @@ Later the same day: Bram and Orrin removed too. The game now has Valen, Gozo, Sa
 Tenth build (2026-12-26), by machine only: Sylos's specials rebuilt to the owner's design. Each special leaves a mark (three at most) and the next J spends one on a whirl round him, with quicker J moves for a second after it. K whips two chains into an X that slows and then blows up; A/D+K dives in and heals him, more the worse he is hurt; W+K is a dash nothing can hit, W+K again a chain that pulls him to whoever it catches; J+K takes their super and a held K lets it go once, within 12 seconds (16 at power 2). S+K, the J moves and healing keep their shape. The first version won all 15 CPU matches against the others; weaker numbers bring that to 15 of 21, about where Gozo and Saku stand.
 
 Later on 2026-12-26: taking an upgrade light no longer stops anyone. J or U sends a light within reach flying to the hand in 9 frames, on the run or in the air (`lights.reach`, `lights.fly`); kneeling is left for bodies and limbs. The old picture sheets are gone: everything on screen is drawn by code.
+
+Eleventh build (2026-12-26), by machine only: Varro, the Steel Man, added from the owner's description: jets on hands and feet, palm beam, homing rockets, a floor shock, a ray from the chest when K is held, and a super that crosses the stage. CPU against CPU he wins 18 of 40 against the others. His beam first flew 2 px over the hound; a test caught it.
 
 Measure it: `godot --path . -s tests/bench.gd`. A fight with sound as a video: as above, with `reel` in place of `demo`.

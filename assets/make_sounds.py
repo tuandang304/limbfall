@@ -164,8 +164,14 @@ S["heal"] = ring(.4 * tone(2.25, 523, None, 1, .006, 4) + .3 * tone(2.25, 784, N
 # chains: links falling over each other
 S["chain"] = mix((0, .6, sweep(.3, 900, 3200) * fade(.3, 10)), *[(i * .021 + rng.uniform(0, .008), .5 * .88 ** i, bell(.12, rng.uniform(1700, 3400), 40)) for i in range(11)], (.0, .4, thump(.12, 180, 90, 30)))
 S["steal"] = room(mix((0, .6, tone(.6, 1100, 180, .7, .05, 16) * fade(.6, 4)), (0, .5, sweep(.6, 5000, 500) * swell(.6, .3) * fade(.6, 3)), (.3, .8, bell(.5, 392, 7)), (.36, .6, bell(.5, 587, 7))), .6, .35)
+# the steel man: palm beam, rockets, jets, the ray
+S["pulse"] = drive(mix((0, .8, tone(.32, 1500, 240, .6) * fade(.32, 11)), (0, .5, sweep(.25, 5200, 900) * fade(.25, 14)), (0, .8, thump(.2, 210, 70, 18))), 1.6)
+S["rocket"] = mix((0, .5, band(noise(.05), 900, 5000) * fade(.05, 70)), *[(i * .035, .7 * .85 ** i, sweep(.4, 500, 2600) * fade(.4, 8) * swell(.4, .02)) for i in range(4)])
+S["jet"] = drive(mix((0, 1, sweep(.6, 260, 1900) * fade(.6, 4.5) * swell(.6, .02)), (0, .7, thump(.35, 120, 45, 9)), (0, .3, tone(.5, 240, 700) * fade(.5, 6))), 1.7)
+S["ray_fire"] = drive(room(mix((0, 1, thump(.7, 150, 34, 6)), (0, .7, tone(.7, 1900, 180, .5, .04, 30) * fade(.7, 5)), (0, .6, sweep(.6, 6500, 700) * fade(.6, 5))), .6, .3), 2)
+S["ray"] = ring(drive(.7 * tone(1.25, 92, None, 1, .02, 8) + .5 * tone(1.25, 184, None, 1, .03, 12) + .3 * tone(1.25, 736, None, 1, .02, 16) + .5 * band(noise(1.25), 700, 3800), 1.8))
 
-LOOPS = ("sea", "sky_hum", "shrine_hum", "fire", "charge", "heal")
+LOOPS = ("sea", "sky_hum", "shrine_hum", "fire", "charge", "heal", "ray")
 os.makedirs(OUT, exist_ok=True)
 for name, x in S.items():
     x = x - x.mean()

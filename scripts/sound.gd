@@ -9,9 +9,9 @@ const FILES := ["step", "jump", "land", "dash", "blink", "ledge", "swing", "swin
 	"bone", "sever", "slam", "stumble", "lift", "hurl", "arrow", "fireball", "beam", "pillar", "trap", "blue", "red", "fuse", "purple", "cut", "cross",
 	"boom", "boom_big", "clash", "shell", "backfire", "call", "bite", "beast_hurt", "beast_gone", "power", "armor", "surge", "regrow", "deny", "full",
 	"free", "go", "fall", "gore", "win", "lose", "ui_move", "ui_ok", "sky_open", "shrine_open", "sear", "space_close",
-	"chain", "steal",
-	"sea", "sky_hum", "shrine_hum", "fire", "charge", "heal"]
-const LOOPS := {"sea": -21.0, "sky_hum": -13.0, "shrine_hum": -10.0, "fire": -5.0, "charge": -9.0, "heal": -14.0}
+	"chain", "steal", "pulse", "rocket", "jet", "ray_fire",
+	"sea", "sky_hum", "shrine_hum", "fire", "charge", "heal", "ray"]
+const LOOPS := {"sea": -21.0, "sky_hum": -13.0, "shrine_hum": -10.0, "fire": -5.0, "charge": -9.0, "heal": -14.0, "ray": -6.0}
 const VOICES := 20
 
 ## event -> [sound, decibels]. Those that need a closer look are in _hear().
@@ -21,7 +21,7 @@ const PLAIN := {"take": ["full", -15], "jump": ["jump", -13], "land": ["land", -
 	"shell": ["shell", -6], "backfire": ["backfire", -2], "fuse": ["fuse", -6], "surge": ["surge", -4], "regrow": ["regrow", -6],
 	"beast": ["call", -6], "beast_hit": ["beast_hurt", -8], "beast_gone": ["beast_gone", -8], "beast_slam": ["slam", -8], "steal": ["steal", -4], "drain": ["regrow", -8], "sever": ["sever", -3], "sear": ["sear", -10], "realm_end": ["space_close", -9]}
 const SHOTS := {"arrow": ["arrow", -7], "power": ["arrow", -3], "fireball": ["fireball", -7], "comet": ["fireball", -4], "beam": ["beam", -6], "pillar": ["pillar", -5], "sun": ["pillar", -2],
-	"trap": ["trap", -8], "wave": ["swing_big", -5], "blue": ["blue", -5], "red": ["red", -4], "purple": ["purple", -3], "cut": ["cut", -7], "cross": ["cross", -5], "siphon": ["chain", -5], "snare": ["chain", -3], "xchain": ["chain", -3]}
+	"trap": ["trap", -8], "wave": ["swing_big", -5], "blue": ["blue", -5], "red": ["red", -4], "purple": ["purple", -3], "cut": ["cut", -7], "cross": ["cross", -5], "siphon": ["chain", -5], "snare": ["chain", -3], "xchain": ["chain", -3], "pulse": ["pulse", -5], "rocket": ["rocket", -5]}
 
 var played := {}           ## how often each sound was started; tests read it
 var _files := {}           ## loaded at the start, so nothing stutters later
@@ -134,7 +134,7 @@ func hum(world, screen: String) -> void:
 			if f.state == "mend" and f.st > 10:
 				want.heal = 1.0
 			if f.state == "attack" and f.move.has("cone"):
-				want["charge" if f.st < f.move.windup else "fire" if f.st < f.move.windup + f.move.active else "sea"] = 1.0
+				want["charge" if f.st < f.move.windup else ("ray" if f.move.cone.get("look", "") == "ray" else "fire") if f.st < f.move.windup + f.move.active else "sea"] = 1.0
 			elif f.state == "attack" and f.move.has("overload") and f.st >= f.move.windup - 2:
 				want.charge = 1.0
 	for l in _loops:
@@ -174,7 +174,13 @@ func tick(world, to: Transform2D) -> void:
 ## A move lets go: the sound of what leaves the hand, or of the air it cuts.
 func _strike(f, here: Vector2) -> void:
 	var m: Dictionary = f.move
-	if m.has("realm") or m.has("beasts") or m.has("cone"):
+	if m.get("cone", {}).get("look", "") == "ray":
+		play("ray_fire", -3.0, here)
+	elif m.has("steer"):
+		play("jet", -5.0, here)
+	elif m.has("blast"):
+		play("pulse", -9.0, here, 1.25)
+	if m.has("realm") or m.has("beasts") or m.has("cone") or m.has("steer") or m.has("blast"):
 		return
 	if m.has("shot") and SHOTS.has(m.shot.get("kind", "")):
 		play(SHOTS[m.shot.kind][0], SHOTS[m.shot.kind][1], here)

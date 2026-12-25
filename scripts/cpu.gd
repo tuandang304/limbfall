@@ -232,7 +232,7 @@ func _defend(world, f, s: Dictionary, gap: Vector2, side: int, out: Dictionary) 
 func _attack(f, s: Dictionary, gap: Vector2, side: int) -> bool:
 	var dist := absf(gap.x)
 	var takes: bool = f.cfg.moves.super.has("steal")
-	if f.meter >= 100.0 and not (takes and not f.stolen.is_empty()) and dist < (330 if takes or f.cfg.moves.super.has("realm") else 170) and absf(gap.y) < 60 and smart and f.can_use("super"):
+	if f.meter >= 100.0 and not (takes and not f.stolen.is_empty()) and dist < (330 if takes or f.cfg.moves.super.has("realm") or f.cfg.moves.super.has("cone") else 170) and absf(gap.y) < 60 and smart and f.can_use("super"):
 		_press("j", side, false, false, 1, "k")
 		return true
 	if gap.y < -50:
@@ -300,6 +300,9 @@ func _attack(f, s: Dictionary, gap: Vector2, side: int) -> bool:
 	if f.cfg.moves.kf.has("seek") and f.ready("kf") and dist > 60 and dist < 230 and absf(gap.y) < 60 and rng.randf() < 0.2 + f.frail():
 		_press("k", side, false, false)
 		return true
+	if f.cfg.moves.kf.get("shot", {}).has("home") and f.ready("kf") and dist > 110 and dist < 420 and rng.randf() < 0.2 + d.smart * 0.3:
+		_press("k", side, false, false)
+		return true
 	if f.cfg.moves.ku.has("slip") and f.ready("ku") and dist > 170 and dist < 420 and rng.randf() < 0.25 + d.smart * 0.3:
 		_press("k", side, true, false)
 		return true
@@ -307,7 +310,7 @@ func _attack(f, s: Dictionary, gap: Vector2, side: int) -> bool:
 		_press("k", 0, false, true)
 		return true
 	if f.cfg.moves.has("kp") and f.cfg.moves.kp.has("cone"):
-		if f.ready("kp") and f.ready("k") and dist > 80 and dist < 250 and absf(gap.y) < 60 and rng.randf() < 0.25 + d.smart * 0.4:
+		if f.ready("kp") and f.ready("k") and dist > 80 and dist < maxf(250.0, f.cfg.moves.kp.cone.length * 0.6) and absf(gap.y) < 60 and rng.randf() < 0.25 + d.smart * 0.4:
 			f.face = side
 			holding = 75
 			_press("k", 0, false, false)

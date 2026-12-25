@@ -131,6 +131,8 @@ func _cones() -> void:
 				break
 			if res != "none":
 				_landed(a, d, m, a.power(), res)
+				if c.get("look", "") == "ray" and not last:  # it shoves, so nobody is stopped by it
+					d.freeze = 0
 
 
 ## A hound that hunts and a guard that stays in front of its master. A new pair replaces the old one.
@@ -281,6 +283,7 @@ func _into_beasts(s: Dictionary, box: Rect2) -> bool:
 			return true
 		s.hits.append(-b.n)
 		_hurt_beast(b, s.move.dmg * s.power, s.face, s.move.kb)
+		s.power *= s.move.get("shot", {}).get("fade", 1.0)
 		if s.kind != "boom" and not _stays(s) and (b.kind == "guard" or not s.pierce):
 			return true
 	return false
@@ -636,6 +639,18 @@ func _shoot(f, s: Dictionary, aim: float, p: Vector2, big: float, strong: float)
 	})
 
 
+## Bends towards the nearest rival, a little every frame.
+func _home(s: Dictionary) -> void:
+	var to := Vector2.INF
+	for d in fighters:
+		var gap: Vector2 = d.pos + Vector2(0, -38) - s.pos
+		if d.id != s.owner and not d.gone() and gap.length() < to.length():
+			to = gap
+	if to != Vector2.INF:
+		var most: float = deg_to_rad(s.move.shot.home)
+		s.vel = s.vel.rotated(clampf(s.vel.angle_to(to), -most, most))
+
+
 ## Hangs where it was put and goes off there, whoever it touched before.
 func _stays(s: Dictionary) -> bool:
 	return s.move.get("boom", {}).get("again", false)
@@ -650,9 +665,13 @@ func _step_shots() -> void:
 		s.pos += s.vel
 		if s.move.has("shot"):
 			s.vel *= s.move.shot.get("drag", 1.0)
+			if s.move.shot.has("home") and s.age > 6:
+				_home(s)
 		if s.kind == "trap":
 			_drop_trap(s)
 		var alive: bool = s.age < s.life and absf(s.pos.x) < t.stage.blast_x
+		if s.move.get("shot", {}).has("home") and s.pos.y > -5.0 and s.pos.y < t.stage.thickness and absf(s.pos.x) < t.stage.half_width:
+			alive = false  # into the ground
 		_haul(s, not alive)
 		if alive and s.age >= s.arm and s.age <= s.move.get("shot", {}).get("live", 99999):
 			var box := Rect2(s.pos - s.size / 2.0, s.size)
@@ -687,6 +706,7 @@ func _step_shots() -> void:
 						s.age = 0
 					break
 				_landed(fighters[s.owner], d, s.move, s.power, res)
+				s.power *= s.move.get("shot", {}).get("fade", 1.0)
 				if not s.pierce or res == "block" and not _stays(s):
 					alive = false
 		if alive:

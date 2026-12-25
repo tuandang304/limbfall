@@ -9,6 +9,7 @@ const Rig := preload("res://scripts/rig.gd")
 const Orbs := preload("res://scripts/orbs.gd")
 const Blades := preload("res://scripts/blades.gd")
 const Chains := preload("res://scripts/chains.gd")
+const Thrust := preload("res://scripts/thrust.gd")
 const Shrine := preload("res://scripts/shrine.gd")
 const Gear := preload("res://scripts/gear.gd")
 const Arena := preload("res://scripts/arena.gd")
@@ -198,7 +199,7 @@ func tick() -> void:
 		p.vel.y += p.get("g", 0.0)
 	fx = fx.filter(func(p): return p.age < p.life)
 	for f in world.fighters:
-		var fast: bool = f.state in ["dash", "roll", "hurl"] or f.state == "attack" and (f.move.has("slip") or f.move.has("seek") or not f.leash.is_empty()) or f.state == "hitstun" and f.vel.length() > 9.0
+		var fast: bool = f.state in ["dash", "roll", "hurl"] or f.state == "attack" and (f.move.has("slip") or f.move.has("steer") or f.move.has("seek") or not f.leash.is_empty()) or f.state == "hitstun" and f.vel.length() > 9.0
 		if fast and fine:
 			trail[f.id].append(f.pos)
 		if trail[f.id].size() > (6 if fast else 0):
@@ -208,6 +209,14 @@ func tick() -> void:
 		else:  # rolls on to its feet instead of snapping upright
 			var on: float = spin.get(f.id, 0.0)
 			spin[f.id] = move_toward(on, roundf(on / TAU) * TAU, 0.34)
+		if f.me.get("jets", false) and not f.gone():  # sparks and light left behind by every nozzle that burns
+			for n in ["fl", "fr", "hl", "hr"]:
+				var burn: float = rigs[f.id].jets[n]
+				if burn > 0.35 and (clock + int(n.ends_with("r"))) % 2 == 0:
+					var from: Vector2 = f.pos + (rigs[f.id].feet if n[0] == "f" else rigs[f.id].hands)[n[1]] + rigs[f.id].ways[n] * 16.0 * burn
+					puff(from, rigs[f.id].ways[n] * 2.2 * burn, Color(Thrust.JET[1], 0.75), 16, 4.0 + burn * 2.5)
+					if clock % 6 < 2:
+						fx.append({"kind": "chip", "pos": from, "vel": rigs[f.id].ways[n] * 3.0 + Vector2(sin(clock * 2.3) * 1.6, 0), "g": 0.12, "age": 0, "life": 18, "col": Color.WHITE})
 		if f.state == "dash" and clock % 2 == 0:
 			puff(f.pos + Vector2(-f.face * 14, -10 - clock % 7 * 8), Vector2(-f.face, 0), Color(1, 1, 1, 0.8), 10, 4)
 		if f.state == "hitstun" and f.vel.length() > 7.0 and clock % 2 == 0:
@@ -343,8 +352,9 @@ func _react(e: Dictionary) -> void:
 			for i in 6:
 				fx.append({"kind": "chip", "pos": e.pos, "vel": Vector2.from_angle(i * 1.05 + clock) * 3.2, "g": 0.1, "age": 0, "life": 16, "col": Color.WHITE if i % 2 else Color("c8323c")})
 		"boom":
-			shake = maxf(shake, 8.0)
-			bend(e.pos, 0.4, 20)
+			shake = maxf(shake, 4.0 if e.by == "rocket" else 8.0)
+			if e.by != "rocket":
+				bend(e.pos, 0.4, 20)
 			var links: bool = e.by == "xchain"
 			fx.append({"kind": "boom", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 20, "col": Color.WHITE, "r": e.radius, "pal": Chains.SOUL if links else HOT})
 			for i in 12 if links else 0:  # broken links
@@ -474,7 +484,14 @@ func _draw() -> void:
 	for f in world.fighters:
 		if f.state == "attack" and f.move.has("cone"):
 			var from: Vector2 = at(f) + Vector2(f.face * 26, -46)
-			if f.st < f.move.windup:
+			if f.move.cone.get("look", "") == "ray":
+				from = at(f) + Vector2(f.face * 6, -46)
+				if f.st < f.move.windup:
+					Thrust.gather(self, from, f.st / float(f.move.windup), clock + a)
+				elif f.st < f.move.windup + f.move.active:
+					Thrust.ray(self, from, f.face, f.move.cone.length, 44.0 if f.move.cone.length > 1000 else 32.0, (f.st - f.move.windup) / float(f.move.active), clock + a)
+					shake = maxf(shake, 7.0 if f.move.cone.length > 1000 else 4.0)
+			elif f.st < f.move.windup:
 				Blades.charge(self, from + Vector2(f.face * 8, 0), f.st / float(f.move.windup), clock + a)
 			elif f.st < f.move.windup + f.move.active:
 				Blades.cone(self, from, f.face, f.move.cone.length, f.move.cone.spread, (f.st - f.move.windup) / float(f.move.active), clock + a)
@@ -543,7 +560,7 @@ func _light_up() -> void:
 	for l in world.lights:
 		_glow(l.pos + Vector2(0, -30), 100.0, Orbs.LIGHT[l.what][1], 0.5 + 0.1 * sin(clock * 0.1))
 	for s in world.shots:
-		var c: Color = {"blue": Orbs.BLUE[1], "red": Orbs.RED[1], "purple": Orbs.PURPLE[1], "cut": Color("ff5a6a"), "cross": Color("ff5a6a"), "xchain": Chains.SOUL[1], "siphon": Chains.SOUL[1], "snare": Chains.SOUL[1]}.get(s.kind, _palette(s.cls)[1])
+		var c: Color = {"blue": Orbs.BLUE[1], "red": Orbs.RED[1], "purple": Orbs.PURPLE[1], "cut": Color("ff5a6a"), "cross": Color("ff5a6a"), "xchain": Chains.SOUL[1], "siphon": Chains.SOUL[1], "snare": Chains.SOUL[1], "pulse": Thrust.JET[1], "rocket": Thrust.FIRE[1]}.get(s.kind, _palette(s.cls)[1])
 		if s.kind in ["trap", "limb", "boom", "arrow"] or s.age < s.get("arm", 0):
 			continue
 		_glow(s.pos + s.vel * (a - 1.0), 60.0 + maxf(s.size.x, s.size.y) * 0.9, c, 0.6)
@@ -551,9 +568,16 @@ func _light_up() -> void:
 		if f.state == "attack" and f.move.has("cone"):
 			var u: float = minf(1.0, f.st / float(f.move.windup))
 			var burns: bool = f.st >= f.move.windup and f.st < f.move.windup + f.move.active
+			if f.move.cone.get("look", "") == "ray":
+				_glow(at(f) + Vector2(f.face * 10, -46), 200.0 if burns else 120.0 * u, Thrust.JET[1], 0.7)
+				for i in int(f.move.cone.length / 160.0) if burns else 0:
+					_glow(at(f) + Vector2(f.face * (120 + i * 160), -46), 170.0, Thrust.JET[0], 0.5)
+				continue
 			_glow(at(f) + Vector2(f.face * (170 if burns else 34), -46), 260.0 if burns else 110.0 * u, Color("ff7a28"), 0.6)
 		elif f.state == "attack" and f.move.has("overload") and f.st <= f.move.windup:
 			_glow(at(f) + Vector2(f.face * 40, -46), 150.0, Orbs.PURPLE[1], 0.5)
+		elif f.me.get("jets", false) and rigs[f.id].jets.fl + rigs[f.id].jets.fr > 0.4:
+			_glow(at(f) + (rigs[f.id].feet.l + rigs[f.id].feet.r) / 2.0, 70.0, Thrust.JET[1], 0.4)
 		elif f.state == "mend":
 			_glow(at(f) + Vector2(0, -36), 100.0, Orbs.PURPLE[1] if f.mender.kind == "aura" else Color("50e090"), 0.35)
 	for p in fx:
@@ -606,7 +630,13 @@ func _fighter(f) -> void:
 		Orbs.aura(self, here, k, clock + a)
 	for i in trail[f.id].size():
 		draw_texture(rigs[f.id].get_texture(), trail[f.id][i] - Rig.FEET, Color(tint(f.id).lightened(0.3), 0.07 + 0.05 * i))
+	if f.me.get("jets", false):
+		for n in ["fl", "fr", "hl", "hr"]:
+			if rigs[f.id].jets[n] > 0.08:
+				Thrust.flame(self, here + (rigs[f.id].feet if n[0] == "f" else rigs[f.id].hands)[n[1]], rigs[f.id].ways[n], rigs[f.id].jets[n], clock + a)
 	draw_texture(rigs[f.id].get_texture(), here - Rig.FEET, col)
+	if f.state == "mend" and f.mender.kind == "core":
+		Thrust.reboot(self, here + Vector2(0, -38), minf(1.0, f.st / float(f.mender.start)), clock + a)
 	if f.state == "mend" and f.mender.kind == "focus":  # the circle a mage stands in
 		var wide := 34.0 * minf(1.0, f.st / float(f.mender.start))
 		for i in 2:
@@ -635,7 +665,10 @@ func _fighter(f) -> void:
 	elif f.state == "block":
 		_cam(Transform2D(0, here) * Transform2D(0, Vector2(f.face, 1), 0, Vector2.ZERO))
 		var left: float = clampf(f._guard_left() / f.cfg.guard_max, 0.0, 1.0)
-		Gear.guard(self, f.cls, left, kick[f.id], f.st <= world.t.global.parry_frames, clock + a)
+		if f.me.get("jets", false):
+			Thrust.barrier(self, left, kick[f.id], f.st <= world.t.global.parry_frames, clock + a)
+		else:
+			Gear.guard(self, f.cls, left, kick[f.id], f.st <= world.t.global.parry_frames, clock + a)
 		_cam()
 
 
@@ -686,6 +719,8 @@ func _swing(f) -> void:
 		var here := at(f)
 		Chains.whirl(self, here + Vector2(0, -44), here + hands["r" if f.lost.arm_l else "l"], here + hands["l" if f.lost.arm_r else "r"], boxes[0].size.x - 12.0, (f.st - f.move.windup) / float(f.move.active), clock + a)
 		return
+	if f.move.has("steer"):  # its jets are the picture
+		return
 	for i in boxes.size():
 		var b := Rect2(boxes[i].position + at(f) - f.pos, boxes[i].size)
 		var dir: int = f.face if i == 0 else -f.face
@@ -693,7 +728,12 @@ func _swing(f) -> void:
 			Chains.lash(self, at(f) + rigs[f.id].hands["r" if i == 0 and not f.lost.arm_r or f.lost.arm_l else "l"], b, dir, f.move.angle, (f.st - f.move.windup) / float(f.move.active), clock + a)
 			continue
 		var u: float = (f.st - f.move.windup) / float(f.move.active)
-		var pal: Array = Chains.SOUL if f.move.has("seek") else _palette(f.move.cls)
+		if f.move.has("plunge"):
+			Thrust.shock(self, at(f), dir, f.move.box[2], u)
+			continue
+		if f.move.has("blast"):
+			Thrust.flash(self, at(f) + rigs[f.id].hands["r" if f.lost.arm_l or f.move.anim == "jab" and not f.lost.arm_r else "l"], dir, u)
+		var pal: Array = Thrust.JET if f.me.get("jets", false) else Chains.SOUL if f.move.has("seek") else _palette(f.move.cls)
 		var big := 1.0 if not f.move_id in ["throw"] else 0.6
 		for ring in 3:
 			var inner := 0.55 + ring * 0.1 + u * 0.15
@@ -756,6 +796,8 @@ func _shot(s: Dictionary) -> void:
 				draw_polyline(bolt, Color("fff0ff"), 2.5)
 			Orbs.purple(self, p, s.size.x * 0.62, clock + a)
 		"boom": pass
+		"pulse": Thrust.pulse(self, p, s.size, dir, clock + a)
+		"rocket": Thrust.rocket(self, p, s.vel, clock + a + int(s.n) * 7)
 		"xchain":
 			var by = world.fighters[s.owner]
 			var hands: Array = ["l", "r"].map(func(k): return at(by) + rigs[s.owner].hands[k if not by.lost["arm_" + k] else "r" if k == "l" else "l"])

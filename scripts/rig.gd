@@ -22,6 +22,7 @@ const SPREAD := 8.0
 
 ## What each person looks like. The main colour is the fighter's own.
 const LOOKS := {
+	"suit": {"head": "visor", "skin": "d29a3c", "dark": "2a2834", "trim": "f0c058", "weapon": "", "suit": true, "wide": 8.6},
 	"duelist": {"head": "mask", "skin": "c9d2dc", "dark": "3a3f52", "trim": "f0c040", "weapon": "sword", "cape": true, "wide": 8.0},
 	"convict": {"head": "veil", "skin": "d8c4b4", "dark": "2c3436", "trim": "b8c4cc", "weapon": "", "chains": true, "wide": 8.0},
 	"ronin": {"head": "mane", "skin": "e2b494", "dark": "2a2030", "trim": "e8dcc4", "weapon": "", "cape": true, "wide": 8.5},
@@ -57,6 +58,10 @@ const BLOWS := {
 	"cross": [{"lean": -16, "ur": 160, "fr": 205, "ul": 150, "fl": 200, "tr": -26, "sr": -34, "tl": 30, "sl": 8}, {"lean": 30, "ur": 58, "fr": 74, "ul": 72, "fl": 50, "tr": -52, "sr": -60, "tl": 50, "sl": 4}],
 	"slip": [{"lean": 20, "tr": -20, "sr": -60, "tl": 50, "sl": -20}, {"lean": 52, "nod": 14, "ur": -70, "fr": -54, "ul": -50, "fl": -30, "tr": -64, "sr": -84, "tl": 64, "sl": -8}],
 	"seal": [{"lean": -3, "nod": 6, "tr": -62, "sr": -4, "tl": 62, "sl": 4, "ur": 74, "fr": 172, "ul": -42, "fl": 58}, {"lean": -3, "nod": 6, "tr": -62, "sr": -4, "tl": 62, "sl": 4, "ur": 74, "fr": 172, "ul": -42, "fl": 58}],
+	"volley": [{"lean": 10, "nod": 8, "ul": 40, "fl": 100, "ur": 30, "fr": 96, "tr": -34, "sr": -46, "tl": 40, "sl": 4}, {"lean": -8, "ul": 74, "fl": 96, "ur": 66, "fr": 92, "tr": -44, "sr": -52, "tl": 42, "sl": 8}],
+	"ray": [{"lean": 16, "nod": 20, "ul": 30, "fl": 124, "ur": 24, "fr": 118, "tr": -40, "sr": -50, "tl": 44, "sl": 0}, {"lean": -8, "nod": -6, "ul": -52, "fl": -20, "ur": -64, "fr": -30, "tr": -50, "sr": -58, "tl": 50, "sl": 10}],
+	"jet": [{"lean": 12, "tr": 40, "sr": -50, "tl": 60, "sl": -40, "ur": -10, "fr": 30, "ul": 20, "fl": 40}, {"lean": 8, "nod": -14, "tr": -8, "sr": -10, "tl": 8, "sl": -4, "ur": -34, "fr": -18, "ul": 30, "fl": 16}],
+	"pound": [{"lean": -14, "ur": 170, "fr": 200, "ul": 150, "fl": 190, "tr": -10, "sr": -60, "tl": 50, "sl": -30}, {"lean": 46, "nod": -20, "ur": 24, "fr": 6, "ul": -50, "fl": -90, "tr": -20, "sr": -86, "tl": 84, "sl": 2}],
 	"butt": [{"lean": -20}, {"lean": 50, "nod": 20}],
 }
 const ANIM := {
@@ -73,6 +78,11 @@ var level := {"head": 0, "torso": 0, "arm_l": 0, "arm_r": 0, "leg_l": 0, "leg_r"
 var only := ""                  ## draw just this severed limb, or "top" / "bottom" of a body
 var hold_at := Vector2(6, -40)  ## the carrying hand, seen from the feet
 var hands := {"l": Vector2(6, -40), "r": Vector2(-6, -40)}  ## both hands, seen from the feet
+var feet := {"l": Vector2(-6, 0), "r": Vector2(6, 0)}  ## both soles, seen from the feet
+var jets := {"fl": 0.0, "fr": 0.0, "hl": 0.0, "hr": 0.0}  ## how hard each nozzle burns, soles and palms
+var ways := {"fl": Vector2.DOWN, "fr": Vector2.DOWN, "hl": Vector2.DOWN, "hr": Vector2.DOWN}  ## where each one points
+var core := 0.4                 ## the light in the chest
+var pods := 0.0                 ## how far the hatches on shoulders and forearms stand open
 var chain_out := false          ## the chains are busy: the view draws them
 var tick_at := 0.0
 var fingers := false            ## two fingers of the right hand held up together
@@ -107,10 +117,18 @@ func _init(p_look: String, p_tint: Color, p_only := "", gone := {}, p_bare := fa
 ## For menus: breathing on the spot.
 func stand(clock: float, p_flip: float) -> void:
 	flip = p_flip
-	now = REST.duplicate()
+	now = _rest()
 	stage_y = true
 	_breathe(now, clock, 0.0)
 	_c.queue_redraw()
+
+
+## The suit stands with its arms back, so the light in the chest shows.
+func _rest() -> Dictionary:
+	var p := REST.duplicate()
+	if look.has("suit"):
+		p.merge({"ur": -14.0, "fr": 24.0}, true)
+	return p
 
 
 func _breathe(p: Dictionary, clock: float, weak: float) -> void:
@@ -129,7 +147,7 @@ func _breathe(p: Dictionary, clock: float, weak: float) -> void:
 func follow(f, clock: float, delta: float, spin: float, kick: float) -> void:
 	for l in level:
 		level[l] = f.level(l)
-	var p := REST.duplicate()
+	var p := _rest()
 	var quick := 18.0
 	var weak: float = f.frail()
 	var going: float = f.vel.x * f.face
@@ -145,6 +163,8 @@ func follow(f, clock: float, delta: float, spin: float, kick: float) -> void:
 	fingers = f.state == "attack" and f.move.get("anim", "") == "seal" and f.st > 8 and f.st < f.move.windup + f.move.active
 	stage_y = f.grounded
 	tick_at = clock
+	if look.has("suit"):
+		_power(f, clock, 1.0 if delta == 0.0 else 1.0 - exp(-delta * 16.0))
 	chain_out = not f.leash.is_empty() or f.state == "attack" and (f.move.has("chain") or f.move.has("steal"))
 	step_phase += going * delta * 3.6
 	sway = lerpf(sway, clampf(going * 7.0, -60, 60) + (clampf(-f.vel.y * 4.0, -30, 50) if not f.grounded else 0.0), 1.0 if delta == 0.0 else 1.0 - exp(-delta * 9.0))
@@ -238,6 +258,32 @@ func follow(f, clock: float, delta: float, spin: float, kick: float) -> void:
 		now[a] = p[a] if a == "roll" else lerpf(now[a], p[a], k)
 	flip = float(f.face) if delta == 0.0 else move_toward(flip, f.face, delta * turn_speed)
 	_c.queue_redraw()
+
+
+## What the suit does with its light: jets when it flies, the core before a ray, hatches for the rockets.
+func _power(f, clock: float, k: float) -> void:
+	var m: Dictionary = f.move if f.state == "attack" else {}
+	var act: bool = not m.is_empty() and f.st >= m.windup and f.st < m.windup + m.active
+	var lift := 0.0
+	if f.state == "dash":
+		lift = 1.0
+	elif m.has("steer"):
+		lift = 1.7 if act else 0.3
+	elif m.has("hover"):
+		lift = 0.0 if f.grounded else 0.7
+	elif not f.grounded and f.state in ["free", "squat", "attack"]:
+		lift = 1.0 if f.vel.y < -1.0 else 0.45
+	var palm := 0.6 if f.state == "dash" or m.has("steer") and act else 0.0
+	for side in ["l", "r"]:
+		jets["f" + side] = lerpf(jets["f" + side], lift, k) if not f.lost["leg_" + side] else 0.0
+		jets["h" + side] = lerpf(jets["h" + side], palm, k) if not f.lost["arm_" + side] else 0.0
+	var want: float = 0.35 + 0.4 * f.meter / 100.0
+	if m.has("cone"):
+		want = 1.0
+	elif not m.is_empty() and (m.has("shot") or m.has("plunge")) or f.state == "mend":
+		want = 0.85 + 0.15 * sin(clock * 0.4)
+	core = lerpf(core, want, k)
+	pods = lerpf(pods, 1.0 if m.get("shot", {}).get("kind", "") in ["rocket", "pulse"] else 0.0, k)
 
 
 # ---- poses ----------------------------------------------------------------
@@ -389,6 +435,8 @@ func _mend(p: Dictionary, f, clock: float) -> void:
 			var w := sin(clock * 0.3)
 			var v := cos(clock * 0.3)
 			p.merge({"lean": 26.0, "nod": 24.0, "tl": 84.0, "sl": 2.0, "tr": -12.0, "sr": -84.0, "ul": 40.0, "fl": 96.0, "ur": 34.0 + w * 16.0, "fr": 92.0 + v * 30.0}, true)
+		"core":  # folds up round the core
+			p.merge({"lean": 20.0, "nod": 24.0 + b * 3.0, "ul": 34.0, "fl": 128.0 + b * 4.0, "ur": 26.0, "fr": 116.0 + b * 4.0, "tr": -30.0, "sr": -62.0, "tl": 54.0, "sl": -10.0}, true)
 		"brace":
 			p.merge({"lean": 22.0 + b * 5.0, "nod": 26.0 + b * 6.0, "tl": 84.0, "sl": 2.0, "tr": -12.0, "sr": -84.0, "ul": 44.0, "fl": 62.0, "ur": 82.0 + b * 3.0, "fr": 162.0 + b * 3.0, "wp": 4.0}, true)
 
@@ -414,10 +462,10 @@ func _strike(p: Dictionary, f) -> void:
 		_mix(p, pair[1], 1.0)
 	else:
 		_mix(p, pair[1], 1.0 - smoothstep(0.35, 1.0, (f.st - m.windup - m.active) / float(m.recover)))
-	if m.get("both", false) and not m.has("whirl") and f.st >= m.windup:
+	if m.get("both", false) and not (m.has("whirl") or m.has("steer") or m.has("plunge")) and f.st >= m.windup:
 		p.roll = 0.0
 		p.lean = -10.0 + 40.0 * (f.st % 6) / 6.0
-	if not f.grounded and not kind in ["kick", "slide", "flip", "stomp", "seal", "slip"]:
+	if not f.grounded and not kind in ["kick", "slide", "flip", "stomp", "seal", "slip", "jet"]:
 		p.merge({"tr": -30.0, "sr": -62.0, "tl": 46.0, "sl": -26.0}, true)
 
 
@@ -450,6 +498,13 @@ func _dir(deg: float) -> Vector2:
 
 
 func _bone(a: Vector2, b: Vector2, w: float, c: Color) -> void:
+	if look.has("suit") and a.distance_to(b) > 1.0:  # a plate with an edge, and a dark joint above it
+		var n := (b - a).normalized().orthogonal() * w
+		_fill([a - n * 0.36, a.lerp(b, 0.3) - n * 0.72, b - n * 0.55, b + n * 0.55, a.lerp(b, 0.3) + n * 0.72, a + n * 0.36], c)
+		_c.draw_line(a.lerp(b, 0.3) - n * 0.4, b - n * 0.3, c.lightened(0.3), 1.6)
+		_c.draw_circle(a, w * 0.5 + 1.0, INK)
+		_c.draw_circle(a, w * 0.5 - 1.0, Color(look.dark).lightened(0.12))
+		return
 	_c.draw_line(a, b, INK, w + 4.0)
 	_c.draw_circle(a, w / 2.0 + 2.0, INK)
 	_c.draw_circle(b, w / 2.0 + 2.0, INK)
@@ -488,6 +543,8 @@ func _paint() -> void:
 	if look.get("shield", false):
 		_arm("l", neck + Vector2(_side(-1.0), 3), true)
 	_arm("r", neck + Vector2(_side(1.0), 3), false)
+	if look.has("suit"):
+		_heart(root + up * 14 + Vector2(flip * 6.5, 0))
 	_c.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
@@ -507,7 +564,8 @@ func _hip_height() -> float:
 
 func _leg(s: String, hip: Vector2, far: bool) -> void:
 	var lv: int = level["leg_" + s]
-	var cloth := Color(look.dark).darkened(0.25 if far else 0.0)
+	var cloth := _cloth(false).darkened(0.25 if far else 0.0)
+	var shin := _cloth(true).darkened(0.25 if far else 0.0)
 	var knee: Vector2 = hip + _dir(now["t" + s]) * THIGH
 	if lv == 3:
 		var cut: Vector2 = hip + _dir(now["t" + s]) * THIGH * 0.55
@@ -516,9 +574,45 @@ func _leg(s: String, hip: Vector2, far: bool) -> void:
 		return
 	var foot: Vector2 = knee + _dir(now["s" + s]) * SHIN
 	_bone(hip, knee, 7.0, cloth)
-	_bone(knee, foot, 6.0, cloth.lightened(0.12))
+	_bone(knee, foot, 6.0, shin)
+	feet[s] = _spun() * (foot + Vector2(0, 3)) - FEET
+	ways["f" + s] = _spun().basis_xform(_dir(now["s" + s])).normalized()
 	_fill([foot + Vector2(-4, -3), foot + Vector2(3 + 5 * flip, -2), foot + Vector2(3 + 6 * flip, 3), foot + Vector2(-4, 3)] if flip >= 0 else [foot + Vector2(4, -3), foot + Vector2(4, 3), foot + Vector2(-3 + 6 * flip, 3), foot + Vector2(-3 + 5 * flip, -2)], Color(look.dark).darkened(0.4))
 	_wound(knee, foot, lv)
+
+
+## The light in the chest, over the arms so it always shows.
+func _heart(at: Vector2) -> void:
+	_c.draw_circle(at, 7.0 + core * 5.0, Color(0.3, 0.75, 1.0, core * 0.4))
+	_c.draw_circle(at, 5.6, INK)
+	_c.draw_circle(at, 4.2, Color("4aa8ff").lerp(Color("c8f4ff"), core))
+	_c.draw_circle(at, 1.2 + core * 2.0, Color.WHITE)
+
+
+func _cloth(lower: bool) -> Color:
+	if look.has("suit"):
+		return tint if lower else Color(look.skin).darkened(0.08)
+	return Color(look.dark).lightened(0.12 if lower else 0.0)
+
+
+## The suit's own parts on an arm: shoulder plate, hatches, the light in the palm.
+func _fittings(s: String, shoulder: Vector2, elbow: Vector2, hand: Vector2, sleeve: Color) -> void:
+	var out := signf(flip) if absf(flip) > 0.1 else 1.0
+	_fill([shoulder + Vector2(-6, 1), shoulder + Vector2(-5, -5), shoulder + Vector2(1, -7), shoulder + Vector2(6, -4), shoulder + Vector2(6, 2)], sleeve, 1.8)
+	_c.draw_line(shoulder + Vector2(-4, 0), shoulder + Vector2(5, 0), Color(look.trim), 1.6)
+	if pods > 0.05:
+		var up := shoulder + Vector2(-3 * out, -7)
+		var lid := up + Vector2(-9 * out, -10) * pods
+		_fill([up + Vector2(-5, 0), up + Vector2(5, 0), up + Vector2(5, -8 * pods), up + Vector2(-5, -8 * pods)], Color(look.dark), 1.8)
+		for i in 2:
+			_c.draw_circle(up + Vector2(-2.4 + i * 4.8, -5.0 * pods), 1.9, Color("ff6a48"))
+		_c.draw_line(up + Vector2(-5 * out, 0), lid, INK, 5.0)
+		_c.draw_line(up + Vector2(-5 * out, 0), lid, sleeve, 2.6)
+		var n := (hand - elbow).orthogonal().normalized() * 6.0 * pods
+		_c.draw_line(elbow.lerp(hand, 0.25), elbow.lerp(hand, 0.6) - n, INK, 4.5)
+		_c.draw_line(elbow.lerp(hand, 0.25), elbow.lerp(hand, 0.6) - n, Color(look.trim), 2.2)
+	_c.draw_circle(hand, 3.6, INK)
+	_c.draw_circle(hand, 2.4, Color("8fe4ff").lerp(Color.WHITE, jets["h" + s]))
 
 
 func _arm(s: String, shoulder: Vector2, far: bool) -> void:
@@ -531,13 +625,16 @@ func _arm(s: String, shoulder: Vector2, far: bool) -> void:
 		return
 	var elbow: Vector2 = shoulder + _dir(now["u" + s]) * ARM
 	var hand: Vector2 = elbow + _dir(now["f" + s]) * ARM
-	if shine > 0.0 and bare:
+	if shine > 0.0 and bare and not look.has("suit"):
 		_c.draw_circle(hand, 9.0, Color(Chains.SOUL[1] if look.has("chains") else Color("ff4050") if s == "r" else Color("4080ff"), shine))
 	if s == "r" and not hands_full and not bare:
 		_weapon(hand, now.wp)
 	_bone(shoulder, elbow, 6.0, sleeve)
 	_bone(elbow, hand, 5.0, Color(look.skin).darkened(0.2 if far else 0.0))
 	hands[s] = _spun() * hand - FEET
+	ways["h" + s] = _spun().basis_xform(_dir(now["f" + s])).normalized()
+	if look.has("suit"):
+		_fittings(s, shoulder, elbow, hand, sleeve)
 	if look.has("chains"):  # an iron cuff, and what is left of the chain
 		var cuff: Vector2 = elbow.lerp(hand, 0.72)
 		var n := (hand - elbow).orthogonal().normalized() * 4.5
@@ -617,6 +714,9 @@ func _torso(root: Vector2, neck: Vector2, up: Vector2) -> void:
 		var teal := Color("60f0d0")
 		_fill([chest - n * (w - 1), chest + n * (w - 1), root + up * 9 + n * w * 0.5, root + up * 5, root + up * 9 - n * w * 0.5], teal.darkened(0.35), 1.5)
 		_c.draw_line(chest - n * (w - 3) - up * 2, chest + n * (w - 3) - up * 2, teal, 2.0)
+	if look.has("suit"):
+		_fill([root - n * w * 0.6 + up * 9, root + n * w * 0.6 + up * 9, root + n * w * 0.55 + up * 2, root - n * w * 0.55 + up * 2], Color(look.skin), 1.2)
+		_c.draw_line(root - n * w * 0.5 + up * 5.5, root + n * w * 0.5 + up * 5.5, Color(look.dark), 1.2)
 	if level.torso >= 1:
 		_c.draw_line(root + up * 14 - n * 4, root + up * 9 + n * 4, BLOOD, 2.0)
 	if level.torso == 2:
@@ -637,6 +737,15 @@ func _head(neck: Vector2, up: Vector2) -> void:
 	_c.draw_circle(at, 11.0, INK)
 	_c.draw_circle(at, 9.0, skin)
 	match look.head:
+		"visor":  # a closed helmet: one long slit, a ridge over the crown, a bronze jaw
+			_fill([put.call(-10, 5), put.call(-10, -5), put.call(-5, -12), put.call(4, -12), put.call(10, -6), put.call(10, 2), put.call(5, 10), put.call(-5, 10)], tint)
+			_fill([put.call(-1, 2), put.call(10, 2), put.call(9, 6), put.call(5, 10), put.call(0, 9)], skin, 1.2)
+			_fill([put.call(-11, -3), put.call(-8, -14), put.call(4, -14), put.call(9, -9), put.call(-3, -9)], tint.darkened(0.22), 1.2)
+			_c.draw_line(put.call(-9, -10), put.call(5, -13), trim, 2.2)
+			_c.draw_line(put.call(-5, 0), put.call(-5, 7), tint.darkened(0.4), 1.6)
+			_c.draw_line(put.call(-1, -2), put.call(10, -2), INK, 5.5)
+			_c.draw_line(put.call(1, -2), put.call(9.5, -2), Color("9cecff"), 2.8)
+			_c.draw_line(put.call(5, -2), put.call(9, -2), Color.WHITE, 1.4)
 		"mask":
 			_fill([flat.call(-9, -5), flat.call(-9, -13), flat.call(-4, -8), flat.call(0, -15), flat.call(4, -8), flat.call(9, -13), flat.call(9, -5)], trim)
 			_c.draw_line(put.call(2, 0), put.call(8, -1), INK, 3.0)
@@ -783,8 +892,8 @@ func _severed() -> void:
 			_stump(hip + Vector2(-6, 0))
 			return
 	if only.begins_with("leg"):
-		_bone(a, b, 7.0, Color(look.dark))
-		_bone(b, c, 6.0, Color(look.dark).lightened(0.12))
+		_bone(a, b, 7.0, _cloth(false))
+		_bone(b, c, 6.0, _cloth(true))
 		_fill([c + Vector2(-2, -9), c + Vector2(4, -9), c + Vector2(4, 3), c + Vector2(-2, 3)], Color(look.dark).darkened(0.4))
 	else:
 		if bare:

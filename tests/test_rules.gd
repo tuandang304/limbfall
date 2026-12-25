@@ -83,6 +83,7 @@ func _init() -> void:
 		_saku()
 		_beasts()
 		_sylos()
+		_varro()
 		_taking()
 		_practice()
 		t.global.stray = stray
@@ -801,6 +802,107 @@ func _sylos() -> void:
 	f.meter = 100.0
 	play(w, 45, {"j": true, "k": true}, {"block": true})
 	check(f.stolen.is_empty() and w.fighters[1].stolen.is_empty(), "a block or a parry keeps the super where it was")
+
+
+## The steel man: palm beam, rockets, jets, the shock, the ray and the great ray.
+func _varro() -> void:
+	var w = _versus("varro", "warrior", 1, 1, 420.0)
+	var f = w.fighters[0]
+	var d = w.fighters[1]
+	var x: float = d.pos.x
+	play(w, 60, {"k": true})
+	check(is_equal_approx(d.damage, f.cfg.moves.k.dmg) and d.pos.x > x + 10.0, "the palm beam hits from 420 px and shoves %.0f px" % (d.pos.x - x))
+	w = _versus("varro", "saku", 1, 1, 420.0)
+	play(w, 60, {}, {"k": true, "down": true})
+	w.fighters[1].damage = 0.0
+	w.beasts = w.beasts.filter(func(b): return b.kind == "hound")
+	w.beasts[0].merge({"pos": Vector2(20, 0), "act": "rise", "st": -40}, true)  # it stays put for this
+	var hp: float = w.beasts[0].hp
+	play(w, 45, {"k": true})
+	check(w.beasts.is_empty() or w.beasts[0].hp < hp, "the beam wounds what stands in its way")
+	var left: float = w.fighters[1].damage
+	check(left > 0.0 and left < w.fighters[0].cfg.moves.k.dmg, "and goes on through it, weaker: %.1f" % left)
+
+	w = _versus("varro", "warrior", 1, 1, 360.0)
+	f = w.fighters[0]
+	d = w.fighters[1]
+	d.pos.y = -150.0  # above him: only a shot that turns gets there
+	play(w, 20, {"k": true, "x": 1})
+	check(w.shots.size() == 4 and f.state == "attack", "four rockets leave the shoulders")
+	for i in 60:
+		d.pos = Vector2(180, -150)
+		d.vel = Vector2.ZERO
+		play(w, 1)
+	check(d.damage >= f.cfg.moves.kf.boom.dmg * 2.0, "they turn after a rival in the air: %.1f" % d.damage)
+	check(f.damage == 0.0, "and do not hurt him")
+
+	w = _versus("varro", "warrior", 1, 1, 500.0)
+	f = w.fighters[0]
+	x = f.pos.x
+	var top := 0.0
+	play(w, 1, {"k": true, "up": true, "x": 1})
+	for i in 40:
+		play(w, 1, {"x": 1})
+		top = minf(top, f.pos.y)
+	check(top < -120.0 and f.pos.x - x > 120.0, "W+K and D: up %.0f and across %.0f" % [-top, f.pos.x - x])
+	w = _versus("varro", "warrior", 1, 1, 30.0)
+	play(w, 12, {"k": true, "up": true})
+	check(w.fighters[1].damage > 0.0 and w.fighters[1].damage < 8.0, "the jets singe whoever stands below: %.1f" % w.fighters[1].damage)
+
+	for side in [-1, 1]:
+		w = _versus("varro", "warrior", 1, 1, 400.0)
+		w.fighters[1].pos.x = w.fighters[0].pos.x + side * 70.0
+		play(w, 24, {"k": true, "down": true})
+		check(w.fighters[1].vel.x * side > 0.0 and w.fighters[1].damage > 0.0 and not w.fighters[1].grounded, "the shock throws off whoever is on side %d" % side)
+	w = _versus("varro", "warrior", 1, 1, 60.0)
+	f = w.fighters[0]
+	f.pos.y = -170.0
+	f.grounded = false
+	play(w, 1, {"k": true, "down": true})
+	var struck := -1.0
+	for i in 60:
+		play(w, 1)
+		if struck < 0.0 and w.fighters[1].damage > 0.0:
+			struck = f.pos.y
+	check(struck == 0.0, "from the air he strikes the floor first: %.0f" % struck)
+
+	w = _versus("varro", "warrior", 1, 1, 400.0)
+	f = w.fighters[0]
+	d = w.fighters[1]
+	play(w, 90, {"k": true, "k_held": true})
+	check(d.damage > 10.0 and d.lives == 3 and f.cool.kp > 0, "a held K becomes the ray: %.1f" % d.damage)
+	w = _versus("varro", "warrior", 1, 1, 400.0)
+	play(w, 30, {"k": true, "k_held": true})
+	play(w, 60)
+	check(w.fighters[1].damage == 0.0 and w.fighters[0].state == "free", "let go too soon, nothing comes")
+
+	w = _versus("varro", "warrior", 1, 1, 200.0)
+	f = w.fighters[0]
+	d = w.fighters[1]
+	f.meter = 100.0
+	x = d.pos.x
+	play(w, 34, {"j": true, "k": true})
+	var early: float = d.damage
+	play(w, 30)
+	check(early > 0.0 and d.damage > early * 2.0, "the great ray burns on and on: %.1f, then %.1f" % [early, d.damage])
+	check(d.pos.x - x > 40.0, "and drives them back %.0f px" % (d.pos.x - x))
+	w = _versus("varro", "warrior", 1, 1, 200.0)
+	f = w.fighters[0]
+	w.fighters[1].pos = Vector2(100, -190)
+	w.fighters[1].plat = w.t.stage.platforms[0]
+	f.pos.y = -150.0
+	f.grounded = false
+	f.meter = 100.0
+	play(w, 60, {"j": true, "k": true})
+	check(f.state == "attack" and f.pos.y < -120.0, "in the air he hangs there while it lasts: %.0f" % f.pos.y)
+
+	w = _versus("varro", "warrior", 1, 1, 60.0)
+	f = w.fighters[0]
+	f.wounds.torso = 60.0
+	play(w, 60, {"block": true, "down": true})
+	check(f.state == "mend" and f.wounds.torso < 60.0, "S+L restarts the core")
+	play(w, 30, {"block": true, "down": true}, {"j": true})
+	check(f.state != "mend" and f.mend_cd > 0, "a blow stops it")
 
 
 ## J beside a light takes it, unless there is someone to hit. And both keys are quick about it.

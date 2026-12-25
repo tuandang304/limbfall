@@ -406,7 +406,7 @@ func _moves(f, r: Rect2) -> void:
 		if m.has("realm"):
 			info = "bursts a weak head" if m.realm.has("weak_head") else "cuts every part"
 		elif m.has("cone"):
-			info = "hold K until it comes"
+			info = "hold K until it comes" if m.has("charge") else "a beam right across the stage"
 		elif m.has("beasts"):
 			info = "a hound and a guard"
 		elif m.has("steal"):

@@ -680,6 +680,7 @@ func start(m: String, inp: Dictionary, world) -> bool:
 	if m == cfg.moves.ku.get("again", ""):
 		again = 0
 	hit_ids = []
+	hold_t = 0
 	clash = 1.0
 	connected = false
 	world.event("move", {"id": id, "move": m, "pos": pos})
@@ -735,6 +736,13 @@ func _attack(inp: Dictionary, world) -> void:
 			cool[move_id] = 40
 			set_state("free")
 			return
+	if move.has("hover") and st < move.windup + move.active and not grounded:
+		vel = Vector2(vel.x * 0.9, -g.gravity)
+	if move.has("plunge") and st == int(move.windup) and not grounded and hold_t < 50 and absf(pos.x) < t.stage.half_width:
+		hold_t += 1  # down to the floor first
+		vel = Vector2(vel.x * 0.9, move.plunge)
+		st -= 1
+		return
 	if move.has("realm") and st >= move.windup and st < move.windup + move.active and not grounded:
 		vel = Vector2(0, -g.gravity)  # hangs in the air while the space is open
 	if st == int(move.windup):
@@ -764,6 +772,8 @@ func _attack(inp: Dictionary, world) -> void:
 				grounded = false
 		if move.has("dash"):
 			vel.x = face * move.dash * lerpf(1.0, speed_mult(), 0.6)
+		if move.has("steer") and inp.x != 0:
+			vel.x = inp.x * move.steer * lerpf(1.0, speed_mult(), 0.6)
 		if move.has("shot"):
 			world.spawn_shot(self)
 	var done: float = move.windup + move.active
