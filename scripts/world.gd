@@ -281,7 +281,7 @@ func _into_beasts(s: Dictionary, box: Rect2) -> bool:
 			return true
 		s.hits.append(-b.n)
 		_hurt_beast(b, s.move.dmg * s.power, s.face, s.move.kb)
-		if s.kind != "boom" and (b.kind == "guard" or not s.pierce):
+		if s.kind != "boom" and not _stays(s) and (b.kind == "guard" or not s.pierce):
 			return true
 	return false
 
@@ -340,24 +340,37 @@ func _step_realm() -> void:
 			d.sear(f.move.dmg, weak, self)
 
 
-## A chain round someone drags them in, then leaves them reeling in front of whoever holds it.
+## A chain round someone pulls its owner to them, for the blow given there.
 func _leashes() -> void:
 	for f in fighters:
 		if f.leash.is_empty():
 			continue
 		var d = fighters[f.leash.foe]
 		f.leash.left -= 1
-		if f.leash.left < 0 or d.state != "hitstun" or f.gone() or f.state in ["hitstun", "daze", "held"]:
+		if f.leash.left < 0 or d.state != "hitstun" or f.state != "attack" or f.move != f.leash.move:
 			f.leash = {}
 			continue
-		var goal: Vector2 = f.pos + Vector2(46.0 if d.pos.x >= f.pos.x else -46.0, 0)
-		d.pos = d.pos.move_toward(goal, t.global.leash_speed)
-		d.vel = Vector2.ZERO
+		var goal: Vector2 = d.pos + Vector2(34.0 if f.pos.x >= d.pos.x else -34.0, 0)
+		f.face = 1 if d.pos.x >= f.pos.x else -1
+		f.pos = f.pos.move_toward(goal, t.global.leash_speed)
+		f.vel = Vector2(0, -t.global.gravity - 0.01)  # hangs on the chain, over the floor or the void
+		f.grounded = false
+		f.st = int(f.move.windup)
 		d.st = 0
-		if d.pos.distance_to(goal) < 4.0:
+		d.vel = Vector2(0, 0.0 if d.grounded else -t.global.gravity)
+		if f.pos.distance_to(goal) < 4.0:
+			var m: Dictionary = f.move.duplicate()
+			m.merge(m.zip, true)
+			for k in ["zip", "shot"]:
+				m.erase(k)
 			f.leash = {}
-			d.stun = int(t.global.leash_daze)
-			d.set_state("daze")
+			f.vel = Vector2.ZERO
+			f.used_up = false
+			f.air_jumps = 1
+			var res: String = d.take_hit(m, "ku2", f.face, f.power(), self)
+			f.set_state("free")
+			if res != "none":
+				_landed(f, d, m, f.power(), res)
 
 
 # ---- specials meeting ------------------------------------------------------
@@ -597,10 +610,13 @@ func _landed(a, d, m: Dictionary, power: float, res: String) -> void:
 	if res == "hit":
 		a.meter = minf(100.0, a.meter + m.dmg * power * t.global.meter_per_damage_dealt * (0.0 if m.get("sever", "") == "any" else 1.0))
 		a.stats.dealt += m.dmg * power
-		if m.has("steal"):
+		if m.has("steal") and a.cfg.moves.super.has("steal"):  # not whoever threw the chain back
 			a.steal(d, int(m.steal), self)
-		if m.has("tug") and not d.gone():
-			a.leash = {"foe": d.id, "left": int(m.tug)}
+		if m.has("zip") and a.move == m and not d.gone():
+			a.leash = {"foe": d.id, "left": int(m.zip.left), "move": m}
+		if m.has("drain"):
+			a.restore(m.drain.least + m.drain.more * a.frail())
+			event("drain", {"pos": a.pos, "id": a.id, "to": d.pos})
 		a.stats.cut += int(d.cut_now)
 		a.stats.broken += int(d.broke_now)
 
@@ -627,6 +643,11 @@ func _shoot(f, s: Dictionary, aim: float, p: Vector2, big: float, strong: float)
 	})
 
 
+## Hangs where it was put and goes off there, whoever it touched before.
+func _stays(s: Dictionary) -> bool:
+	return s.move.get("boom", {}).get("again", false)
+
+
 func _step_shots() -> void:
 	var keep := []
 	for s in shots:
@@ -640,7 +661,7 @@ func _step_shots() -> void:
 			_drop_trap(s)
 		var alive: bool = s.age < s.life and absf(s.pos.x) < t.stage.blast_x
 		_haul(s, not alive)
-		if alive and s.age >= s.arm:
+		if alive and s.age >= s.arm and s.age <= s.move.get("shot", {}).get("live", 99999):
 			var box := Rect2(s.pos - s.size / 2.0, s.size)
 			if not beasts.is_empty() and _into_beasts(s, box):
 				alive = false
@@ -663,6 +684,8 @@ func _step_shots() -> void:
 					d.meter = minf(100.0, d.meter + 15.0)
 					if s.vel == Vector2.ZERO:
 						alive = false
+						if _stays(s):
+							s.spent = true
 					else:  # a parried shot flies back and now belongs to the parrier
 						s.owner = d.id
 						s.vel = -s.vel
@@ -671,7 +694,7 @@ func _step_shots() -> void:
 						s.age = 0
 					break
 				_landed(fighters[s.owner], d, s.move, s.power, res)
-				if not s.pierce or res == "block":
+				if not s.pierce or res == "block" and not _stays(s):
 					alive = false
 		if alive:
 			keep.append(s)
@@ -700,13 +723,13 @@ func _stopped_short(s: Dictionary, d) -> bool:
 func _boom(s: Dictionary) -> Dictionary:
 	var b: Dictionary = s.move.boom
 	var m: Dictionary = s.move.duplicate()
-	for k in ["shot", "sever", "boom"]:
+	for k in ["shot", "sever", "boom", "slow"]:
 		m.erase(k)
 	m.merge(b, true)
 	shot_count += 1
-	event("boom", {"pos": s.pos, "radius": b.radius, "purple": s.kind == "purple"})
+	event("boom", {"pos": s.pos, "radius": b.radius, "purple": s.kind == "purple", "by": s.kind})
 	var out := {"n": shot_count, "kind": "boom", "cls": s.cls, "pos": s.pos, "vel": Vector2.ZERO, "face": s.face, "owner": s.owner, "move": m, "id": s.id,
-		"life": 6, "age": 0, "arm": 0, "size": Vector2.ONE * b.radius * 1.7, "power": s.power, "pierce": true, "hits": s.hits.duplicate()}
+		"life": 6, "age": 0, "arm": 0, "size": Vector2.ONE * b.radius * 1.7, "power": s.power, "pierce": true, "hits": [] if _stays(s) else s.hits.duplicate()}
 	if b.has("self"):
 		out.self = b.self
 	return out

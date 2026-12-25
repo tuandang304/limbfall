@@ -117,7 +117,6 @@ func _drill_reset() -> void:
 		if f.held_by >= 0:
 			world.let_go(f, false)
 		f.might = drill.power if f.id == 0 else 2
-		f.stolen.clear()
 		f.item = {}
 		f._build()
 		f.heal()

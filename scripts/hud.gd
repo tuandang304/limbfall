@@ -219,11 +219,14 @@ func _plate(f, right: bool) -> void:
 ## Moves that take time to come back, and healing. A full chip is ready.
 func _cooling(f, x: float) -> void:
 	var all := []
-	for k in [["K", "k"], ["SIDE K", "kf"], ["S+K", "kd"], ["HOLD K" if f.stolen.is_empty() else f.stolen[0].name, "kp"]]:
+	for k in [["K", "k"], ["SIDE K", "kf"], ["W+K", "ku"], ["S+K", "kd"], ["HOLD K" if f.stolen.is_empty() else "%s %d" % [f.stolen.name, ceili(f.stolen_left / 60.0)], "kp"]]:
 		if not f.cfg.moves.has(k[1]):
 			continue
 		var wait: float = f.cfg.moves[k[1]].get("cooldown", 0)
 		if wait > 0:
+			if k[1] == "ku" and f.again > 0:  # the second half waits for nothing
+				all.append(["W+K AGAIN", 0, wait, Color("38c8a0"), true])
+				continue
 			all.append([k[0], f.cool.get(k[1], 0), wait, Color("6f8cff"), f.can_use(k[1])])
 	all.append(["S+L HEAL", f.mend_cd, f.mender.cooldown, LEVEL_COLOR[0], f.able(f.mender.needs)])
 	var w: float = (430.0 - 5.0 * (all.size() - 1)) / all.size()
@@ -384,6 +387,10 @@ func _moves(f, r: Rect2) -> void:
 	var rows := MOVE_ROWS.duplicate()
 	if f.cfg.moves.has("kp"):
 		rows.insert(6, ["HOLD K", "kp"])
+	if f.cfg.moves.ku.has("again"):
+		rows.insert(rows.find(["W+K", "ku"]) + 1, ["W+K AGAIN", f.cfg.moves.ku.again])
+	if f.me.has("passive"):
+		rows.push_front(["J, MARKED", f.me.passive.move])
 	var gap := 466.0 / rows.size()
 	for i in rows.size():
 		var y := r.position.y + 58 + i * gap
@@ -393,7 +400,7 @@ func _moves(f, r: Rect2) -> void:
 		_key(rows[i][0], Vector2(r.position.x + 16, y))
 		Gear.icon(self, m.cls, Vector2(r.position.x + 134, y + 13), 9, Color(main.tuning.classes[m.cls].color))
 		Text.put(self, m.name.capitalize(), Vector2(r.position.x + 156, y - 1), 18, Color.WHITE if ok else LEVEL_COLOR[3])
-		Text.put(self, "needs power light %d" % m.level if locked else "nothing copied yet" if m.has("echo") and f.stolen.is_empty() else NEEDS[m.needs], Vector2(r.position.x + 370, y + 3), 14, DIM if ok else LEVEL_COLOR[2])
+		Text.put(self, "needs power light %d" % m.level if locked else "nothing taken yet" if m.has("echo") and f.stolen.is_empty() else NEEDS[m.needs], Vector2(r.position.x + 370, y + 3), 14, DIM if ok else LEVEL_COLOR[2])
 		var info: String = "beats block" if rows[i][1] == "throw" else "hits the " + {"torso": "body"}.get(m.part, m.part)
 		var c := DIM
 		if m.has("realm"):
@@ -403,11 +410,19 @@ func _moves(f, r: Rect2) -> void:
 		elif m.has("beasts"):
 			info = "a hound and a guard"
 		elif m.has("steal"):
-			info = "copies %s" % ("a special" if m.steal == 1 else "two specials")
+			info = "takes their super for %d s" % (m.steal / 60)
 		elif m.has("echo"):
-			info = "the oldest copy, two at most"
-		elif m.has("tug"):
-			info = "drags them in, cuts a broken arm"
+			info = "lets go of what was taken"
+		elif m.has("whirl"):
+			info = "a special leaves a mark, %d at most" % f.me.passive.max
+		elif m.has("drain"):
+			info = "dives in, heals you, cuts an arm"
+		elif m.has("slip"):
+			info = "a dash nothing can hit"
+		elif m.has("zip"):
+			info = "pulls you to them"
+		elif m.has("slow"):
+			info = "slows, then blows up"
 		elif m.has("boom") and m.boom.has("self"):
 			info = "blast hits you too"
 		elif m.has("sever"):

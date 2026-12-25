@@ -231,7 +231,8 @@ func _defend(world, f, s: Dictionary, gap: Vector2, side: int, out: Dictionary) 
 
 func _attack(f, s: Dictionary, gap: Vector2, side: int) -> bool:
 	var dist := absf(gap.x)
-	if f.meter >= 100.0 and dist < (330 if f.cfg.moves.super.has("realm") else 170) and absf(gap.y) < 60 and smart and f.can_use("super"):
+	var takes: bool = f.cfg.moves.super.has("steal")
+	if f.meter >= 100.0 and not (takes and not f.stolen.is_empty()) and dist < (330 if takes or f.cfg.moves.super.has("realm") else 170) and absf(gap.y) < 60 and smart and f.can_use("super"):
 		_press("j", side, false, false, 1, "k")
 		return true
 	if gap.y < -50:
@@ -292,6 +293,16 @@ func _attack(f, s: Dictionary, gap: Vector2, side: int) -> bool:
 	if dist < 110 and rng.randf() < 0.55:
 		_press("j", side, false, false)
 		return true
+	if f.again > 0 and dist > 70 and dist < 340 and absf(gap.y) < 45:  # the second half: the chain
+		f.face = side
+		_press("k", side, true, false)
+		return true
+	if f.cfg.moves.kf.has("seek") and f.ready("kf") and dist > 60 and dist < 230 and absf(gap.y) < 60 and rng.randf() < 0.2 + f.frail():
+		_press("k", side, false, false)
+		return true
+	if f.cfg.moves.ku.has("slip") and f.ready("ku") and dist > 170 and dist < 420 and rng.randf() < 0.25 + d.smart * 0.3:
+		_press("k", side, true, false)
+		return true
 	if f.cfg.moves.kd.has("beasts") and f.ready("kd") and dist > 90 and rng.randf() < 0.3 + d.smart * 0.5:
 		_press("k", 0, false, true)
 		return true
@@ -302,9 +313,9 @@ func _attack(f, s: Dictionary, gap: Vector2, side: int) -> bool:
 			_press("k", 0, false, false)
 			return true
 	elif f.cfg.moves.has("kp") and f.cfg.moves.kp.has("echo"):  # a copy in hand: let it go
-		if f.ready("kp") and dist > 50 and dist < 260 and absf(gap.y) < 60 and rng.randf() < 0.3 + d.smart * 0.5:
+		if f.ready("kp") and dist > 40 and dist < (300 if f.stolen.has("realm") else 170) and absf(gap.y) < 60 and rng.randf() < 0.3 + d.smart * 0.5:
 			f.face = side
-			holding = 14 + (70 if f.stolen[0].has("charge") or f.stolen[0].has("overload") else 0)
+			holding = 14
 			_press("k", 0, false, false)
 			return true
 	elif f.cfg.moves.has("kp") and f.ready("kp") and f.ready("k") and dist > 110 and absf(gap.y) < 60 and rng.randf() < 0.3 + d.smart * 0.5:
@@ -312,7 +323,7 @@ func _attack(f, s: Dictionary, gap: Vector2, side: int) -> bool:
 		holding = 46 + rng.randi_range(0, 30) if rng.randf() < 0.6 + d.smart * 0.4 else 130  # a weak rival forgets to let go
 		_press("k", 0, false, false)
 		return true
-	if not closing and f.ready("k") and dist > 90 and absf(gap.y) < 45:
+	if not closing and f.ready("k") and dist > 90 and absf(gap.y) < 45 and (dist < 165 or f.cfg.moves.k.get("shot", {}).get("speed", 1) != 0):
 		if f.cls == "archer" and f.ready("kd") and rng.randf() < 0.2:
 			_press("k", 0, false, true)
 		else:
@@ -326,6 +337,8 @@ func _attack(f, s: Dictionary, gap: Vector2, side: int) -> bool:
 func _reach(f, m: String) -> float:
 	if not f.ready(m) or not f.cfg.moves[m].has("sever"):
 		return 0.0
+	if f.cfg.moves[m].has("reach"):
+		return f.cfg.moves[m].reach
 	return {"warrior": {"kf": 130.0, "kd": 90.0}, "archer": {"kf": 330.0, "kd": 90.0}, "mage": {"kf": 240.0, "kd": 125.0}}[f.cfg.moves[m].cls][m]
 
 

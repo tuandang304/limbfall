@@ -92,4 +92,6 @@ Ninth build (2026-12-26), by machine only: Sylos added, Wren and Torv removed, p
 
 Later the same day: Bram and Orrin removed too. The game now has Valen, Gozo, Saku and Sylos; new fighters come from the owner. The archer class and the warrior and mage move sets stay in `tuning.json`, and the tests bring one plain fighter of each class. In the CPU matches Valen is now the weakest.
 
+Tenth build (2026-12-26), by machine only: Sylos's specials rebuilt to the owner's design. Each special leaves a mark (three at most) and the next J spends one on a whirl round him, with quicker J moves for a second after it. K whips two chains into an X that slows and then blows up; A/D+K dives in and heals him, more the worse he is hurt; W+K is a dash nothing can hit, W+K again a chain that pulls him to whoever it catches; J+K takes their super and a held K lets it go once, within 12 seconds (16 at power 2). S+K, the J moves and healing keep their shape. The first version won all 15 CPU matches against the others; weaker numbers bring that to 15 of 21, about where Gozo and Saku stand.
+
 Measure it: `godot --path . -s tests/bench.gd`. A fight with sound as a video: as above, with `reel` in place of `demo`.

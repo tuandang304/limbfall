@@ -60,9 +60,14 @@ var shove := Vector2.ZERO  ## being drawn in or pushed by an orb, on top of its 
 var clash := 1.0           ## what is left of a blow after it beat another one
 var aura := 0              ## frames a great healing still shines; looks only
 var brewing := false       ## K itself is still cooling: this windup only leads to what a held K becomes
-var stolen: Array = []     ## moves copied from others, oldest first; two at most, one on each chain
-var last_art := "k"        ## the special used last, which is the one a thief takes
-var leash := {}            ## a chain round someone: {foe, left}
+var stolen := {}           ## a super taken from someone else, ready for a held K
+var stolen_left := 0       ## frames until it fades
+var leash := {}            ## a chain round someone, pulling its owner there: {foe, left, move}
+var charges := 0           ## marks from specials: each turns one J into the passive's move
+var haste := 0             ## frames the J moves stay quicker
+var again := 0             ## frames in which the same keys do the second half of a move
+var slowed := 0
+var slow_share := 1.0
 var flip_t := 0            ## frames left of the somersault of a second jump; looks only
 var hold_t := 0            ## frames a charged move has been held past ready
 var ledge_cd := 0
@@ -178,6 +183,11 @@ func heal() -> void:
 	shell_cd = 0
 	rooted = 0
 	leash = {}
+	stolen = {}
+	charges = 0
+	haste = 0
+	again = 0
+	slowed = 0
 	shove = Vector2.ZERO
 	mend_cd = 0
 	for l in LIMBS:
@@ -225,9 +235,10 @@ func attack_speed() -> float:
 
 
 func speed_mult() -> float:
+	var held_back: float = slow_share if slowed > 0 else 1.0
 	if downed():
-		return t.wounds.downed_speed
-	return maxf(t.wounds.min_speed, 1.0 - _loss("leg", t.wounds.leg_speed_loss) - t.wounds.torso_speed_loss[level("torso")])
+		return t.wounds.downed_speed * held_back
+	return maxf(t.wounds.min_speed, 1.0 - _loss("leg", t.wounds.leg_speed_loss) - t.wounds.torso_speed_loss[level("torso")]) * held_back
 
 
 func jump_mult() -> float:
@@ -272,24 +283,27 @@ func can_use(m: String) -> bool:
 	return might >= cfg.moves[m].get("level", 0) and able(cfg.moves[m].needs)
 
 
-## Copy specials of someone else, the last one used first. What was taken, they have to wait for.
-func steal(d, n: int, world) -> void:
-	var from: Array = [d.last_art, "k", "kf", "kd", "ku"].filter(func(m): return d.cfg.moves.has(m) and not d.cfg.moves[m].has("steal") and not d.cfg.moves[m].has("echo"))
-	var had := []
-	for m in from:
-		if had.size() == n or m in had:
-			continue
-		had.append(m)
-		var row: Dictionary = d.cfg.moves[m].duplicate(true)
-		for k in ["fuse", "level", "cooldown"]:
-			row.erase(k)
-		row.from = m
-		row.needs = "arm"  # the chains do it, whatever its owner needed
-		stolen.append(row)
-		d.cool[m] = maxi(d.cool.get(m, 0), int(t.global.robbed))
-		world.event("steal", {"pos": pos, "id": id, "to": d.pos, "name": row.name})
-	while stolen.size() > 2:
-		stolen.pop_front()
+## Take a copy of someone's super, or of their strongest special if that is itself a theft.
+func steal(d, keep: int, world) -> void:
+	var own: Dictionary = d.cfg.moves
+	var best := "super"
+	if own.super.has("steal"):
+		best = "k"
+		for m in ["kf", "ku", "kd"]:
+			if _worth(own[m]) > _worth(own[best]):
+				best = m
+	stolen = own[best].duplicate(true)
+	for k in ["fuse", "level", "cooldown", "again"]:
+		stolen.erase(k)
+	stolen.from = best
+	stolen.needs = "arm"  # the chains do it, whatever its owner needed
+	stolen_left = keep
+	d.cool[best] = maxi(d.cool.get(best, 0), int(t.global.robbed))
+	world.event("steal", {"pos": pos, "id": id, "to": d.pos, "name": stolen.name})
+
+
+func _worth(m: Dictionary) -> float:
+	return m.dmg + m.get("boom", {}).get("dmg", 0.0)
 
 
 ## Off the stage for now, or for good.
@@ -378,6 +392,13 @@ func step(inp: Dictionary, world) -> void:
 	mend_cd = maxi(0, mend_cd - 1)
 	shell_cd = maxi(0, shell_cd - 1)
 	rooted = maxi(0, rooted - 1)
+	slowed = maxi(0, slowed - 1)
+	haste = maxi(0, haste - 1)
+	again = maxi(0, again - 1)
+	stolen_left = maxi(0, stolen_left - 1)
+	if stolen_left == 0 and not stolen.is_empty():
+		stolen = {}
+		world.event("faded", {"pos": pos, "id": id})
 	aura = maxi(0, aura - 1)
 	flip_t = maxi(0, flip_t - 1)
 	for m in cool:
@@ -603,6 +624,8 @@ func _try_attack(inp: Dictionary, world) -> bool:
 		return start("ju" if inp.up else "jad" if inp.down else "ja", inp, world)
 	if buf.k > 0:
 		var m := "ku" if inp.up else "kd" if inp.down else "kf" if inp.x != 0 else "k"
+		if m == "ku" and again > 0 and cfg.moves.ku.has("again") and can_use(cfg.moves.ku.again):
+			m = cfg.moves.ku.again
 		if not grounded and ((m == "ku" and used_up) or (m == "kf" and used_side)):
 			buf.k = 0
 			return false
@@ -611,6 +634,8 @@ func _try_attack(inp: Dictionary, world) -> bool:
 
 
 func start(m: String, inp: Dictionary, world) -> bool:
+	if charges > 0 and m.begins_with("j") and can_use(me.passive.move):
+		m = me.passive.move
 	if not can_use(m):
 		if m in ["jd", "jad"]:  # what is left when the weapon arm is gone
 			m = "kick"
@@ -621,6 +646,8 @@ func start(m: String, inp: Dictionary, world) -> bool:
 			world.event("locked", {"pos": pos, "id": id})
 			return false
 	var left: int = cool.get(m, 0)
+	if m == "ku" and not grounded and absf(pos.x) > t.stage.half_width:  # the way back is never closed
+		left = 0
 	brewing = left > 0 and inp.get("k_held", false) and cfg.moves[m].has("fuse") and ready(cfg.moves[m].fuse)
 	if left > 0 and not brewing:  # a press just before it is ready is kept
 		if left >= buf.k:
@@ -642,8 +669,15 @@ func start(m: String, inp: Dictionary, world) -> bool:
 	set_state("attack")
 	move_id = m
 	move = cfg.moves[m]
-	if m in ["k", "kf", "ku", "kd"]:
-		last_art = m
+	if haste > 0 and m.begins_with("j"):
+		move = move.duplicate()
+		for k in ["windup", "recover"]:
+			move[k] = maxi(2, roundi(move[k] * me.passive.haste_share))
+	if m == me.get("passive", {}).get("move", ""):
+		charges -= 1
+		haste = int(me.passive.haste)
+	if m == cfg.moves.ku.get("again", ""):
+		again = 0
 	hit_ids = []
 	clash = 1.0
 	connected = false
@@ -674,11 +708,11 @@ func _attack(inp: Dictionary, world) -> void:
 			move_id = into
 			move = cfg.moves[into]
 			cool[into] = int(move.cooldown)
-			last_art = into
-			if move.has("echo"):  # the older of the two copies
+			if move.has("echo"):  # what the chain took
 				if not brewing:
 					cool.erase("k")
-				var copy: Dictionary = stolen.pop_front()
+				var copy: Dictionary = stolen
+				stolen = {}
 				copy.echo = move.echo
 				move = copy
 			brewing = false
@@ -703,6 +737,17 @@ func _attack(inp: Dictionary, world) -> void:
 	if move.has("realm") and st >= move.windup and st < move.windup + move.active and not grounded:
 		vel = Vector2(0, -g.gravity)  # hangs in the air while the space is open
 	if st == int(move.windup):
+		if me.has("passive") and might > 0 and move_id in me.passive.on:
+			charges = mini(int(me.passive.max), charges + 1)
+			world.event("charge", {"pos": pos, "id": id})
+		if move.has("slip"):
+			vel.x = face * move.slip.speed * lerpf(1.0, speed_mult(), 0.6)
+			if not grounded:
+				vel.y = -move.slip.rise
+			invuln = maxi(invuln, int(move.slip.safe))
+			world.event("dash", {"pos": pos, "face": face, "id": id})
+		if move.has("again"):
+			again = int(move.again_for)
 		if move.has("realm"):
 			world.open_realm(self)
 		if move.has("beasts"):
@@ -726,6 +771,8 @@ func _attack(inp: Dictionary, world) -> void:
 		vel.x *= 0.95 if fast else 0.87
 	elif not fast and inp.x != 0:
 		vel.x = move_toward(vel.x, inp.x * me.air_speed * speed_mult(), g.air_accel * 0.7)
+	if fast and move.has("seek"):
+		_seek(world)
 	if connected and move_id.begins_with("j") and buf.k > 0 and _try_attack(inp, world):
 		return
 	if st >= done:
@@ -743,6 +790,34 @@ func _attack(inp: Dictionary, world) -> void:
 				return
 	if st >= done + move.recover:
 		set_state("free")
+
+
+## A dive: straight at the nearest rival in front, and no further than arm's length.
+func _seek(world) -> void:
+	var to := Vector2.INF
+	for d in world.fighters:
+		var gap: Vector2 = d.pos - pos
+		if d.id != id and not d.gone() and gap.x * face > -10.0 and absf(gap.x) < move.seek.range and absf(gap.y) < 110.0 and gap.length() < to.length():
+			to = gap
+	if to == Vector2.INF:
+		return
+	vel.x = 0.0 if connected else face * clampf(absf(to.x) - 32.0, 0.0, move.seek.speed)
+	if not grounded:
+		vel.y = clampf(to.y, -9.0, 9.0)
+
+
+## Life back at once, the worst part first.
+func restore(amount: float) -> void:
+	for n in LIMBS.size():
+		var worst := ""
+		for l in LIMBS:
+			if not lost[l] and (worst == "" or wounds[l] > wounds[worst]):
+				worst = l
+		if worst == "":
+			return
+		var part: float = minf(amount, wounds[worst])
+		wounds[worst] -= part
+		amount -= part
 
 
 func _guard_left() -> float:
@@ -966,6 +1041,10 @@ func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world, at_
 	if m.has("root"):
 		rooted = int(m.root)
 		world.event("pinned", {"pos": pos, "id": id})
+	if m.has("slow"):
+		slowed = int(m.slow["for"])
+		slow_share = m.slow.share
+		world.event("slowed", {"pos": pos, "id": id})
 
 	damage += dmg
 	meter = minf(100.0, meter + dmg * g.meter_per_damage_taken)

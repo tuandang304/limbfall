@@ -335,7 +335,7 @@ func _upgrades() -> void:
 		w = World.new(t, [who, "warrior"])
 		w.fighters[0].gain("might")
 		w.fighters[0].gain("might")
-		w.fighters[1].pos.x = w.fighters[0].pos.x + 200
+		w.fighters[1].pos.x = w.fighters[0].pos.x + 130
 		play(w, 90, {"k": true})
 		check(w.fighters[1].damage > 0.0, who + "'s K at power 2 lands")
 
@@ -681,61 +681,126 @@ func _beasts() -> void:
 
 
 func _sylos() -> void:
-	var w = _versus("sylos", "mage", 1, 1, 180.0)
+	# passive: specials leave marks, a J spends one
+	var w = _versus("sylos", "warrior", 1, 1, 400.0)
 	var f = w.fighters[0]
 	var d = w.fighters[1]
-	check(f.bare() and f.cfg.moves.j1.name == "CHAIN LASH" and not f.can_use("kp"), "Sylos fights with chains; with nothing copied a held K has nothing to give")
-	d.last_art = "kf"
-	play(w, 40, {"k": true})
-	check(f.stolen.size() == 1 and f.stolen[0].name == "ARM BURNER" and d.cool.kf > 100, "K copies the last special of whoever it hits, who has to wait for it")
+	play(w, 10, {"j": true})
+	check(f.move_id == "j1" and f.charges == 0, "without a mark J is a plain lash")
+	play(w, 40)
+	for i in 5:
+		f.cool.clear()
+		play(w, 60, {"k": true, "down": true})
+	check(f.charges == 3, "specials leave marks, three at most: %d" % f.charges)
+	f.pos.x = 0.0
+	d.pos.x = -70.0
+	f.face = 1
+	d.damage = 0.0
+	play(w, 6, {"j": true})
+	check(f.move_id == "jp" and f.charges == 2, "the next J spends a mark on the whirl")
+	play(w, 8)
+	check(d.damage > 0.0, "the whirl hits behind him too")
 	play(w, 30)
-	d.pos = f.pos + Vector2(180, 0)
-	d.heal()
-	d.set_state("free")
-	f.cool.k = 90
-	play(w, 60, {"k": true, "k_held": true})
-	check(d.damage > 10.0 and f.stolen.is_empty() and t.classes.mage.moves.kf.dmg == 15.0, "held K lets the copy go, even while K itself cools: %.1f" % d.damage)
-	w = _versus("sylos", "gozo", 1, 1, 180.0)
+	f.charges = 0
+	play(w, 1, {"j": true})
+	check(f.move.windup < f.cfg.moves.j1.windup, "after it J is quicker: %d frames" % f.move.windup)
+	w = _versus("sylos", "warrior", 0, 1, 400.0)
+	play(w, 60, {"k": true, "up": true})
+	check(w.fighters[0].charges == 0 and w.fighters[0].again == 0, "bare hands have no marks and no second half")
+
+	# K: the lash slows, the crossing blows up later and harder
+	w = _versus("sylos", "warrior", 1, 1, 110.0)
+	d = w.fighters[1]
+	play(w, 20, {"k": true})
+	var first: float = d.damage
+	check(first > 0.0 and d.slowed > 0 and is_equal_approx(d.speed_mult(), w.fighters[0].cfg.moves.k.slow.share), "K lashes and slows: %.1f" % first)
+	play(w, 35)
+	check(d.damage - first > first, "then the crossing blows up, harder: %.1f after %.1f" % [d.damage - first, first])
+	play(w, 90)
+	check(d.slowed == 0 and d.speed_mult() == 1.0, "the slowness passes")
+	w = _versus("sylos", "warrior", 1, 1, 110.0)
+	play(w, 60, {"k": true}, {"block": true})
+	check(w.fighters[1].slowed == 0 and w.fighters[1].damage == 0.0, "a block holds against both")
+
+	# A/D+K: dives in, heals more the more worn he is
+	var healed := []
+	for hurt in [30.0, 65.0]:
+		w = _versus("sylos", "warrior", 1, 1, 220.0)
+		f = w.fighters[0]
+		for l in f.LIMBS:
+			f.wounds[l] = hurt
+		play(w, 1, {"k": true, "x": 1})
+		play(w, 30)
+		check(is_equal_approx(w.fighters[1].damage, f.cfg.moves.kf.dmg * f.power()), "Kingslayer reaches from 220 px: %.1f" % w.fighters[1].damage)
+		healed.append(hurt * 6.0 - f.LIMBS.reduce(func(sum, l): return sum + f.wounds[l], 0.0))
+	check(healed[0] > 5.0 and healed[1] > healed[0] * 1.3, "it heals, and more when badly hurt: %s" % [healed])
+	w = _versus("sylos", "warrior", 1, 1, 220.0)
+	w.fighters[0].wounds.torso = 60.0
+	play(w, 1, {"k": true, "x": 1}, {"block": true})
+	play(w, 30, {}, {"block": true})
+	check(w.fighters[0].wounds.torso == 60.0, "blocked, it heals nothing")
+
+	# W+K: a dash that cannot be hit, then a chain that pulls him in
+	w = _versus("sylos", "warrior", 1, 1, 400.0)
 	f = w.fighters[0]
-	for m in ["k", "kf", "kd"]:
-		w.fighters[1].last_art = m
-		f.steal(w.fighters[1], 1, w)
-	check(f.stolen.map(func(s): return s.from) == ["kf", "kd"], "two chains, two copies: the oldest is dropped")
-	check(f.stolen.all(func(s): return not s.has("fuse")), "a copied orb cannot be joined into purple")
-	f.gain("might")
-	f.take_hit(w.fighters[1].cfg.moves.j1, "j1", -1, 1.0, w)
-	check(f.stolen.size() == 2, "a hit or an upgrade leaves the copies alone")
-	w = _versus("sylos", "sylos", 1, 1, 180.0)
-	play(w, 40, {"k": true})
-	check(w.fighters[0].stolen.size() == 1 and not w.fighters[0].stolen[0].has("steal"), "against himself he copies something other than the copying")
-	for who in t.fighters:  # every special there is, copied and used
-		for m in ["k", "kf", "ku", "kd", "kp"]:
-			w = _versus("sylos", who, 1, 2, 150.0)
-			if not w.fighters[1].cfg.moves.has(m) or who == "sylos" and m in ["k", "kp"]:
-				continue
-			w.fighters[1].last_art = m
-			w.fighters[0].steal(w.fighters[1], 1, w)
-			play(w, 70, {"k": true, "k_held": true})
-			play(w, 80)
-			check(w.fighters[0].stolen.is_empty() and w.fighters[0].state != "attack", "a copied %s %s runs to its end" % [who, m])
-	w = _versus("sylos", "warrior", 1, 1, 230.0)
-	play(w, 2, {"k": true, "x": 1})
-	play(w, 38)
-	var near: float = w.fighters[1].pos.x - w.fighters[0].pos.x
-	check(near < 70.0 and near > 20.0 and w.fighters[1].state == "daze", "the snare drags them in and leaves them reeling: %.0f px, %s" % [near, w.fighters[1].state])
-	play(w, 50)
-	check(w.fighters[1].state == "free" and w.fighters[0].leash.is_empty(), "then lets go")
-	w = _versus("sylos", "warrior", 1, 1, 230.0)
-	play(w, 2, {"k": true, "x": 1}, {"block": true})
-	play(w, 58, {}, {"block": true})
-	check(w.fighters[1].pos.x - w.fighters[0].pos.x > 180.0, "a block stops the snare")
-	w = _versus("sylos", "warrior", 1, 1, 90.0)
-	play(w, 32, {"k": true, "down": true})
-	check(w.fighters[1].rooted > 0, "S+K pins them to the floor")
-	w = _versus("sylos", "saku", 1, 1, 150.0)
-	w.fighters[0].meter = 100.0
-	play(w, 50, {"j": true, "k": true})
-	check(w.fighters[0].stolen.size() == 2 and w.fighters[1].damage > 20.0, "the super takes two moves at once")
+	d = w.fighters[1]
+	var x: float = f.pos.x
+	play(w, 6, {"k": true, "up": true, "x": 1})
+	check(f.invuln > 0 and f.again > 0, "Abscond cannot be hit and opens the second half")
+	play(w, 24, {"up": true})
+	check(f.pos.x - x > 50.0 and f.grounded, "a short dash along the floor: %.0f px" % (f.pos.x - x))
+	play(w, 1, {"k": true, "up": true})
+	check(f.move_id == "ku2" and f.again == 0, "the same keys again throw the chain")
+	x = d.pos.x
+	var high := 0.0
+	for i in 45:
+		play(w, 1)
+		high = minf(high, d.pos.y)
+	check(absf(f.pos.x - x) < 60.0 and d.damage > 10.0 and high < -20.0, "it pulls him to them and throws them up: %.0f px away, %.0f high" % [absf(f.pos.x - x), -high])
+	w = _versus("sylos", "warrior", 1, 1, 400.0)
+	play(w, 30, {"k": true, "up": true})
+	play(w, 160)
+	play(w, 2, {"k": true, "up": true})
+	check(w.fighters[0].move_id != "ku2", "the second half is only open for a while")
+	w = _versus("sylos", "warrior", 1, 1, 400.0)
+	f = w.fighters[0]
+	f.pos = Vector2(-w.t.stage.half_width - 60.0, 10.0)
+	f.grounded = false
+	f.cool.ku = 200
+	play(w, 6, {"k": true, "up": true, "x": 1})
+	check(f.vel.y < -5.0, "off the stage the way back works even while it cools")
+
+	# J+K takes the super, a held K lets it go once
+	for who in t.fighters:
+		w = _versus("sylos", who, 1, 1, 180.0)
+		f = w.fighters[0]
+		d = w.fighters[1]
+		f.meter = 100.0
+		play(w, 45, {"j": true, "k": true})
+		var mirror: bool = who == "sylos"
+		check(not f.stolen.is_empty() and (f.stolen.from == "super") != mirror and not f.stolen.has("steal"), "J+K takes from %s: %s" % [who, f.stolen.get("name", "nothing")])
+		check(d.cool.get(f.stolen.from, 0) > 60, "%s has to wait for it" % who)
+		play(w, 60)
+		d.heal()
+		d.invuln = 0
+		d.set_state("free")
+		f.pos = Vector2(-55, 0)
+		d.pos = Vector2(55, 0)
+		f.face = 1
+		f.cool.clear()
+		play(w, 200, {"k": true, "k_held": true})
+		check(d.damage > 10.0 or d.lives < 3 or d.state == "burst", "a held K lets %s's go: %.1f" % [who, d.damage])
+		check(f.stolen.is_empty() and not f.can_use("kp") and f.state != "attack", "once, and then it is gone")
+	w = _versus("sylos", "valen", 1, 1, 180.0)
+	f = w.fighters[0]
+	f.steal(w.fighters[1], 90, w)
+	play(w, 95)
+	check(f.stolen.is_empty(), "unused, it fades")
+	w = _versus("sylos", "valen", 1, 1, 180.0)
+	f = w.fighters[0]
+	f.meter = 100.0
+	play(w, 45, {"j": true, "k": true}, {"block": true})
+	check(f.stolen.is_empty() and w.fighters[1].stolen.is_empty(), "a block or a parry keeps the super where it was")
 
 
 ## J beside a light takes it, unless there is someone to hit. And both keys are quick about it.

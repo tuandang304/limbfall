@@ -53,6 +53,9 @@ const BLOWS := {
 	"stomp": [{"lean": 0, "tr": 70, "sr": -40, "tl": 60, "sl": -50}, {"lean": 10, "tr": 8, "sr": 4, "tl": 50, "sl": -60, "ur": -70, "fr": -100, "ul": 80, "fl": 110}],
 	"jab": [{"lean": -8, "ur": -40, "fr": 80, "ul": 50, "fl": 120}, {"lean": 20, "ur": 86, "fr": 90, "ul": 20, "fl": 120, "tr": -42, "sr": -50, "tl": 38, "sl": 4}],
 	"fuse": [{"lean": -6, "ul": 70, "fl": 104, "ur": 62, "fr": 92, "tr": -30, "sr": -40, "tl": 34, "sl": 6}, {"lean": 26, "ul": 88, "fl": 90, "ur": 84, "fr": 90, "tr": -52, "sr": -60, "tl": 46, "sl": 4}],
+	"whirl": [{"lean": 10, "ur": -70, "fr": -30, "ul": 80, "fl": 130, "tr": -20, "sr": -50, "tl": 40, "sl": -20}, {"lean": 4, "ur": 88, "fr": 94, "ul": -88, "fl": -94, "tr": -40, "sr": -50, "tl": 42, "sl": 0}],
+	"cross": [{"lean": -16, "ur": 160, "fr": 205, "ul": 150, "fl": 200, "tr": -26, "sr": -34, "tl": 30, "sl": 8}, {"lean": 30, "ur": 58, "fr": 74, "ul": 72, "fl": 50, "tr": -52, "sr": -60, "tl": 50, "sl": 4}],
+	"slip": [{"lean": 20, "tr": -20, "sr": -60, "tl": 50, "sl": -20}, {"lean": 52, "nod": 14, "ur": -70, "fr": -54, "ul": -50, "fl": -30, "tr": -64, "sr": -84, "tl": 64, "sl": -8}],
 	"seal": [{"lean": -3, "nod": 6, "tr": -62, "sr": -4, "tl": 62, "sl": 4, "ur": 74, "fr": 172, "ul": -42, "fl": 58}, {"lean": -3, "nod": 6, "tr": -62, "sr": -4, "tl": 62, "sl": 4, "ur": 74, "fr": 172, "ul": -42, "fl": 58}],
 	"butt": [{"lean": -20}, {"lean": 50, "nod": 20}],
 }
@@ -142,7 +145,7 @@ func follow(f, clock: float, delta: float, spin: float, kick: float) -> void:
 	fingers = f.state == "attack" and f.move.get("anim", "") == "seal" and f.st > 8 and f.st < f.move.windup + f.move.active
 	stage_y = f.grounded
 	tick_at = clock
-	chain_out = not f.leash.is_empty() or f.state == "attack" and (f.move.has("chain") or f.move.has("tug") or f.move.has("steal"))
+	chain_out = not f.leash.is_empty() or f.state == "attack" and (f.move.has("chain") or f.move.has("steal"))
 	step_phase += going * delta * 3.6
 	sway = lerpf(sway, clampf(going * 7.0, -60, 60) + (clampf(-f.vel.y * 4.0, -30, 50) if not f.grounded else 0.0), 1.0 if delta == 0.0 else 1.0 - exp(-delta * 9.0))
 	match f.state:
@@ -398,10 +401,10 @@ func _strike(p: Dictionary, f) -> void:
 		_mix(p, pair[1], 1.0)
 	else:
 		_mix(p, pair[1], 1.0 - smoothstep(0.35, 1.0, (f.st - m.windup - m.active) / float(m.recover)))
-	if m.get("both", false) and f.st >= m.windup:
+	if m.get("both", false) and not m.has("whirl") and f.st >= m.windup:
 		p.roll = 0.0
 		p.lean = -10.0 + 40.0 * (f.st % 6) / 6.0
-	if not f.grounded and not kind in ["kick", "slide", "flip", "stomp", "seal"]:
+	if not f.grounded and not kind in ["kick", "slide", "flip", "stomp", "seal", "slip"]:
 		p.merge({"tr": -30.0, "sr": -62.0, "tl": 46.0, "sl": -26.0}, true)
 
 

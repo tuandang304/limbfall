@@ -275,9 +275,9 @@ func _sylos() -> void:
 	main.picks = ["sylos", "valen"]
 	main.row = 0
 	await snap("select")
-	var list := [["idle", {}, 5, 170.0], ["lash", {"j": true}, 9, 90.0], ["up", {"j": true, "up": true}, 9, 60.0], ["steal", {"k": true}, 17, 190.0], ["took", {"k": true}, 34, 190.0],
-		["copy", {"k": true, "k_held": true}, 30, 190.0], ["snare", {"k": true, "x": 1}, 21, 200.0], ["drag", {"k": true, "x": 1}, 29, 220.0], ["floor", {"k": true, "down": true}, 21, 110.0], ["super", {"j": true, "k": true}, 34, 150.0],
-		["block", {"block": true}, 20, 100.0], ["mend", {"block": true, "down": true}, 60, 300.0], ["run", {"x": 1}, 24, 400.0]]
+	var list := [["idle", {}, 5, 170.0], ["whirl", {"j": true}, 7, 90.0], ["whirl2", {"j": true}, 11, 90.0], ["x1", {"k": true}, 13, 150.0], ["x2", {"k": true}, 30, 150.0], ["x3", {"k": true}, 42, 150.0],
+		["dive", {"k": true, "x": 1}, 12, 230.0], ["diveHit", {"k": true, "x": 1}, 26, 230.0], ["slip", {"k": true, "up": true, "x": 1}, 7, 330.0], ["abduct", {"k": true, "up": true}, 18, 260.0], ["zip", {"k": true, "up": true}, 27, 260.0], ["zipHit", {"k": true, "up": true}, 38, 260.0],
+		["hijack", {"j": true, "k": true}, 21, 230.0], ["took", {"j": true, "k": true}, 44, 230.0], ["copy", {"k": true, "k_held": true}, 60, 190.0], ["floor", {"k": true, "down": true}, 21, 110.0]]
 	for i in [4, 12, 18, 24, 30, 38]:
 		list.append(["fly%02d" % i, {"jump": true, "x": 1}, i, 420.0])
 	for i in [3, 7, 11, 15, 19]:
@@ -285,7 +285,7 @@ func _sylos() -> void:
 	for i in [3, 9, 15]:
 		list.append(["flung%02d" % i, {}, i, 60.0])
 	for part in list:
-		begin("sylos", "gozo" if part[0] == "copy" else "valen")
+		begin("sylos", "valen")
 		run(140)
 		var w = main.world
 		var f = w.fighters[0]
@@ -294,11 +294,14 @@ func _sylos() -> void:
 		w.next_light = 99999
 		f.pos.x = -part[3] / 2
 		w.fighters[1].pos.x = part[3] / 2
+		if part[0].begins_with("whirl"):
+			f.charges = 3
+		if part[0] in ["abduct", "zip", "zipHit"]:
+			f.again = 99
 		if part[0] == "copy":
-			w.fighters[1].last_art = "kf"
-			f.steal(w.fighters[1], 1, w)
+			f.steal(w.fighters[1], 600, w)
 			run(60)
-		if part[0] == "super":
+		if part[0] in ["hijack", "took"]:
 			f.meter = 100.0
 		if part[0] == "mend":
 			f.wounds.torso = 80.0
@@ -477,6 +480,7 @@ func _demo() -> void:
 	top.add_child(note)
 	root.add_child(top)
 	# [caption, gap, frames, [[at frame, input], ...], what to prepare]
+	main.sound.loudness(0.8)  # whatever the player chose for himself
 	var blue := {"k": true}
 	var red := {"k": true, "x": 1}
 	var fused := {"k": true, "k_held": true}
@@ -505,11 +509,14 @@ func _demo() -> void:
 	var walk := range(20, 95).map(func(i): return [i, {"x": 1, "jump": i in [20, 44]}])
 	var sylos := [
 		["Sylos  J J J: quất xích", 90.0, 110, [[15, {"j": true}], [30, {"j": true}], [46, {"j": true}]], "sylos"],
-		["K: phóng xích, chép chiêu vừa dùng của địch", 200.0, 90, [[15, blue]], "sylos valen"],
-		["Giữ K: tung chiêu đã chép", 200.0, 110, [[15, fused]], "sylos valen copy let go"],
-		["A/D+K: xích kéo địch lại gần", 230.0, 100, [[15, red]], "sylos"],
+		["Nội tại: sau mỗi chiêu, J vung xích quanh người", 80.0, 130, [[15, call_pair], [62, {"j": true}], [82, {"j": true}]], "sylos"],
+		["K: hai xích chéo chữ X, làm chậm rồi nổ", 120.0, 110, [[15, blue]], "sylos"],
+		["A/D+K: Đồ Vương, lao tới và hồi máu", 230.0, 100, [[15, red]], "sylos hurt"],
+		["W+K: Trốn. W+K lần nữa: Bắt", 420.0, 130, [[15, {"k": true, "up": true, "x": 1}], [50, {"k": true, "up": true}]], "sylos"],
+		["J+K khi đủ nộ: cướp chiêu cuối của Gozo", 230.0, 110, [[20, sky]], "sylos vsgozo"],
+		["Giữ K: tung chiêu vừa cướp", 230.0, 300, [[15, fused]], "sylos vsgozo copy let go"],
+		["Cướp chiêu cuối của Valen rồi tung lại", 160.0, 260, [[15, sky], [100, fused]], "sylos valen again"],
 		["S+K: xích đất, ghim chân hai bên", 110.0, 110, [[15, call_pair]], "sylos"],
-		["J+K khi đủ nộ: chép hai chiêu một lúc", 150.0, 130, [[20, sky]], "sylos valen"],
 		["Saku: quái vật có máu, vệ binh ghim chân địch", 150.0, 230, [[15, call_pair]], "saku near"],
 		["Quái vật bị đánh chết", 260.0, 380, [[15, call_pair]], "saku beaten"],
 		["Gozo: K đang hồi vẫn giữ K ra cầu tím", 460.0, 150, [[10, blue], [60, fused]], "gozo again"],
@@ -519,7 +526,7 @@ func _demo() -> void:
 	var new: bool = OS.get_cmdline_user_args().has("sylos")
 	for part in (gozo if old else sylos if new else saku):
 		var hero: String = "gozo" if old else part[4].get_slice(" ", 0) if part[4].get_slice(" ", 0) in ["gozo", "sylos"] else "saku"
-		begin(hero, "gozo" if part[4] == "shoots" else "valen" if part[4].contains("valen") else "valen")
+		begin(hero, "gozo" if part[4] == "shoots" or part[4].contains("vsgozo") else "valen" if part[4].contains("valen") else "valen")
 		note.text = part[0]
 		for c in part[0]:
 			if not font.has_char(c.unicode_at(0)):
@@ -550,10 +557,11 @@ func _demo() -> void:
 			w.fighters[0].meter = 100.0
 		for i in 60:
 			run(1)
-		if part[4].contains("valen"):
-			w.fighters[1].last_art = "kf"
 		if part[4].contains("copy"):
-			w.fighters[0].steal(w.fighters[1], 1, w)
+			w.fighters[0].steal(w.fighters[1], 900, w)
+		if part[4].contains("hurt"):
+			for l in w.fighters[0].LIMBS:
+				w.fighters[0].wounds[l] = 60.0
 		for i in part[2]:
 			var p := {}
 			if part[4] == "saku near" and i > 60 or part[4] == "saku beaten" and i > 50:  # the rival walks up to the guard
@@ -561,6 +569,8 @@ func _demo() -> void:
 					if b.kind == "guard" and w.fighters[1].state == "free" and absf(w.fighters[1].pos.x - b.pos.x) > 58.0:
 						w.fighters[1].pos.x = move_toward(w.fighters[1].pos.x, b.pos.x + 55.0, 4.0)
 			if part[4] == "gozo again" and i > 60 and i < 112:
+				p = {"k_held": true}
+			if part[4] == "sylos valen again" and i > 100 and i < 125:
 				p = {"k_held": true}
 			for at in part[3]:
 				if i == at[0]:

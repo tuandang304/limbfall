@@ -198,7 +198,7 @@ func tick() -> void:
 		p.vel.y += p.get("g", 0.0)
 	fx = fx.filter(func(p): return p.age < p.life)
 	for f in world.fighters:
-		var fast: bool = f.state in ["dash", "roll", "hurl"] or f.state == "hitstun" and f.vel.length() > 9.0
+		var fast: bool = f.state in ["dash", "roll", "hurl"] or f.state == "attack" and (f.move.has("slip") or f.move.has("seek") or not f.leash.is_empty()) or f.state == "hitstun" and f.vel.length() > 9.0
 		if fast and fine:
 			trail[f.id].append(f.pos)
 		if trail[f.id].size() > (6 if fast else 0):
@@ -319,8 +319,7 @@ func _react(e: Dictionary) -> void:
 			for i in 10:
 				puff(e.pos + Vector2(i * 12 - 54, -3), Vector2((i - 5) * 0.35, -1.6 - i % 3), Color("c83a4a") if i % 2 else Color("3a2434"), 20, 7)
 		"steal":
-			var above: int = fx.filter(func(p): return p.age < 5 and p.get("s", "").begins_with("TOOK")).size()
-			label(e.pos + Vector2(0, -122 - 16 * above), "TOOK " + e.name, Chains.SOUL[1], 75)
+			label(e.pos + Vector2(0, -122), "TOOK " + e.name, Chains.SOUL[1], 75)
 			fx.append({"kind": "ring", "pos": e.to + Vector2(0, -40), "vel": Vector2.ZERO, "age": 0, "life": 20, "col": Chains.SOUL[1], "r": 70.0})
 			for i in 14:  # it runs down the chain to him
 				var from: Vector2 = e.to + Vector2(0, -40) + Vector2.from_angle(i * 0.45) * 22.0
@@ -346,7 +345,10 @@ func _react(e: Dictionary) -> void:
 		"boom":
 			shake = maxf(shake, 8.0)
 			bend(e.pos, 0.4, 20)
-			fx.append({"kind": "boom", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 20, "col": Color.WHITE, "r": e.radius, "pal": HOT})
+			var links: bool = e.by == "xchain"
+			fx.append({"kind": "boom", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 20, "col": Color.WHITE, "r": e.radius, "pal": Chains.SOUL if links else HOT})
+			for i in 12 if links else 0:  # broken links
+				fx.append({"kind": "chip", "pos": e.pos, "vel": Vector2.from_angle(i * 0.53) * (4.0 + i % 3 * 1.5), "g": 0.2, "age": 0, "life": 24, "col": Chains.IRON if i % 2 else Chains.SOUL[1]})
 		"backfire":
 			shake = 17.0
 			bend(e.pos, 0.6)
@@ -373,6 +375,14 @@ func _react(e: Dictionary) -> void:
 		"slam":
 			shake = maxf(shake, 9.0)
 			fx.append({"kind": "crack", "pos": e.pos + Vector2(0, -36), "vel": Vector2.ZERO, "age": 0, "life": 20, "col": Color.WHITE})
+		"slowed": label(e.pos + Vector2(0, -112), "SLOWED", Chains.SOUL[1], 40)
+		"faded": label(e.pos + Vector2(0, -112), "IT FADED", Color("8fa8a4"), 45)
+		"charge": fx.append({"kind": "ring", "pos": e.pos + Vector2(0, -44), "vel": Vector2.ZERO, "age": 0, "life": 12, "col": Chains.SOUL[1], "r": 34.0})
+		"drain":  # life runs from them to him
+			label(e.pos + Vector2(0, -126), "HEALED", Color("7af0a0"), 50)
+			for i in 12:
+				var from: Vector2 = e.to + Vector2(0, -42) + Vector2.from_angle(i * 0.52) * 24.0
+				puff(from, (e.pos + Vector2(0, -44) - from) / 18.0, Color("7af0a0") if i % 2 else Color("e8fff0"), 18 + i % 5, 6)
 		"pinned": label(e.pos + Vector2(0, -112), "PINNED", Color("ff9a3c"), 45)
 		"cooling": label(e.pos + Vector2(0, -112), "NOT READY", Color("a8b4d8"), 22)
 		"regrow":
@@ -475,7 +485,11 @@ func _draw() -> void:
 			Chains.line(self, hand, bound, clock + a, 0.0, 3.0, 0.7)
 			Chains.cuff(self, bound, (bound - hand).normalized(), 1.0, 0.8)
 		if not f.stolen.is_empty() and not f.gone():
-			Chains.held(self, at(f), f.stolen.size(), clock + a)
+			Chains.held(self, at(f), f.stolen_left, clock + a)
+		if f.charges > 0 and not f.gone():
+			Chains.marks(self, at(f), f.charges, clock + a)
+		if f.slowed > 0 and not f.gone():
+			Chains.shackle(self, at(f), clock + a)
 	for i in world.items:
 		_limb(i, i.pos, i.turn)
 	for f in world.fighters:
@@ -527,7 +541,7 @@ func _light_up() -> void:
 	for l in world.lights:
 		_glow(l.pos + Vector2(0, -30), 100.0, Orbs.LIGHT[l.what][1], 0.5 + 0.1 * sin(clock * 0.1))
 	for s in world.shots:
-		var c: Color = {"blue": Orbs.BLUE[1], "red": Orbs.RED[1], "purple": Orbs.PURPLE[1], "cut": Color("ff5a6a"), "cross": Color("ff5a6a"), "siphon": Chains.SOUL[1], "snare": Chains.SOUL[1]}.get(s.kind, _palette(s.cls)[1])
+		var c: Color = {"blue": Orbs.BLUE[1], "red": Orbs.RED[1], "purple": Orbs.PURPLE[1], "cut": Color("ff5a6a"), "cross": Color("ff5a6a"), "xchain": Chains.SOUL[1], "siphon": Chains.SOUL[1], "snare": Chains.SOUL[1]}.get(s.kind, _palette(s.cls)[1])
 		if s.kind in ["trap", "limb", "boom", "arrow"] or s.age < s.get("arm", 0):
 			continue
 		_glow(s.pos + s.vel * (a - 1.0), 60.0 + maxf(s.size.x, s.size.y) * 0.9, c, 0.6)
@@ -665,6 +679,11 @@ func _palette(cls: String) -> Array:
 ## A crescent over the area the blow covers, so its reach is easy to read.
 func _swing(f) -> void:
 	var boxes: Array = f.melee_boxes()
+	if f.move.has("whirl") and not boxes.is_empty():
+		var hands: Dictionary = rigs[f.id].hands
+		var here := at(f)
+		Chains.whirl(self, here + Vector2(0, -44), here + hands["r" if f.lost.arm_l else "l"], here + hands["l" if f.lost.arm_r else "r"], boxes[0].size.x - 12.0, (f.st - f.move.windup) / float(f.move.active), clock + a)
+		return
 	for i in boxes.size():
 		var b := Rect2(boxes[i].position + at(f) - f.pos, boxes[i].size)
 		var dir: int = f.face if i == 0 else -f.face
@@ -672,7 +691,7 @@ func _swing(f) -> void:
 			Chains.lash(self, at(f) + rigs[f.id].hands["r" if i == 0 and not f.lost.arm_r or f.lost.arm_l else "l"], b, dir, f.move.angle, (f.st - f.move.windup) / float(f.move.active), clock + a)
 			continue
 		var u: float = (f.st - f.move.windup) / float(f.move.active)
-		var pal := _palette(f.move.cls)
+		var pal: Array = Chains.SOUL if f.move.has("seek") else _palette(f.move.cls)
 		var big := 1.0 if not f.move_id in ["throw"] else 0.6
 		for ring in 3:
 			var inner := 0.55 + ring * 0.1 + u * 0.15
@@ -735,6 +754,10 @@ func _shot(s: Dictionary) -> void:
 				draw_polyline(bolt, Color("fff0ff"), 2.5)
 			Orbs.purple(self, p, s.size.x * 0.62, clock + a)
 		"boom": pass
+		"xchain":
+			var by = world.fighters[s.owner]
+			var hands: Array = ["l", "r"].map(func(k): return at(by) + rigs[s.owner].hands[k if not by.lost["arm_" + k] else "r" if k == "l" else "l"])
+			Chains.cross(self, p, s.size, dir, minf(1.0, (s.age + a) / float(s.life)), clock + a, hands)
 		"siphon", "snare":
 			var hand: Vector2 = at(world.fighters[s.owner]) + rigs[s.owner].hands["l" if s.kind == "siphon" and not world.fighters[s.owner].lost.arm_l else "r"]
 			Chains.line(self, hand, p, clock + a, 0.0, 6.0, 1.0 if s.kind == "siphon" else 0.25)

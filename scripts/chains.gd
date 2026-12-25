@@ -58,12 +58,56 @@ static func lash(ci: CanvasItem, hand: Vector2, box: Rect2, dir: int, angle: flo
 	cuff(ci, end, (end - hand).normalized(), u, 0.5)
 
 
-## The moves he carries, one small flame each, circling him.
-static func held(ci: CanvasItem, p: Vector2, n: int, clock: float) -> void:
+## The super he carries: one flame circling him, low and flickering in its last seconds.
+static func held(ci: CanvasItem, p: Vector2, left: int, clock: float) -> void:
+	if left < 150 and int(clock) / 6 % 2 == 0:
+		return
+	var on := clock * 0.05
+	var q := p + Vector2(cos(on) * 32.0, -46.0 + sin(on) * 9.0)
+	for k in 3:
+		var r := 8.5 - k * 2.6
+		ci.draw_circle(q, r, SOUL[k])
+		ci.draw_colored_polygon(PackedVector2Array([q + Vector2(-r, 0), q + Vector2(r, 0), q + Vector2(sin(clock * 0.3) * 3.0, -r * 2.3)]), SOUL[k])
+
+
+## Marks of the passive: small shining links above the head.
+static func marks(ci: CanvasItem, p: Vector2, n: int, clock: float) -> void:
 	for i in n:
-		var on := clock * 0.05 + i * PI
-		var q := p + Vector2(cos(on) * 30.0, -44.0 + sin(on) * 9.0)
-		for k in 3:
-			var r := 6.5 - k * 2.0
-			ci.draw_circle(q, r, SOUL[k])
-			ci.draw_colored_polygon(PackedVector2Array([q + Vector2(-r, 0), q + Vector2(r, 0), q + Vector2(sin(clock * 0.3 + i) * 3.0, -r * 2.3)]), SOUL[k])
+		var q := p + Vector2((i - (n - 1) / 2.0) * 15.0, -88.0 + sin(clock * 0.1 + i) * 1.5)
+		for k in 2:
+			ci.draw_colored_polygon(PackedVector2Array([q + Vector2(0, -7 + k * 2.5), q + Vector2(6 - k * 2.2, 0), q + Vector2(0, 7 - k * 2.5), q + Vector2(-6 + k * 2.2, 0)]), INK if k == 0 else SOUL[1])
+
+
+## Both chains swung round him. u 0..1 of the active frames.
+static func whirl(ci: CanvasItem, mid: Vector2, hand_l: Vector2, hand_r: Vector2, wide: float, u: float, clock: float) -> void:
+	for i in 2:
+		var on := u * TAU * 1.25 + i * PI
+		var tail := PackedVector2Array()
+		for k in 11:
+			tail.append(mid + Vector2(cos(on - k * 0.16) * wide, sin(on - k * 0.16) * 25.0))
+		ci.draw_polyline(tail, Color(SOUL[0], 0.45), 15.0)
+		ci.draw_polyline(tail.slice(0, 7), Color(SOUL[1], 0.6), 7.0)
+		line(ci, hand_l if i == 0 else hand_r, tail[0], clock, 0.0, 4.0, 0.7)
+		cuff(ci, tail[0], Vector2.from_angle(on + PI / 2.0), 0.0, 0.8)
+
+
+## Two chains across each other, whipped out from him; where they cross it gathers, then blows. u 0..1 of its time.
+static func cross(ci: CanvasItem, p: Vector2, size: Vector2, dir: float, u: float, clock: float, hands: Array) -> void:
+	var out := minf(1.0, u * 5.0)
+	for s in [-1.0, 1.0]:
+		var from := p + Vector2(-dir * size.x * 0.55, s * size.y * 0.55)
+		var to := p + Vector2(dir * size.x * 0.55, -s * size.y * 0.55)
+		if u < 0.45:  # still in his hands
+			line(ci, hands[0 if s < 0.0 else 1], from, clock, 0.0, 3.0, 0.25)
+		line(ci, from, from.lerp(to, out), clock, 0.0, 7.0 * (1.0 - out), 0.25 + 0.75 * u)
+		cuff(ci, from.lerp(to, out), (to - from).normalized(), u, 0.3 + 0.7 * u)
+	if out < 1.0:
+		return
+	ci.draw_arc(p, lerpf(46.0, 8.0, u), 0, TAU, 28, Color(SOUL[1], 0.8 * u), 3.0)
+	ci.draw_circle(p, 4.0 + 10.0 * u, Color(SOUL[1], 0.8))
+	ci.draw_circle(p, 2.0 + 6.0 * u, SOUL[2])
+
+
+## Round the ankles of someone slowed.
+static func shackle(ci: CanvasItem, p: Vector2, clock: float) -> void:
+	line(ci, p + Vector2(-17, -7), p + Vector2(17, -7), clock, 5.0, 1.5, 0.6)
