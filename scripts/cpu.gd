@@ -6,8 +6,6 @@ extends RefCounted
 
 var me: int
 var cls := "warrior"
-var main := ""
-var sub := ""
 var d: Dictionary          ## its difficulty row in tuning.json
 var rng := RandomNumberGenerator.new()
 var seen: Array = []
@@ -15,12 +13,13 @@ var wait := 40
 var queue: Array = []      ## presses still to make: {at, press, x, up, down}
 var clock := 0
 var guard := 0
+var holding := 0           ## frames K stays down
+var hauled := 0            ## frames it has carried someone
 var judged := ""           ## the attack it already decided about
 var drift := 0
 var last_jump := 0
 var smart := false        ## plays the next exchange well; rolled once per exchange
 var broken_at := 70.0
-var want := ""             ## the class it wants in hand for the next exchange
 var closing := false      ## walking in instead of shooting
 
 
@@ -31,7 +30,7 @@ func _init(p_me: int, row: Dictionary, p_seed: int) -> void:
 
 
 static func blank() -> Dictionary:
-	return {"x": 0, "up": false, "down": false, "block": false, "jump_held": true, "j": false, "k": false, "jump": false, "dash": false, "swap": false}
+	return {"x": 0, "up": false, "down": false, "block": false, "jump_held": true, "j": false, "k": false, "k_held": false, "jump": false, "dash": false, "grab": false}
 
 
 func think(world) -> Dictionary:
@@ -40,13 +39,11 @@ func think(world) -> Dictionary:
 	var f = world.fighters[me]
 	cls = f.cls
 	broken_at = world.t.wounds.broken_at
-	main = f.me.main
-	sub = f.me.sub
 	var foe = null
 	for o in world.fighters:
 		if o.id != me and o.state != "dead" and (foe == null or o.pos.distance_to(f.pos) < foe.pos.distance_to(f.pos)):
 			foe = o
-	if foe == null or f.state == "dead":
+	if foe == null or f.gone():
 		return out
 	seen.append({"pos": foe.pos, "state": foe.state, "move": foe.move_id, "face": foe.face, "air": not foe.grounded, "damage": foe.damage, "wounds": foe.wounds.duplicate(), "lost": foe.lost.duplicate()})
 	if seen.size() > int(d.react):
@@ -56,7 +53,17 @@ func think(world) -> Dictionary:
 	var side := 1 if gap.x >= 0 else -1
 	var edge: float = world.t.stage.half_width
 	wait -= 1
+	holding = maxi(0, holding - 1)
+	out.k_held = holding > 0
 
+	if f.state == "held":  # wriggle: better rivals press faster
+		queue.clear()
+		out.j = rng.randf() < 0.04 + d.smart * 0.07
+		return out
+	if f.loaded():
+		_haul(f, side, edge, out)
+		return out
+	hauled = 0
 	if f.state == "ledge":
 		queue.clear()
 		if f.st > 8 + int(d.react) / 2:
@@ -65,6 +72,21 @@ func think(world) -> Dictionary:
 		return out
 	if absf(f.pos.x) > edge - 4 and not f.grounded or f.pos.y > 8:
 		_recover(f, out, edge)
+		return out
+
+	if f.state == "free" and not f.downed() and queue.is_empty() and _fetch(world, f, foe, out):
+		return out
+	var room: bool = absf(gap.x) > 210 or foe.state == "burst"  # time to patch up?
+	if f.state == "mend":
+		out.down = absf(foe.pos.x - f.pos.x) > 120 or foe.state == "burst"
+		out.block = out.down
+		return out
+	if room and f.state == "free" and f.can_mend() and _bad(f) and rng.randf() < 0.01 + d.smart * 0.05:
+		queue.clear()
+		out.down = true
+		out.block = true
+		return out
+	if foe.state == "burst":
 		return out
 
 	if not queue.is_empty():
@@ -86,23 +108,29 @@ func think(world) -> Dictionary:
 		var hold := signf(s.pos.x) * (edge - 70)
 		out.x = signi(int((hold - f.pos.x) / 20.0))
 		if wait <= 0 and absf(hold - f.pos.x) < 30:
-			if rng.randf() < d.smart * 0.4:
+			if rng.randf() < d.smart * 0.4 and f.ready("k"):
 				_press("k", 0, false, false, 1)
 				f.face = side
 			_rest()
 		return out
 
-	if want != "" and f.state == "free" and f.swap_cd == 0:
-		out.swap = want != f.cls
-		want = ""
+	if f.state == "free" and f.grounded and f.able("arm") and not f.downed():
+		var got: Dictionary = world.in_reach(f)
+		if got.has("foe") and rng.randf() < 0.1 + d.smart * 0.4 or got.has("item") and absf(gap.x) > 160 and rng.randf() < 0.02:
+			out.grab = true
+			return out
 	if wait <= 0 and f.state == "free" and _attack(f, s, gap, side):
 		_rest()
 		return out
 
 	# spacing: each class likes its own distance
 	var like: float = {"warrior": 46.0, "archer": 130.0, "mage": 150.0}[f.cls]
-	if closing or s.damage > 110:
+	if closing or s.damage > 110 or foe.bad_leg() or not f.can_use("k"):
 		like = 44.0
+	elif not f.ready("k"):  # nothing to shoot yet: come closer
+		like -= 50.0 if f.cls != "warrior" else 0.0
+	elif f.me.has("own"):  # fists first, orbs in between
+		like = 95.0
 	if clock % 40 == 0:
 		drift = rng.randi_range(-1, 1)
 	var dist := absf(gap.x)
@@ -114,7 +142,8 @@ func think(world) -> Dictionary:
 		out.x = drift if absf(f.pos.x + drift * 40) < edge - 30 else 0
 	if out.x != 0 and absf(f.pos.x + out.x * 22) > edge - 6 and f.pos.y > -40:
 		out.x = 0
-	if gap.y < -60 and dist < 130 and clock - last_jump > 34 and f.state == "free":
+	if gap.y < -60 and dist < 130 and (f.can_use("ju") or s.pos.y < -90 and not s.air) and clock - last_jump > 34 and f.state == "free" \
+			and (not s.air or rng.randf() < 0.12):  # two rivals leaping at each other in step never meet
 		out.jump = true
 		last_jump = clock
 	elif f.plat[1] < 0.0 and f.grounded and gap.y > 50 and clock - last_jump > 20:
@@ -131,8 +160,6 @@ func _rest() -> void:
 	wait = int(d.cooldown * rng.randf_range(0.55, 1.35))
 	smart = rng.randf() < d.smart
 	closing = rng.randf() > {"warrior": 0.18, "archer": 0.5, "mage": 0.5}[cls]
-	if sub != "" and rng.randf() < 0.3:
-		want = sub if cls == main else main
 
 
 func _press(btn: String, x: int, up: bool, down: bool, delay := 1, also := "") -> void:
@@ -156,6 +183,20 @@ func _recover(f, out: Dictionary, edge: float) -> void:
 		out.k = true
 
 
+## Someone or something in the hands: carry a fighter to the nearer edge, throw a limb at once.
+func _haul(f, side: int, edge: float, out: Dictionary) -> void:
+	queue.clear()
+	var way := 1 if f.pos.x >= 0 else -1
+	if f.holds < 0:
+		out.x = side
+		out.grab = f.state == "free"
+		return
+	out.x = way
+	hauled += 1
+	if f.state == "free" and (absf(f.pos.x) > edge - 60 or hauled > 95):
+		out.grab = true
+
+
 func _defend(world, f, s: Dictionary, gap: Vector2, side: int, out: Dictionary) -> bool:
 	if guard > 0:
 		guard -= 1
@@ -175,7 +216,7 @@ func _defend(world, f, s: Dictionary, gap: Vector2, side: int, out: Dictionary) 
 	if threat == judged:
 		return false
 	judged = threat
-	if not f.grounded or f.state != "free" or rng.randf() > d.block:
+	if not f.grounded or f.state != "free" or not f.can_guard() or rng.randf() > d.block:
 		return false
 	guard = rng.randi_range(12, 24)
 	out.block = true
@@ -184,11 +225,11 @@ func _defend(world, f, s: Dictionary, gap: Vector2, side: int, out: Dictionary) 
 
 func _attack(f, s: Dictionary, gap: Vector2, side: int) -> bool:
 	var dist := absf(gap.x)
-	if f.meter >= 100.0 and dist < 170 and absf(gap.y) < 60 and smart:
+	if f.meter >= 100.0 and dist < 170 and absf(gap.y) < 60 and smart and f.can_use("super"):
 		_press("j", side, false, false, 1, "k")
 		return true
 	if gap.y < -50:
-		if dist < 50:
+		if dist < 50 and f.can_use("ju"):
 			_press("j" if rng.randf() < 0.65 or not f.grounded else "k", 0, true, false)
 			return true
 		return false
@@ -197,22 +238,25 @@ func _attack(f, s: Dictionary, gap: Vector2, side: int) -> bool:
 			_press("j", 0, false, true)
 			return true
 		if dist < 70:
-			_press("j", side, false, false)
+			_press("j", side, false, not f.can_use("ja"))
 			return true
 		return false
 	if smart:  # cut a red limb, or finish a worn-out foe
 		var arm := _red(s, "arm")
 		var leg := _red(s, "leg")
-		var reach: float = {"warrior": 130.0, "archer": 330.0, "mage": 240.0}[f.cls]
+		var reach := _reach(f, "kf")
 		if arm and dist < reach:
 			_press("k", side, false, false)
 			return true
-		if leg and dist < (90.0 if f.cls != "mage" else 125.0):
+		if leg and dist < _reach(f, "kd"):
 			_press("k", side, false, true)
 			return true
 		if s.damage > 95 and dist < reach * 0.8 and rng.randf() < 0.5:
 			_press("k", side, false, false)
 			return true
+	if dist < 66 and not f.can_use("j1"):  # no weapon arm: whatever is left
+		_press("j", side, false, true)
+		return true
 	if dist < 66:
 		var r := rng.randf()
 		if s.state == "block" and rng.randf() < 0.5 and f.can_throw():
@@ -242,14 +286,54 @@ func _attack(f, s: Dictionary, gap: Vector2, side: int) -> bool:
 	if dist < 110 and rng.randf() < 0.55:
 		_press("j", side, false, false)
 		return true
-	if not closing and dist > 90 and absf(gap.y) < 45:
-		if f.cls == "archer" and rng.randf() < 0.2:
+	if f.cfg.moves.has("kp") and f.ready("kp") and f.ready("k") and dist > 110 and absf(gap.y) < 60 and rng.randf() < 0.3 + d.smart * 0.5:
+		f.face = side
+		holding = 46 + rng.randi_range(0, 30) if rng.randf() < 0.6 + d.smart * 0.4 else 130  # a weak rival forgets to let go
+		_press("k", 0, false, false)
+		return true
+	if not closing and f.ready("k") and dist > 90 and absf(gap.y) < 45:
+		if f.cls == "archer" and f.ready("kd") and rng.randf() < 0.2:
 			_press("k", 0, false, true)
 		else:
 			f.face = side
 			_press("k", 0, false, false)
 		return true
 	return false
+
+
+## How far away a cutting move still lands; 0 when the part it is done with is gone.
+func _reach(f, m: String) -> float:
+	if not f.ready(m):
+		return 0.0
+	return {"warrior": {"kf": 130.0, "kd": 90.0}, "archer": {"kf": 330.0, "kd": 90.0}, "mage": {"kf": 240.0, "kd": 125.0}}[f.cfg.moves[m].cls][m]
+
+
+## Go and take an upgrade light, unless the foe is in the way.
+func _fetch(world, f, foe, out: Dictionary) -> bool:
+	var best = null
+	for l in world.lights:
+		if f.wants(l.what) and (best == null or l.pos.distance_to(f.pos) < best.pos.distance_to(f.pos)):
+			best = l
+	if best == null or not f.able("arm") or absf(foe.pos.x - f.pos.x) < 75 and foe.state != "burst" and rng.randf() > d.smart * 0.5:
+		return false
+	var to: Vector2 = best.pos - f.pos
+	if world._near(f, best.pos) and f.grounded:
+		out.grab = true
+		return true
+	out.x = signi(int(to.x / 14.0))
+	if to.y < -50 and absf(to.x) < 120 and best.still and clock - last_jump > 26:
+		out.jump = true
+		last_jump = clock
+	elif to.y > 50 and f.plat[1] < 0.0 and f.grounded and absf(to.x) < 90 and clock - last_jump > 20:
+		out.down = true
+		out.jump = true
+		last_jump = clock
+	return true
+
+
+## Hurt enough to stop and heal?
+func _bad(f) -> bool:
+	return f.LIMBS.any(func(l): return f.mender.regrow > 0 if f.lost[l] else f.wounds[l] >= 55.0)
 
 
 func _red(s: Dictionary, part: String) -> bool:

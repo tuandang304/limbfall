@@ -3,6 +3,7 @@
 # Date: 2026-12-25
 extends SceneTree
 ## Run: godot --headless --path . -s tests/test_rules.gd
+## Faster, all five at once: add -- rules | warrior | archer | mage | levels
 
 const World := preload("res://scripts/world.gd")
 const Cpu := preload("res://scripts/cpu.gd")
@@ -24,6 +25,8 @@ func duel(a := "warrior", b := "warrior", gap := 40.0):
 	var w = World.new(t, [WHO[a], WHO[b]])
 	w.fighters[0].pos.x = -gap / 2
 	w.fighters[1].pos.x = gap / 2
+	for f in w.fighters:  # these tests are about the full move sets
+		f.gain("might")
 	return w
 
 
@@ -34,7 +37,7 @@ func play(w, n: int, p := {}, q := {}) -> void:
 		for src in [p, q]:
 			var inp: Dictionary = Cpu.blank()
 			for k in src:
-				if i == 0 or k in ["x", "up", "down", "block"]:
+				if i == 0 or k in ["x", "up", "down", "block", "k_held"]:
 					inp[k] = src[k]
 			ins.append(inp)
 		w.step(ins)
@@ -42,21 +45,38 @@ func play(w, n: int, p := {}, q := {}) -> void:
 
 func _init() -> void:
 	t = JSON.parse_string(FileAccess.get_file_as_string("res://tuning.json"))
+	var only: Array = OS.get_cmdline_user_args()  # none = everything
+	if only.is_empty() or only[0] == "rules":
+		var stray: float = t.global.stray
+		t.global.stray = 0.0  # these tests aim at one body part
+		for c in CLASSES:
+			var moves: Dictionary = t.classes[c].moves
+			check(moves.size() == 14, c + " has 14 moves")
+			for m in moves:
+				check(moves[m].has("box") or moves[m].has("shot"), "%s %s can hit" % [c, m])
+			for part in ["arm", "leg"]:
+				check(moves.values().any(func(m): return m.get("sever", "") == part), "%s can cut a %s" % [c, part])
+			_moves(c)
+			_recovery(c)
+		_wounds()
+		_guard()
+		_second_class()
+		_missing()
+		_lifting()
+		_footing()
+		_lives()
+		_cooldowns()
+		_destroyed()
+		_healing()
+		_upgrades()
+		_orbs()
+		t.global.stray = stray
+		_straying()
 	for c in CLASSES:
-		var moves: Dictionary = t.classes[c].moves
-		check(moves.size() == 14, c + " has 14 moves")
-		for m in moves:
-			check(moves[m].has("box") or moves[m].has("shot"), "%s %s can hit" % [c, m])
-		for part in ["arm", "leg"]:
-			check(moves.values().any(func(m): return m.get("sever", "") == part), "%s can cut a %s" % [c, part])
-		_moves(c)
-		_recovery(c)
-	_wounds()
-	_guard()
-	_second_class()
-	_footing()
-	_lives()
-	_fights()
+		if only.is_empty() or only[0] == c:
+			_fights(c)
+	if only.is_empty() or only[0] == "levels":
+		_levels()
 	print("%d checks, %d failed" % [checks, fails])
 	quit(1 if fails else 0)
 
@@ -66,15 +86,16 @@ func _moves(c: String) -> void:
 		"k": {"k": true}, "kf": {"k": true, "x": 1}, "ku": {"k": true, "up": true, "jump": true}, "kd": {"k": true, "down": true}}
 	for m in keys:
 		var w = duel(c, "warrior", 60.0 if m != "ku" and m != "ju" else 26.0)
-		if c == "mage" and m == "kd":
+		var kind: String = w.fighters[0].cfg.moves[m].cls  # some moves come from the second class
+		if kind == "mage" and m == "kd":
 			w.fighters[1].pos.x = w.fighters[0].pos.x + 104
-		if c == "archer" and m == "ku":  # shoots down and forward from the air
+		if kind == "archer" and m == "ku":  # shoots down and forward from the air
 			w.fighters[0].pos = Vector2(-60, -60)
 			w.fighters[0].grounded = false
 		play(w, 2, keys[m])
 		check(w.fighters[0].move_id == m, "%s keys give %s, got '%s'" % [c, m, w.fighters[0].move_id])
 		play(w, 58, {})
-		check(w.fighters[1].damage > 0 or (c == "mage" and m == "ku"), "%s %s lands" % [c, m])
+		check(w.fighters[1].damage > 0 or (kind == "mage" and m == "ku"), "%s %s lands" % [c, m])
 	var w2 = duel(c)
 	w2.fighters[0].meter = 100.0
 	play(w2, 2, {"j": true})
@@ -91,7 +112,7 @@ func _recovery(c: String) -> void:
 	for side in [-1, 1]:
 		var w = duel(c)
 		var brain = Cpu.new(0, t.cpu.hard, 1)
-		w.fighters[0].pos = Vector2(side * 590.0, 10.0)
+		w.fighters[0].pos = Vector2(side * (t.stage.half_width + 120.0), 10.0)
 		w.fighters[0].grounded = false
 		w.fighters[1].pos.x = 0
 		for i in 260:
@@ -123,7 +144,7 @@ func _wounds() -> void:
 	for l in f.LIMBS:
 		f.lost[l] = l.begins_with("arm") or l.begins_with("leg")
 	f.damage = 900.0
-	check(f.power() >= t.wounds.min_power and f.speed_mult() > 0.3 and f.jump_mult() > 0.5, "a wreck can still fight")
+	check(f.power() >= t.wounds.min_power and f.speed_mult() >= 0.3 and f.jump_mult() > 0.5, "a wreck can still fight")
 	check(f.pick_limb("arm") == "torso", "no arms left: the torso takes it")
 
 
@@ -167,22 +188,352 @@ func _lives() -> void:
 	check(w.over and w.winner == 0 and f.state == "dead", "three falls end the match")
 
 
+## A shot cannot be repeated until its time is up; melee can.
+func _cooldowns() -> void:
+	for c in CLASSES:
+		for m in ["k", "kf", "kd"]:
+			var row: Dictionary = t.classes[c].moves[m]
+			check(row.has("shot") == row.has("cooldown"), "%s %s: every shot, and only a shot, has a cooldown" % [c, m])
+	var w = duel("mage", "warrior", 500.0)
+	var wait: int = int(t.classes.mage.moves.k.cooldown)
+	var at := []
+	for i in wait * 2 + 40:
+		play(w, 1, {"k": true})
+		at.append_array(w.events.filter(func(e): return e.kind == "move").map(func(_e): return i))
+		w.events.clear()
+	check(at.size() == 3 and at[1] - at[0] >= wait, "mashing K fires once per cooldown, at frames %s" % [at])
+	w = duel("mage", "warrior", 500.0)
+	play(w, 60, {"k": true})
+	play(w, 2, {"k": true, "x": 1})
+	check(w.fighters[0].move_id == "kf", "another special is still free")
+	w = duel("mage", "warrior", 500.0)
+	w.fighters[0].meter = 100.0
+	play(w, 2, {"k": true})
+	play(w, 2, {"j": true})
+	check(w.fighters[0].move_id == "super" and w.fighters[0].cool.get("k", 0) == 0, "K turned into the super costs no cooldown")
+
+
+## A worn-out torso or head is a life, whatever the limbs are like.
+func _destroyed() -> void:
+	for c in [["torso", "warrior", "j1", "cleave"], ["torso", "mage", "k", "blast"], ["head", "archer", "ju", "blast"]]:
+		var w = duel()
+		var f = w.fighters[1]
+		f.wounds[c[0]] = 99.9
+		var m: Dictionary = w.fighters[0].cfg.moves[c[2]] if c[1] == "warrior" else t.classes[c[1]].moves[c[2]]
+		f.take_hit(m, c[2], 1, 1.0, w)
+		var ko: Array = w.events.filter(func(e): return e.kind == "ko")
+		check(f.lives == 2 and f.state == "burst" and ko.size() == 1 and ko[0].how == c[3], "%s gone by a %s: %s" % [c[0], c[1], ko])
+		check(w.items.size() == (2 if c[3] == "cleave" else 5), "the pieces lie around: %d" % w.items.size())
+		check(f.take_hit(m, c[2], 1, 1.0, w) == "none", "nothing left to hit")
+		play(w, int(t.global.burst_frames) + 1)
+		check(f.state == "free" and f.wounds.torso == 0.0 and f.lives == 2 and f.invuln > 0, "then a whole new body")
+	var w = duel()
+	w.fighters[1].lives = 1
+	w.fighters[1].wounds.torso = 99.9
+	w.fighters[1].take_hit(t.classes.mage.moves.k, "k", 1, 1.0, w)
+	play(w, 1)
+	check(w.over and w.winner == 0 and w.fighters[1].state == "dead", "the last life can go that way too")
+	w = duel()
+	w.fighters[1].wounds.leg_l = 90.0
+	w.fighters[1].wounds.leg_r = 90.0
+	play(w, 40, {"grab": true})
+	w.fighters[0].wounds.torso = 99.9
+	w.fighters[0].take_hit(t.classes.mage.moves.k, "k", 1, 1.0, w)
+	play(w, 1)
+	check(w.fighters[1].state != "held" and w.fighters[0].holds == -1, "a carrier blown apart drops the carried")
+	var need := {}
+	for part in ["torso", "arm_l"]:
+		w = duel()
+		var n := 0
+		while w.fighters[1].wounds[part] < 100.0 and n < 500 and w.fighters[1].lives == 3:
+			w.fighters[1].take_hit({"dmg": 1.0, "kb": 1.0, "angle": 20, "part": part.get_slice("_", 0)}, "x", 1, 1.0, w)
+			w.fighters[1].wounds.arm_r = 0.0
+			w.fighters[1].wounds[part] = maxf(w.fighters[1].wounds[part], 0.0)
+			n += 1
+		need[part] = n
+	check(need.torso > need.arm_l * 1.6, "the torso takes far more than an arm: %s" % need)
+
+
+func _healing() -> void:
+	var rates := {}
+	for who in t.fighters:
+		var w = World.new(t, [who, "bram"])
+		var f = w.fighters[0]
+		for l in ["torso", "arm_l", "leg_r"]:
+			f.wounds[l] = 80.0
+		f.lost.arm_r = true
+		play(w, int(f.mender.max) + 5, {"block": true, "down": true})
+		rates[who] = f.mender.rate
+		check(f.wounds.torso < 80.0 and f.mend_cd > 0 and f.state != "mend", "%s heals with S+L, then has to wait" % who)
+		check(f.lost.arm_r == (f.me.main != "mage"), "%s grows an arm back: %s" % [who, not f.lost.arm_r])
+		var left: float = f.wounds.torso
+		play(w, 40)
+		play(w, 60, {"block": true, "down": true})
+		check(f.wounds.torso == left, "%s cannot heal again at once" % who)
+	check(rates.values().all(func(r): return rates.values().count(r) <= 3) and rates.orrin == rates.values().max() and rates.bram == rates.values().min(), "each heals at their own speed: %s" % rates)
+	var w = duel()
+	play(w, 30, {"block": true, "down": true})
+	check(w.fighters[0].state == "block", "with nothing to heal S+L just blocks")
+	w = duel()
+	w.fighters[0].wounds.torso = 60.0
+	play(w, 60, {"block": true, "down": true})
+	check(w.fighters[0].state == "mend", "healing takes a while")
+	w.fighters[0].take_hit(t.classes.warrior.moves.j1, "j1", 1, 1.0, w)
+	play(w, 1, {"block": true, "down": true})
+	check(w.fighters[0].state == "hitstun" and w.fighters[0].mend_cd > 0, "a hit breaks it off")
+	w = duel()
+	w.fighters[0].wounds.torso = 60.0
+	play(w, 60, {"block": true, "down": true})
+	play(w, 2, {})
+	check(w.fighters[0].state == "free", "letting go stops it")
+
+
+func _upgrades() -> void:
+	var w = World.new(t, ["bram", "orrin"])
+	var f = w.fighters[0]
+	check(f.bare() and not f.can_use("k") and not f.can_use("super") and f.can_use("j1") and f.can_guard(), "a fight starts bare-handed: fists and a weak guard")
+	play(w, 420)
+	check(w.lights.size() == 2 and w.lights.all(func(l): return l.what == "might" and l.still), "a power light each lands first: %s" % [w.lights])
+	for level in [1, 2]:
+		w.lights = [{"n": 90 + level, "what": "might", "pos": f.pos + Vector2(30, 0), "age": 0, "still": true}]
+		play(w, 40, {"grab": true})
+		check(f.might == level and w.lights.is_empty(), "the grab key takes power %d" % level)
+	check(f.cfg.moves.k.name == "GREAT WAVE" and t.classes.warrior.moves.k.name == "BLADE WAVE", "power 2 makes K stronger, for this fighter only")
+	w.lights = [{"n": 99, "what": "might", "pos": f.pos, "age": 0, "still": true}]
+	play(w, 40, {"grab": true})
+	check(w.lights.size() == 1 and f.might == 2, "a full fighter leaves the light")
+	f.gain("armor")
+	f.gain("armor")
+	var jab: Dictionary = t.classes.mage.moves.j1
+	f.take_hit(jab, "j1", 1, 1.0, w)
+	check(f.damage == 0.0 and f.shell_cd > 0, "the shell eats one hit")
+	f.take_hit(jab, "j1", 1, 1.0, w)
+	check(is_equal_approx(f.damage, jab.dmg * t.lights.dmg_taken), "the next lands, softened by the armour: %s" % f.damage)
+	f.shell_cd = 1
+	play(w, 2)
+	check(f.shell_cd == 0, "the shell comes back")
+	f.pos = Vector2(3000, 0)
+	f.grounded = false
+	play(w, 1)
+	check(f.lives == 2 and f.might == 1 and f.armor == 1, "a lost life takes one level of each")
+	for who in t.fighters:
+		w = World.new(t, [who, "bram"])
+		w.fighters[0].gain("might")
+		w.fighters[0].gain("might")
+		w.fighters[1].pos.x = w.fighters[0].pos.x + 200
+		play(w, 90, {"k": true})
+		check(w.fighters[1].damage > 0.0, who + "'s K at power 2 lands")
+		if who == "torv":
+			check(w.events.any(func(e): return e.kind == "pinned"), "Torv's arrow pins")
+
+
+func _gozo(level: int, gap := 260.0):
+	var w = World.new(t, ["gozo", "bram"])
+	for i in level:
+		w.fighters[0].gain("might")
+	w.fighters[0].pos.x = -gap / 2
+	w.fighters[1].pos.x = gap / 2
+	return w
+
+
+func _orbs() -> void:
+	var w = _gozo(1)
+	check(w.fighters[0].bare() and w.fighters[0].can_use("k") and not w.fighters[0].can_use("kp"), "Gozo stays bare-handed; purple needs power 2")
+	var x: float = w.fighters[1].pos.x
+	play(w, 34, {"k": true})
+	check(w.fighters[1].damage == 0.0 and w.fighters[1].pos.x < x - 8.0, "the blue orb draws a fighter in before it touches: %.0f px" % (x - w.fighters[1].pos.x))
+	var held = _gozo(1)
+	play(held, 34, {"k": true}, {"block": true})
+	check(x - held.fighters[1].pos.x < (x - w.fighters[1].pos.x) * 0.6, "blocking holds against it")
+	w = _gozo(1, 120.0)
+	x = w.fighters[1].pos.x
+	play(w, 60, {"k": true, "x": 1})
+	check(w.fighters[0].move_id != "k" and w.fighters[1].pos.x > x + 80.0, "the red orb drives them away: %.0f px" % (w.fighters[1].pos.x - x))
+	check(w.fighters[1].pos.y == 0.0, "along the ground")
+	var ends := []
+	for hurt in [false, true]:
+		w = _gozo(1)
+		var f = w.fighters[1]
+		f.pos.x = t.stage.half_width - 6
+		if hurt:
+			f.wounds.leg_l = 90.0
+		for i in 30:
+			f.shove = Vector2(5, 0)
+			play(w, 1)
+		ends.append(f.pos.x > t.stage.half_width)
+	check(ends == [false, true], "at the edge sound legs hold against a push, a broken one does not: %s" % [ends])
+	w = _gozo(2)
+	play(w, 5, {"k": true, "k_held": true})
+	play(w, 30)
+	check(w.shots.size() == 1 and w.shots[0].kind == "blue", "a tap at power 2 is still the blue orb")
+	w = _gozo(2)
+	play(w, 60, {"k": true, "k_held": true})
+	check(w.fighters[0].move_id == "kp" and w.shots.is_empty(), "K held joins red and blue")
+	play(w, 6)
+	check(w.shots.size() == 1 and w.shots[0].kind == "purple" and w.fighters[0].damage == 0.0, "let go: the purple orb flies")
+	play(w, 120)
+	check(w.fighters[1].damage >= t.fighters.gozo.own.kp.dmg * 0.8 and w.fighters[0].cool.kp > 0, "and hits hard, once: %.0f" % w.fighters[1].damage)
+	w = _gozo(2, 500.0)
+	play(w, 160, {"k": true, "k_held": true})
+	check(w.shots.is_empty() and w.fighters[0].damage > 0.0 and w.fighters[0].wounds.arm_r > 40.0, "held too long it goes off in Gozo's hands")
+	w = _gozo(2)
+	w.fighters[0].lost.arm_l = true
+	play(w, 60, {"k": true, "k_held": true})
+	check(w.fighters[0].move_id != "kp", "one arm cannot join them")
+	w = _gozo(2, 500.0)
+	w.fighters[0].wounds.torso = 70.0
+	w.fighters[0].lost.arm_l = true
+	w.fighters[0].lost.leg_r = true
+	play(w, 12, {"block": true, "down": true})
+	check(w.fighters[0].wounds.torso <= 70.0 - t.fighters.gozo.peak.mend.surge and not w.fighters[0].lost.arm_l and not w.fighters[0].lost.leg_r and w.fighters[0].mend_cd > 1000, "S+L at power 2 heals and regrows at once, then a long wait")
+
+
+func _straying() -> void:
+	var seen := {}
+	for i in 400:
+		var w = World.new(t, ["bram", "bram"], i)
+		w.fighters[1].take_hit(t.classes.warrior.moves.jd, "jd", 1, 1.0, w)
+		for l in w.fighters[1].LIMBS:
+			if w.fighters[1].wounds[l] > 0.0:
+				var part: String = l.get_slice("_", 0)
+				seen[part] = seen.get(part, 0) + 1
+	var off: float = 1.0 - seen.leg / 400.0
+	check(absf(off - t.global.stray) < 0.07 and seen.size() == 3, "a low blow sometimes lands elsewhere: %s" % seen)
+	for i in 60:
+		var w = World.new(t, ["bram", "bram"], i)
+		w.fighters[1].wounds.arm_l = 90.0
+		w.fighters[1].take_hit(t.classes.warrior.moves.kf, "kf", 1, 1.0, w)
+		if not w.fighters[1].lost.arm_l:
+			check(false, "a cut on a broken arm never strays, seed %d" % i)
+
+
 func _second_class() -> void:
 	for p in t.fighters:
 		var row: Dictionary = t.fighters[p]
 		check(t.classes.has(row.main) and row.sub != row.main and (row.sub == "" or t.classes.has(row.sub)), p + " has a main class and at most one other")
-	var w = World.new(t, ["valen", "bram"])
+	var w = World.new(t, ["valen", "orrin"])
+	for f in w.fighters:
+		f.gain("might")
+	var kit: Dictionary = w.fighters[0].cfg.moves
+	check(kit.j1.name == "SLASH" and kit.k.name == "FIREBALL", "a battle mage has the blade and the fire in one move set")
+	check(w.fighters[1].cfg.moves.values().all(func(m): return m.cls == "mage"), "a fighter with one class has only that class's moves")
+	check(t.classes.mage.moves.j1.name == "STAFF POKE", "building a move set leaves the class itself alone")
+
+
+## What each lost or hurt part takes away.
+func _missing() -> void:
+	for gone in [["arm_r", false, true], ["arm_l", true, false]]:
+		var w = duel()
+		var f = w.fighters[0]
+		f.lost[gone[0]] = true
+		play(w, 2, {"j": true})
+		check((f.state == "attack") == gone[1], "warrior without %s: normal attack %s" % [gone[0], gone[1]])
+		play(w, 60)
+		play(w, 3, {"block": true})
+		check((f.state == "block") == gone[2], "warrior without %s: block %s" % [gone[0], gone[2]])
+	var w = duel()
+	w.fighters[0].lost.arm_r = true
+	play(w, 2, {"j": true, "down": true})
+	check(w.fighters[0].move_id == "kick", "without the weapon arm S+J is a kick")
+	play(w, 30)
+	check(w.fighters[1].damage > 0.0, "and it lands")
+	w = duel("archer", "warrior", 200.0)
+	w.fighters[0].lost.arm_l = true
+	play(w, 2, {"k": true})
+	check(w.fighters[0].state == "free" and w.shots.is_empty(), "a bow needs both arms")
+	w = duel("mage", "warrior", 200.0)
+	w.fighters[0].lost.arm_r = true
+	play(w, 2, {"k": true})
+	check(w.fighters[0].move_id == "k", "a mage still casts with the other hand")
+	w = duel("mage")
+	w.fighters[0].lost.arm_r = true
+	w.fighters[0].lost.arm_l = true
+	w.fighters[0].meter = 100.0
+	play(w, 2, {"j": true, "k": true})
+	check(w.fighters[0].meter == 100.0 and w.fighters[0].state == "free", "a super that cannot be done costs nothing")
+	var slow := []
+	for hurt in [0.0, 80.0]:
+		w = duel("warrior", "warrior", 600.0)
+		w.fighters[0].wounds.head = hurt
+		play(w, 2, {"j": true})
+		var n := 0
+		while w.fighters[0].state == "attack":
+			play(w, 1)
+			n += 1
+		slow.append(n)
+	check(slow[1] > slow[0] * 1.15, "a broken head slows attacks: %s frames" % [slow])
+	var fall := []
+	for down in [false, true]:
+		w = duel()
+		w.fighters[0].pos.y = -700.0
+		w.fighters[0].grounded = false
+		play(w, 40, {"down": down})
+		fall.append(w.fighters[0].pos.y)
+	check(fall[0] == fall[1], "S does not speed up a fall")
+	w.fighters[0].me.fast_fall = true
+	w.fighters[0].pos.y = -700.0
+	w.fighters[0].grounded = false
+	w.fighters[0].vel.y = 0.0
+	play(w, 40, {"down": true})
+	w.fighters[0].me.fast_fall = false
+	check(w.fighters[0].pos.y > fall[0], "unless that fighter has fast_fall")
+	var kb := []
+	for hurt in [false, true]:
+		w = duel()
+		if hurt:
+			w.fighters[1].damage = 200.0
+			for l in w.fighters[1].LIMBS:
+				w.fighters[1].wounds[l] = 60.0
+		w.fighters[1].take_hit(t.classes.warrior.moves.j3, "j3", 1, 1.0, w)
+		kb.append(w.fighters[1].vel.length())
+	check(is_equal_approx(kb[0], kb[1]), "a battered fighter flies no further: %s" % [kb])
+
+
+func _lifting() -> void:
+	var w = duel()
 	var f = w.fighters[0]
-	check(f.cls == "mage", "a fighter starts in the main class")
-	var full: float = f.power()
-	play(w, 2, {"swap": true})
-	check(f.cls == "warrior" and f.power() < full, "swap gives the second class, a little softer")
-	f.pos.x = w.fighters[1].pos.x - 40
-	play(w, 2, {"j": true})
-	check(f.move.name == "SLASH", "J is now the second class's move")
-	play(w, 60)
-	play(w, 2, {"swap": true})
-	check(f.cls == "mage", "swap goes back")
+	var d = w.fighters[1]
+	play(w, 30, {"grab": true})
+	check(f.holds == -1, "a sound rival cannot be lifted")
+	d.wounds.leg_l = 90.0
+	d.wounds.leg_r = 90.0
+	play(w, 32, {"grab": true})
+	check(d.state == "held" and d.pos.y < f.pos.y - 50, "a rival with two broken legs is lifted overhead")
+	f.pos.x = t.stage.half_width - 40
+	play(w, 60, {"grab": true, "x": 1})
+	check(d.held_by == -1 and f.holds == -1 and d.pos.x > t.stage.half_width, "and thrown off the stage, at %s" % d.pos)
+	for mash in [false, true]:
+		w = duel()
+		w.fighters[1].wounds.leg_l = 90.0
+		w.fighters[1].wounds.leg_r = 90.0
+		play(w, 32, {"grab": true})
+		var n := 0
+		while w.fighters[1].state == "held" and n < 400:
+			play(w, 1, {}, {"j": mash and n % 8 == 0})
+			n += 1
+		check(n < (90 if mash else 200) and (mash or n > 120), "held for %d frames, mashing %s" % [n, mash])
+	w = duel()
+	w.fighters[1].wounds.leg_l = 90.0
+	w.fighters[1].wounds.leg_r = 90.0
+	play(w, 32, {"grab": true})
+	w.fighters[0].take_hit(t.classes.warrior.moves.j3, "j3", 1, 1.0, w)
+	play(w, 1)
+	check(w.fighters[1].state != "held" and w.fighters[0].holds == -1, "a hit on the carrier frees the carried")
+	w = duel("warrior", "warrior", 300.0)
+	w.fighters[1].wounds.arm_l = 90.0
+	w.fighters[1].take_hit(t.classes.warrior.moves.kf, "kf", 1, 1.0, w)
+	check(w.items.size() == 1, "a cut arm falls to the stage")
+	play(w, 200)
+	check(w.items.size() == 1 and w.items[0].still, "and stays there")
+	w.fighters[0].pos = w.items[0].pos
+	w.fighters[1].pos = w.items[0].pos + Vector2(120, 0)
+	w.fighters[1].vel = Vector2.ZERO
+	w.fighters[0].grounded = true
+	play(w, 32, {"grab": true})
+	check(not w.fighters[0].item.is_empty() and w.items.is_empty(), "the grab key picks it up")
+	var before: float = w.fighters[1].damage
+	play(w, 60, {"grab": true, "x": 1})
+	check(w.fighters[1].damage > before and w.items.size() == 1, "and throws it: it hits and drops back to the stage")
 
 
 ## The heart of it: the same light hit, on a sound and on a broken fighter, at the edge.
@@ -238,24 +589,26 @@ func _footing() -> void:
 	check(h.state != "ledge", "no arms, no ledge")
 
 
-func _fights() -> void:
+func _fights(a: String) -> void:
 	var wins := {}
 	var frames := []
 	var cuts := 0
 	var falls := 0
-	for a in CLASSES:
-		for b in CLASSES:
-			for s in 2:
-				var r := _fight(WHO[a], WHO[b], "normal", "normal", s * 7 + 1)
-				frames.append(r.frames)
-				cuts += r.cuts
-				falls += r.falls
-				check(r.over, "%s v %s seed %d ends" % [a, b, s])
-				if a != b and r.winner >= 0:
-					var k: String = [a, b][r.winner]
-					wins[k] = wins.get(k, 0) + 1
+	for b in CLASSES:
+		for s in 2:
+			var r := _fight(WHO[a], WHO[b], "normal", "normal", s * 7 + 1)
+			frames.append(r.frames)
+			cuts += r.cuts
+			falls += r.falls
+			check(r.over, "%s v %s seed %d ends" % [a, b, s])
+			if a != b and r.winner >= 0:
+				var k: String = [a, b][r.winner]
+				wins[k] = wins.get(k, 0) + 1
 	frames.sort()
-	print("18 CPU fights: %d s shortest, %d s middle, %d s longest; %d limbs cut, %d lives lost; wins %s" % [frames[0] / 60, frames[9] / 60, frames[-1] / 60, cuts, falls, wins])
+	print(a, " in 6 CPU fights: %d s shortest, %d s middle, %d s longest; %d limbs cut, %d lives lost; wins %s" % [frames[0] / 60, frames[3] / 60, frames[-1] / 60, cuts, falls, wins])
+
+
+func _levels() -> void:
 	var hard := 0
 	var normal := 0
 	for s in 12:
@@ -266,7 +619,7 @@ func _fights() -> void:
 
 
 func _fight(a: String, b: String, da: String, db: String, s: int) -> Dictionary:
-	var w = World.new(t, [a, b])
+	var w = World.new(t, [a, b], s)
 	var ca = Cpu.new(0, t.cpu[da], s)
 	var cb = Cpu.new(1, t.cpu[db], s + 1000)
 	while not w.over and w.frame < 60 * 400:

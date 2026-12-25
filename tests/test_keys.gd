@@ -61,6 +61,8 @@ func fresh() -> void:
 	me().pos = Vector2(-150, 0)
 	me().vel = Vector2.ZERO
 	main.world.fighters[1].pos = Vector2(200, 0)
+	main.world.next_light = 1000000  # no lights to grab by accident
+	me().gain("might")
 
 
 func _initialize() -> void:
@@ -122,11 +124,30 @@ func _initialize() -> void:
 	key(KEY_A, false)
 	key(KEY_L, false)
 	await wait(60)
-	await tap(KEY_I)
-	check(me().cls == "warrior", "I switches to the second class")
+	var foe = main.world.fighters[1]
+	foe.pos = me().pos + Vector2(40, 0)
+	foe.wounds.leg_l = 90.0
+	foe.wounds.leg_r = 90.0
+	await tap(KEY_H)
 	await wait(30)
-	await tap(KEY_I)
-	check(me().cls == "mage", "I switches back")
+	check(foe.state == "held" and me().holds == 1, "H lifts a rival with two broken legs")
+	key(KEY_D)
+	await tap(KEY_H)
+	key(KEY_D, false)
+	await wait(12)
+	check(foe.state == "hitstun" and foe.vel.x > 5.0, "H again throws them the way I hold")
+	await wait(60)
+	foe.heal()
+	foe.pos = Vector2(200, 0)
+	foe.vel = Vector2.ZERO
+	me().wounds.torso = 60.0
+	key(KEY_S)
+	key(KEY_L)
+	await wait(70)
+	check(me().state == "mend" and me().wounds.torso < 60.0, "S + L heals")
+	key(KEY_S, false)
+	key(KEY_L, false)
+	await wait(20)
 	await tap(KEY_SHIFT)
 	check(me().state == "dash", "Shift dashes")
 	await wait(60)
@@ -138,6 +159,16 @@ func _initialize() -> void:
 	key(KEY_J, false)
 	key(KEY_K, false)
 	await wait(120)
+	main.world.lights = [{"n": 999, "what": "armor", "pos": me().pos + Vector2(20, 0), "age": 0, "still": true}]
+	await tap(KEY_H)
+	await wait(30)
+	check(me().armor == 1, "H takes an upgrade light")
+	main.world.fighters[1].pos = me().pos + Vector2(300, 0)
+	key(KEY_K)
+	await wait(4)
+	check(main._keys().k_held, "a held K is seen as held")
+	key(KEY_K, false)
+	await wait(60)
 	await tap(KEY_ESCAPE)
 	var f: int = main.world.frame
 	await wait(20)

@@ -76,7 +76,7 @@ static func _differs(old: Variant, new: Variant, at: String) -> String:
 
 
 func start_fight() -> void:
-	world = World.new(tuning, picks)
+	world = World.new(tuning, picks, randi())
 	brains = [null, Cpu.new(1, tuning.cpu[level], randi())]
 	view.reset(world, [0, 1 if picks[0] == picks[1] else 0])
 	screen = "fight"
@@ -173,9 +173,10 @@ func _keys() -> Dictionary:
 	inp.jump_held = inp.up or held.call(KEY_SPACE)
 	inp.j = pressed.has(KEY_J)
 	inp.k = pressed.has(KEY_K)
+	inp.k_held = held.call(KEY_K)
 	inp.jump = pressed.has(KEY_W) or pressed.has(KEY_SPACE)
 	inp.dash = pressed.has(KEY_SHIFT)
-	inp.swap = pressed.has(KEY_I)
+	inp.grab = pressed.has(KEY_H)
 	pressed.clear()
 	return inp
 

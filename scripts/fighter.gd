@@ -2,25 +2,30 @@
 # Question: is crippling limbs, then knocking someone off the stage, fun?
 # Date: 2026-12-25
 extends RefCounted
-## One fighter's rules: movement, two classes, block, wounds. No drawing, no engine input.
+## One fighter's rules: movement, moves, block, wounds, lifting. No drawing, no engine input.
 
 const LIMBS := ["head", "torso", "arm_l", "arm_r", "leg_l", "leg_r"]
+## Where a blow that strays may land instead.
+const NEAR := {"head": ["torso", "arm"], "torso": ["arm", "head", "leg"], "arm": ["torso", "head"], "leg": ["torso", "arm"]}
 const HALF_W := 15.0
 const TALL := 72.0
+const LIFT_GRAB := 11       ## frames into a lift: the hands close, then it is overhead
+const LIFT_DONE := 28
+const HURL_AT := 10
 const HANG := 62.0         ## how far the feet hang below a ledge
 
 var id := 0
 var who := ""              ## the person: a key of tuning "fighters"
 var me: Dictionary         ## that person's row: main, sub, run, jump, weight...
-var cls := ""              ## the class in hand now: me.main or me.sub
-var cfg: Dictionary        ## that class's row: guard and moves
+var cls := ""              ## the main class: it decides the block
+var cfg: Dictionary        ## its own copy of that class's row, with some moves of the second class
 var t: Dictionary          ## the whole tuning file
 var pos := Vector2.ZERO
 var vel := Vector2.ZERO
 var face := 1
 var grounded := true
 var plat: Array = []       ## the platform underfoot: [x, y, half width]
-var state := "free"        ## free squat attack block hitstun stumble daze roll dash ledge climb dead
+var state := "free"        ## free squat attack block hitstun stumble daze roll dash ledge climb lift hurl held mend burst dead
 var st := 0                ## frames spent in state
 var move_id := ""
 var move: Dictionary
@@ -37,7 +42,22 @@ var rest := 0              ## frames until the next stumble may happen
 var invuln := 0
 var freeze := 0
 var dash_cd := 0
-var swap_cd := 0
+var holds := -1            ## the fighter carried overhead
+var held_by := -1
+var item := {}             ## a severed limb in the hand
+var struggle := 0
+var told := false          ## said once per press that the shield arm is gone
+var aim := Vector2.ZERO    ## where a hurl goes
+var lift_at := Vector2.ZERO ## what the hands reach for
+var cool := {}             ## frames until a move can be used again
+var mend_cd := 0
+var mender: Dictionary     ## how it heals at this power level
+var might := 0             ## power lights taken: 0 bare hands, 1 armed, 2 peak
+var armor := 0             ## armour lights taken: 1 tougher, 2 a shell that eats one hit
+var shell_cd := 0
+var rooted := 0            ## frames pinned to the spot
+var shove := Vector2.ZERO  ## being drawn in or pushed by an orb, on top of its own movement
+var hold_t := 0            ## frames a charged move has been held past ready
 var ledge_cd := 0
 var shield := 0.0
 var meter := 0.0
@@ -47,8 +67,9 @@ var wounds := {}
 var lost := {}
 var crouch := false
 var drop := 0
-var buf := {"j": 0, "k": 0, "jump": 0, "dash": 0, "swap": 0}
+var buf := {"j": 0, "k": 0, "jump": 0, "dash": 0, "grab": 0}
 var prev_x := 0
+var slammed := false
 var cut_now := false       ## the last hit took a limb off
 var broke_now := false     ## the last hit broke one
 var stats := {"cut": 0, "broken": 0, "dealt": 0.0}
@@ -57,7 +78,6 @@ var stats := {"cut": 0, "broken": 0, "dealt": 0.0}
 func _init(p_id: int, p_who: String, tuning: Dictionary) -> void:
 	id = p_id
 	who = p_who
-	cls = tuning.fighters[who].main
 	use_tuning(tuning)
 	lives = int(t.global.lives)
 	plat = [0.0, 0.0, t.stage.half_width]
@@ -68,22 +88,98 @@ func _init(p_id: int, p_who: String, tuning: Dictionary) -> void:
 func use_tuning(tuning: Dictionary) -> void:
 	t = tuning
 	me = t.fighters[who]
-	if not cls in [me.main, me.sub]:
-		cls = me.main
-	cfg = t.classes[cls]
-	if move_id != "":
+	cls = me.main
+	_build()
+
+
+## The move set at this power level.
+func _build() -> void:
+	cfg = t.classes[cls].duplicate(true)
+	for m in cfg.moves:
+		if m in me.sub_moves:
+			cfg.moves[m] = t.classes[me.sub].moves[m].duplicate(true)
+		cfg.moves[m].cls = me.sub if m in me.sub_moves else cls
+	for m in me.get("own", {}):
+		cfg.moves[m] = me.own[m].duplicate(true)
+		cfg.moves[m].cls = cls
+	if bare():
+		for m in t.bare.moves:
+			if m == "ku" and might > 0:
+				continue
+			cfg.moves[m] = t.bare.moves[m].duplicate(true)
+			cfg.moves[m].cls = "warrior"
+			if might > 0:
+				cfg.moves[m].dmg *= me.fist_power
+	if might == 0:
+		for g in t.bare:
+			if g != "moves":
+				cfg[g] = t.bare[g]
+	for m in ["k", "kf", "kd", "super", "kp"]:
+		if cfg.moves.has(m):
+			cfg.moves[m].level = 2 if m == "kp" else 1
+	mender = me.mend.duplicate(true)
+	if might == 2:
+		var peak: Dictionary = me.peak
+		for m in peak:
+			_patch(mender if m == "mend" else cfg.moves[m], peak[m])
+	for m in t.shared:
+		cfg.moves[m] = t.shared[m].duplicate(true)
+		cfg.moves[m].cls = cls
+	if cfg.moves.has(move_id):
 		move = cfg.moves[move_id]
+
+
+func _patch(row: Dictionary, with: Dictionary) -> void:
+	for k in with:
+		if with[k] is Dictionary and row.has(k):
+			_patch(row[k], with[k])
+		else:
+			row[k] = with[k]
+
+
+## Fighting without a weapon: nothing picked up yet, or by choice.
+func bare() -> bool:
+	return might == 0 or me.get("fists", false)
+
+
+func wants(kind: String) -> bool:
+	return (might if kind == "might" else armor) < 2
+
+
+## A light taken.
+func gain(kind: String) -> void:
+	if kind == "might":
+		might = mini(2, might + 1)
+	else:
+		armor = mini(2, armor + 1)
+		shell_cd = 0
+	_build()
+	shield = cfg.guard_max
+
+
+## A lost life takes one level of each.
+func demote() -> void:
+	might = maxi(0, might - 1)
+	armor = maxi(0, armor - 1)
+	_build()
 
 
 func heal() -> void:
 	damage = 0.0
 	shield = cfg.guard_max
+	cool.clear()
+	shell_cd = 0
+	rooted = 0
+	shove = Vector2.ZERO
+	mend_cd = 0
 	for l in LIMBS:
 		wounds[l] = 0.0
 		lost[l] = false
 
 
 func set_state(s: String) -> void:
+	if state == "mend":
+		mend_cd = int(mender.cooldown) if st > mender.start else 45
 	state = s
 	st = 0
 	lag = 0.0
@@ -112,15 +208,16 @@ func frail() -> float:
 
 
 func power() -> float:
-	var p: float = maxf(t.wounds.min_power, 1.0 - _loss("arm", t.wounds.arm_power_loss))
-	return p * (1.0 if cls == me.main else t.global.sub_power)
+	return maxf(t.wounds.min_power, 1.0 - _loss("arm", t.wounds.arm_power_loss))
 
 
 func attack_speed() -> float:
-	return maxf(t.wounds.min_attack_speed, 1.0 - _loss("arm", t.wounds.arm_slow_loss))
+	return maxf(t.wounds.min_attack_speed, 1.0 - _loss("arm", t.wounds.arm_slow_loss) - t.wounds.head_slow_loss[level("head")])
 
 
 func speed_mult() -> float:
+	if downed():
+		return t.wounds.downed_speed
 	return maxf(t.wounds.min_speed, 1.0 - _loss("leg", t.wounds.leg_speed_loss) - t.wounds.torso_speed_loss[level("torso")])
 
 
@@ -132,17 +229,71 @@ func bad_leg() -> bool:
 	return maxi(level("leg_l"), level("leg_r")) >= 2
 
 
+## No leg to stand on: both broken, or one gone and the other hurt. Only crawls, and can be picked up.
+func downed() -> bool:
+	var l := level("leg_l")
+	var r := level("leg_r")
+	return mini(l, r) >= 2 or (maxi(l, r) == 3 and mini(l, r) >= 1)
+
+
+func can_be_lifted() -> bool:
+	if invuln > 0 or state in ["dead", "burst", "held", "ledge", "climb", "roll", "attack"]:
+		return false
+	return downed() or (bad_leg() and (state in ["stumble", "daze"] or (state == "hitstun" and grounded)))
+
+
+func loaded() -> bool:
+	return holds >= 0 or not item.is_empty()
+
+
+## Is the body part a move is done with still there? Left arm = shield, right arm = weapon.
+func able(need: String) -> bool:
+	match need:
+		"weapon": return not lost.arm_r
+		"off": return not lost.arm_l
+		"both": return not (lost.arm_l or lost.arm_r)
+		"arm": return not (lost.arm_l and lost.arm_r)
+		"legs": return not (lost.leg_l or lost.leg_r)
+	return true
+
+
+func can_use(m: String) -> bool:
+	return might >= cfg.moves[m].get("level", 0) and able(cfg.moves[m].needs)
+
+
+## Off the stage for now, or for good.
+func gone() -> bool:
+	return state in ["dead", "burst"]
+
+
+## Has the body for it, and it is not cooling down.
+func ready(m: String) -> bool:
+	return can_use(m) and cool.get(m, 0) == 0
+
+
+func can_mend() -> bool:
+	return grounded and mend_cd == 0 and able(mender.needs) and _hurt()
+
+
+func _hurt() -> bool:
+	return LIMBS.any(func(l): return mender.regrow > 0 if lost[l] else wounds[l] > 0.0)
+
+
+func can_guard() -> bool:
+	return able(cfg.guard_needs)
+
+
 ## Too broken to keep their footing: light hits send them stumbling, stops become skids.
 func wobbly() -> bool:
 	return bad_leg() or frail() >= t.wounds.wobbly_frail
 
 
 func can_throw() -> bool:
-	return not (lost.arm_l or lost.arm_r)
+	return can_use("throw")
 
 
 func can_dash() -> bool:
-	return not (lost.leg_l or lost.leg_r)
+	return able("legs") and not downed() and rooted == 0
 
 
 func ledge_time() -> int:
@@ -152,7 +303,7 @@ func ledge_time() -> int:
 
 
 func hurtbox() -> Rect2:
-	var h := TALL * (0.62 if crouch or state == "roll" else 1.0)
+	var h := TALL * (0.62 if crouch or state == "roll" or (downed() and grounded) else 1.0)
 	return Rect2(pos.x - HALF_W, pos.y - h, HALF_W * 2.0, h)
 
 
@@ -174,9 +325,13 @@ func _box(b: Array, dir: int) -> Rect2:
 
 
 # ---- one frame ------------------------------------------------------------
-## inp: x, up, down, block, jump_held, and the presses j, k, jump, dash, swap.
+## inp: x, up, down, block, jump_held, and the presses j, k, jump, dash, grab.
 func step(inp: Dictionary, world) -> void:
-	if state == "dead":
+	if state == "burst":
+		st += 1
+		if st >= t.global.burst_frames:
+			world.respawn(self)
+	if gone():
 		return
 	var g: Dictionary = t.global
 	for b in buf:
@@ -187,9 +342,13 @@ func step(inp: Dictionary, world) -> void:
 		return
 	invuln = maxi(0, invuln - 1)
 	dash_cd = maxi(0, dash_cd - 1)
-	swap_cd = maxi(0, swap_cd - 1)
 	ledge_cd = maxi(0, ledge_cd - 1)
 	drop = maxi(0, drop - 1)
+	mend_cd = maxi(0, mend_cd - 1)
+	shell_cd = maxi(0, shell_cd - 1)
+	rooted = maxi(0, rooted - 1)
+	for m in cool:
+		cool[m] = maxi(0, cool[m] - 1)
 	rest = maxi(0, rest - 1)
 	air_time = 0 if grounded else air_time + 1
 	crouch = false
@@ -209,6 +368,7 @@ func step(inp: Dictionary, world) -> void:
 		"squat": _squat(inp, world)
 		"attack": _attack(inp, world)
 		"block": _block(inp, world)
+		"mend": _mend(inp, world)
 		"ledge": _ledge(inp, world)
 		"climb":
 			var u := st / 14.0
@@ -218,6 +378,26 @@ func step(inp: Dictionary, world) -> void:
 				pos.y = 0.0
 				_stand([0.0, 0.0, t.stage.half_width])
 				set_state("free")
+			prev_x = inp.x
+			return
+		"lift":
+			# kneel, step in until the hands get there, take hold, stand up with it
+			vel.x = clampf((lift_at.x - face * 24.0 - pos.x) * 0.3, -5.0, 5.0) if st < LIFT_GRAB else 0.0
+			if st == LIFT_GRAB:
+				world.pick_up(self)
+			if st >= (LIFT_DONE if holds >= 0 else LIFT_DONE - 6):
+				set_state("free")
+		"hurl":
+			vel.x *= g.ground_friction
+			if st == HURL_AT:
+				world.hurl(self)
+			if st >= 26:
+				set_state("free")
+		"held":  # every press loosens the grip
+			for b in buf:
+				struggle += int(inp.get(b, false))
+			if st + struggle * t.carry.struggle >= t.carry.hold_frames:
+				world.let_go(self, true)
 			prev_x = inp.x
 			return
 		"hitstun", "daze":
@@ -264,29 +444,38 @@ func _stumble(dir: int, world) -> void:
 	world.event("stumble", {"pos": pos, "id": id})
 
 
-func _swap(world) -> bool:
-	if buf.swap == 0 or swap_cd > 0 or me.sub == "":
-		return false
-	buf.swap = 0
-	swap_cd = int(t.global.swap_cooldown)
-	var left: float = shield / cfg.guard_max
-	cls = me.sub if cls == me.main else me.main
-	cfg = t.classes[cls]
-	shield = left * cfg.guard_max
-	world.event("swap", {"pos": pos, "id": id})
-	return true
-
-
 func _free(inp: Dictionary, world) -> void:
 	var g: Dictionary = t.global
-	_swap(world)
-	if inp.block and grounded and _guard_left() > 0.0:
+	if loaded():
+		_carry(inp, world)
+		return
+	if buf.grab > 0:
+		buf.grab = 0
+		if grounded and able("arm") and not downed():
+			var got: Dictionary = world.in_reach(self)
+			if got.has("light"):
+				got.item = got.light
+			lift_at = world.fighters[got.foe].pos if got.has("foe") else got.item.pos if got.has("item") else pos + Vector2(face * 24.0, 0)
+			if absf(lift_at.x - pos.x) > 2.0:
+				face = 1 if lift_at.x > pos.x else -1
+			set_state("lift")
+			return
+	if inp.block and inp.down and can_mend():
+		set_state("mend")
+		return
+	if inp.block and grounded and not can_guard():
+		if not told:
+			world.event("locked", {"pos": pos, "id": id})
+		told = true
+	else:
+		told = told and inp.block
+	if inp.block and grounded and can_guard() and _guard_left() > 0.0:
 		vel.x *= 0.6
 		set_state("block")
 		return
 	if _try_attack(inp, world):
 		return
-	if buf.jump > 0:
+	if buf.jump > 0 and rooted == 0:
 		if grounded and inp.down and plat[1] < 0.0:
 			buf.jump = 0
 			drop = 8
@@ -305,20 +494,45 @@ func _free(inp: Dictionary, world) -> void:
 		set_state("dash")
 		world.event("dash", {"pos": pos, "face": face, "id": id})
 		return
+	_walk(inp, 1.0)
+
+
+func _walk(inp: Dictionary, slow: float) -> void:
+	var g: Dictionary = t.global
+	if rooted > 0:
+		vel.x *= 0.5
+		return
 	if grounded:
-		crouch = inp.down
+		crouch = inp.down and not loaded()
 		if inp.x != 0 and not crouch:
 			face = inp.x
-			vel.x = move_toward(vel.x, inp.x * me.run * speed_mult(), g.ground_accel * (0.45 if bad_leg() else 1.0))
+			vel.x = move_toward(vel.x, inp.x * me.run * speed_mult() * slow, g.ground_accel * (0.45 if bad_leg() else 1.0))
 		else:  # a bad leg cannot stop at once: near an edge that is a fall
 			vel.x *= t.wounds.wobbly_friction if bad_leg() and absf(vel.x) > 0.3 else g.ground_friction
 	elif inp.x != 0:
 		vel.x = move_toward(vel.x, inp.x * me.air_speed * lerpf(1.0, speed_mult(), 0.5), g.air_accel)
 
 
+## Someone, or something, in the hands: walk, hop, throw.
+func _carry(inp: Dictionary, world) -> void:
+	if buf.grab > 0 or buf.j > 0 or buf.k > 0:
+		for b in ["grab", "j", "k"]:
+			buf[b] = 0
+		if inp.x != 0:
+			face = inp.x
+		aim = Vector2(0.25 * face, -1.0) if inp.up else Vector2(face, 0.3) if inp.down else Vector2(face, -0.55)
+		set_state("hurl")
+		return
+	if buf.jump > 0 and grounded:
+		buf.jump = 0
+		set_state("squat")
+		return
+	_walk(inp, t.carry.speed if holds >= 0 else 1.0)
+
+
 ## A few frames before the jump: an up attack pressed here replaces the jump.
 func _squat(inp: Dictionary, world) -> void:
-	if inp.up and (buf.j > 0 or buf.k > 0) and _try_attack(inp, world):
+	if not loaded() and inp.up and (buf.j > 0 or buf.k > 0) and _try_attack(inp, world):
 		return
 	if st < t.global.jump_squat:
 		return
@@ -352,11 +566,27 @@ func _try_attack(inp: Dictionary, world) -> bool:
 
 
 func start(m: String, inp: Dictionary, world) -> bool:
+	if not can_use(m):
+		if m in ["jd", "jad"]:  # what is left when the weapon arm is gone
+			m = "kick"
+		else:
+			buf["k" if m.begins_with("k") else "j"] = 0
+			if m == "super":
+				buf.k = 0
+			world.event("locked", {"pos": pos, "id": id})
+			return false
+	var left: int = cool.get(m, 0)
+	if left > 0:  # a press just before it is ready is kept
+		if left >= buf.k:
+			buf.k = 0
+			world.event("cooling", {"pos": pos, "id": id})
+		return false
+	cool[m] = int(cfg.moves[m].get("cooldown", 0))
 	if m == "super":
 		meter = 0.0
 		buf.j = 0
 		buf.k = 0
-	buf["k" if m.begins_with("k") else "j"] = 0
+	buf["k" if m.begins_with("k") and m != "kick" else "j"] = 0
 	if not grounded:
 		used_up = used_up or m == "ku"
 		used_side = used_side or m == "kf"
@@ -375,8 +605,28 @@ func _attack(inp: Dictionary, world) -> void:
 	var g: Dictionary = t.global
 	var early: bool = st <= g.super_window and move_id != "super"
 	if early and meter >= 100.0 and move_id != "throw":
-		if (move_id.begins_with("j") and buf.k > 0) or (move_id.begins_with("k") and buf.j > 0):
-			start("super", inp, world)
+		if (move_id.begins_with("j") and buf.k > 0) or (move_id.begins_with("k") and move_id != "kick" and buf.j > 0):
+			var was := move_id
+			if start("super", inp, world):
+				cool.erase(was)  # it never went off
+			return
+	if st == int(move.windup) and inp.get("k_held", false):
+		if move.has("fuse") and ready(move.fuse):  # K still down: blue and red become one
+			var into: String = move.fuse
+			set_state("attack")
+			move_id = into
+			move = cfg.moves[into]
+			cool[into] = int(move.cooldown)
+			hold_t = 0
+			world.event("fuse", {"pos": pos, "id": id})
+			return
+		if move.has("overload"):
+			hold_t += 1
+			vel.x *= 0.85
+			if hold_t >= move.overload:
+				world.backfire(self)
+			else:
+				st -= 1
 			return
 	if st == int(move.windup):
 		if move.has("blink"):
@@ -402,15 +652,14 @@ func _attack(inp: Dictionary, world) -> void:
 		return
 	if st >= done:
 		if move.has("next") and buf.j > 0 and not inp.up and not inp.down:
-			start(move.next, inp, world)
-			return
+			if start(move.next, inp, world):
+				return
 		# a hit opens every way out; a miss only near the end of the recovery
 		var late: bool = st >= done + move.recover * g.whiff_cancel_at
 		if move_id != "super" and (connected or late):
 			var wants_jump: bool = buf.jump > 0 and (grounded or air_jumps > 0)
 			var wants_dash: bool = buf.dash > 0 and dash_cd == 0 and can_dash()
-			var wants_swap: bool = buf.swap > 0 and swap_cd == 0 and me.sub != ""
-			if wants_jump or wants_dash or wants_swap or (late and (buf.j > 0 or buf.k > 0 or (inp.block and grounded))):
+			if wants_jump or wants_dash or (late and (buf.j > 0 or buf.k > 0 or (inp.block and grounded))):
 				set_state("free")
 				_free(inp, world)
 				return
@@ -424,6 +673,9 @@ func _guard_left() -> float:
 
 func _block(inp: Dictionary, world) -> void:
 	vel.x *= t.global.ground_friction
+	if inp.down and can_mend():
+		set_state("mend")
+		return
 	if buf.j > 0 and can_throw():
 		start("throw", inp, world)
 		return
@@ -435,6 +687,36 @@ func _block(inp: Dictionary, world) -> void:
 	_drain(cfg.guard_hold)
 	if buf.jump > 0 or not inp.block or not grounded or _guard_left() <= 0.0:
 		set_state("free")
+
+
+## Standing still to heal: the worst part first; a mage also grows limbs back.
+func _mend(inp: Dictionary, world) -> void:
+	var m: Dictionary = mender
+	vel.x *= 0.7
+	if not (inp.block and inp.down and grounded and _hurt()) or st >= m.max:
+		set_state("free")
+		return
+	if st <= m.start:
+		return
+	if m.has("surge"):  # all at once
+		for l in LIMBS:
+			wounds[l] = maxf(0.0, wounds[l] - m.surge)
+			lost[l] = false
+		world.event("surge", {"pos": pos, "id": id})
+		set_state("free")
+		return
+	var worst := ""
+	for l in LIMBS:
+		if not lost[l] and (worst == "" or wounds[l] > wounds[worst]):
+			worst = l
+	wounds[worst] = maxf(0.0, wounds[worst] - m.rate)
+	if m.regrow > 0 and (st - int(m.start)) % int(m.regrow) == 0:
+		for l in LIMBS:
+			if lost[l]:
+				lost[l] = false
+				wounds[l] = 50.0  # back, but still tender
+				world.event("regrow", {"pos": pos, "id": id, "limb": l})
+				break
 
 
 func _drain(v: float) -> void:
@@ -472,7 +754,7 @@ func _let_go(world, wait: int) -> void:
 
 func _try_ledge(inp: Dictionary, world) -> void:
 	var x: float = t.stage.half_width + HALF_W
-	if state != "free" or ledge_cd > 0 or inp.down or vel.y < 0.0 or ledge_time() == 0:
+	if state != "free" or loaded() or ledge_cd > 0 or inp.down or vel.y < 0.0 or ledge_time() == 0:
 		return
 	if absf(absf(pos.x) - x) > 24.0 or pos.y < HANG - 26.0 or pos.y > HANG + 26.0:
 		return
@@ -491,26 +773,32 @@ func _try_ledge(inp: Dictionary, world) -> void:
 func _physics(inp: Dictionary, world) -> void:
 	var g: Dictionary = t.global
 	var s: Dictionary = t.stage
+	var fast: bool = inp.down and me.fast_fall
 	if state != "dash" or grounded:
 		var floaty: bool = state == "attack" and st < move.windup and vel.y > 0.0
 		vel.y += g.gravity * (0.5 if floaty else 1.0)
 	if state == "free" and not grounded:
 		if vel.y < -3.0 and not inp.jump_held:
 			vel.y *= 0.82
-		if inp.down and vel.y > -1.0:
+		if fast and vel.y > -1.0:
 			vel.y = maxf(vel.y, g.fast_fall * 0.8)
 	if state != "hitstun":
-		vel.y = minf(vel.y, g.fast_fall if inp.down else g.max_fall)
+		vel.y = minf(vel.y, g.fast_fall if fast else g.max_fall)
 	if not grounded and state in ["hitstun", "free"]:
 		vel.x *= g.air_drag if state == "hitstun" else 0.995
 
 	var was := pos
-	pos += vel
-	var braced: bool = state in ["hitstun", "block", "daze", "attack"] or (state == "free" and inp.x == 0)
-	if grounded and braced and not wobbly():
+	var by := vel + Vector2(shove.x, 0.0 if grounded else shove.y)
+	pos += by
+	var shoved: bool = shove.length() > 0.3 and state != "dash"
+	shove *= 0.84
+	if shove.length() < 0.05:
+		shove = Vector2.ZERO
+	var braced: bool = state in ["hitstun", "block", "daze", "attack", "mend", "lift"] or (state == "free" and inp.x == 0)
+	if grounded and (braced or shoved) and not wobbly():
 		pos.x = clampf(pos.x, plat[0] - plat[2], plat[0] + plat[2])  # sound legs hold at the edge
 	var under: Array = []
-	if vel.y >= 0.0:
+	if by.y >= 0.0:
 		for p in [[0.0, 0.0, s.half_width]] + s.platforms:
 			var through: bool = p[1] < 0.0 and drop > 0
 			if not through and was.y <= p[1] + 0.01 and pos.y >= p[1] and absf(pos.x - p[0]) <= p[2]:
@@ -519,6 +807,9 @@ func _physics(inp: Dictionary, world) -> void:
 	if under.is_empty():
 		grounded = false
 		_hit_stage_body(was, s)
+		if slammed:
+			slammed = false
+			world.event("slam", {"pos": pos, "id": id})
 		_try_ledge(inp, world)
 		return
 	pos.y = under[1]
@@ -554,13 +845,18 @@ func _hit_stage_body(was: Vector2, s: Dictionary) -> void:
 		vel.y = maxf(vel.y, 0.0)
 	else:
 		pos.x = signf(pos.x) * (s.half_width + HALF_W)
-		vel.x = 0.0
+		if state == "hitstun" and absf(vel.x) > 7.0:  # driven into the wall
+			stun += 10
+			vel.x *= -0.35
+			slammed = true
+		else:
+			vel.x = 0.0
 
 
 # ---- being hit ------------------------------------------------------------
 ## Returns "none", "parry", "block", "break" or "hit".
 func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world) -> String:
-	if invuln > 0 or state == "dead":
+	if invuln > 0 or gone():
 		return "none"
 	var g: Dictionary = t.global
 	var w: Dictionary = t.wounds
@@ -570,7 +866,7 @@ func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world) -> 
 		if st <= g.parry_frames:
 			world.event("parry", {"pos": pos, "id": id})
 			return "parry"
-		_drain(dmg * cfg.guard_drain)
+		_drain(dmg * cfg.guard_drain * (t.lights.guard_drain if armor > 0 else 1.0))
 		vel.x = dir * 2.6
 		if _guard_left() <= 0.0:
 			shield = cfg.guard_max * 0.5
@@ -581,11 +877,24 @@ func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world) -> 
 		world.event("block", {"pos": pos, "id": id, "dmg": dmg})
 		return "block"
 
-	var unsteady := wobbly()  # judged before this hit's own wound
+	if armor == 2 and shell_cd == 0:
+		shell_cd = int(t.lights.shell_cooldown)
+		world.event("shell", {"pos": pos, "id": id})
+		return "block"
+	if armor > 0:
+		dmg *= t.lights.dmg_taken
+	if m.has("root"):
+		rooted = int(m.root)
+		world.event("pinned", {"pos": pos, "id": id})
+
 	damage += dmg
 	meter = minf(100.0, meter + dmg * g.meter_per_damage_taken)
 	var limb := pick_limb(m.part)
 	var cut: bool = m.has("sever") and _can_cut(limb, m.sever)
+	if not cut and world.rng.randf() < g.stray:  # a cut that is ready never strays
+		var close: Array = NEAR[m.part]
+		limb = pick_limb(close[world.rng.randi() % close.size()])
+		cut = m.has("sever") and _can_cut(limb, m.sever)
 	if m.get("sever", "") == "any" and not cut:
 		for l in ["arm_l", "arm_r", "leg_l", "leg_r"]:
 			if not cut and _can_cut(l, "any"):
@@ -595,23 +904,21 @@ func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world) -> 
 	broke_now = false
 	if cut:
 		lost[limb] = true
+		world.shed(self, limb, dir)
 		world.event("sever", {"pos": pos, "id": id, "limb": limb, "dir": dir})
 	else:
 		var before := level(limb)
-		wounds[limb] = minf(100.0, wounds[limb] + dmg * w.wound_per_damage)
+		wounds[limb] = minf(100.0, wounds[limb] + dmg * w.wound_per_damage / w.toughness[limb.get_slice("_", 0)])
 		broke_now = before < 2 and level(limb) == 2
 		if level(limb) != before:
 			world.event("wound", {"pos": pos, "id": id, "limb": limb, "level": level(limb)})
 
-	var speed: float = (m.kb + m.grow * (frail() * w.frail_launch + damage * w.damage_launch)) / me.weight
-	speed *= 1.0 + w.torso_extra_launch * wounds.torso / 100.0
+	var speed: float = m.kb / me.weight  # the same however hurt they are: broken legs are the danger
 	var angle: float = m.angle
 	var light: bool = speed < g.light_speed and angle >= 0.0 and angle < 60.0
-	if light and unsteady:
-		speed *= w.wobbly_light_boost
 	var a := deg_to_rad(angle)
 	vel = Vector2(cos(a) * dir, -sin(a)) * speed
-	if light and grounded and state != "ledge":
+	if (light or m.get("skid", false)) and grounded and state != "ledge":
 		vel = Vector2(dir * speed, 0.0)
 	elif angle < 0 and grounded:
 		vel.y = -absf(vel.y) * 0.8
@@ -622,11 +929,9 @@ func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world) -> 
 	used_up = false  # being hit off the stage gives the way back again
 	used_side = false
 	face = -dir
-	if limb == "head" and wounds.head >= 100.0:
-		wounds.head = w.broken_at - 10.0
-		stun += int(w.head_daze_frames)
-		world.event("daze", {"pos": pos, "id": id})
 	world.event("hit", {"pos": pos + Vector2(0, -40), "id": id, "dmg": dmg, "speed": speed, "dir": dir, "limb": limb})
+	if limb in ["head", "torso"] and wounds[limb] >= 100.0:  # nothing left of it: that is a life
+		world.lose_life(self, "cleave" if m.get("cls", "") == "warrior" and m.needs == "weapon" else "blast", dir)
 	return "hit"
 
 
@@ -643,7 +948,7 @@ func pick_limb(part: String) -> String:
 	var l: String = part + "_l"
 	var r: String = part + "_r"
 	if lost[l] and lost[r]:
-		return "torso"
+		return pick_limb("leg") if part == "arm" else "torso"
 	if lost[l] or (not lost[r] and wounds[r] > wounds[l]):
 		return r
 	return l

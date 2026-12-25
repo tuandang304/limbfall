@@ -45,28 +45,6 @@ static func icon(ci: CanvasItem, cls: String, at: Vector2, r: float, c: Color) -
 			ci.draw_circle(at + Vector2(7, -7) * u, 1.8 * u, c, true, -1.0, true)
 
 
-# ---- weapons for a body whose drawing holds something else ----------------
-## swing: -1 pulled back .. 0 at rest .. 1 struck out.
-static func weapon(ci: CanvasItem, cls: String, hand: Vector2, swing: float, clock: float) -> void:
-	match cls:
-		"warrior":
-			var a := lerpf(-0.75, 1.75, (swing + 1.0) / 2.0)
-			_poly(ci, _put([Vector2(-4, 0), Vector2(-3.5, -40), Vector2(0, -48), Vector2(3.5, -40), Vector2(4, 0)], hand, a), Color("dff4f0"), 3.5)
-			_poly(ci, _put([Vector2(0.4, -2), Vector2(0.4, -45), Vector2(3, -39), Vector2(3.4, -2)], hand, a), Color("96c8c8"))
-			_poly(ci, _put([Vector2(-10, -1), Vector2(10, -1), Vector2(10, 4), Vector2(-10, 4)], hand, a), Color("f8c848"), 3)
-			_poly(ci, _put([Vector2(-2.5, 4), Vector2(2.5, 4), Vector2(2.5, 12), Vector2(-2.5, 12)], hand, a), Color("a05838"), 3)
-		"archer":
-			bow(ci, hand + Vector2(6, 0), 0.0, maxf(0.0, -swing))
-		"mage":
-			var p := hand + Vector2(8 + swing * 12.0, -10 + sin(clock * 0.09) * 3.0)
-			var r := 7.0 + maxf(0.0, -swing) * 7.0
-			for i in 3:
-				ci.draw_circle(p, r - i * r * 0.28, [Color("7a3cff"), Color("c898ff"), Color.WHITE][i])
-			for i in 3:
-				var q := p + Vector2(cos(clock * 0.08 + i * 2.09) * (r + 8), sin(clock * 0.08 + i * 2.09) * (r * 0.5 + 3))
-				_poly(ci, _put([Vector2(0, -3), Vector2(2.4, 0), Vector2(0, 3), Vector2(-2.4, 0)], q, 0.0), Color("e8d0ff"), 1.5)
-
-
 static func bow(ci: CanvasItem, at: Vector2, turn: float, pull: float, fade := 1.0) -> void:
 	var limb := PackedVector2Array()
 	for i in 13:
@@ -80,17 +58,17 @@ static func bow(ci: CanvasItem, at: Vector2, turn: float, pull: float, fade := 1
 
 # ---- blocking -------------------------------------------------------------
 ## left: how much guard remains, 0..1. kick: 1 right after a blocked hit, fading. fresh: the parry window.
-static func guard(ci: CanvasItem, cls: String, native: bool, left: float, kick: float, fresh: bool, clock: float) -> void:
+static func guard(ci: CanvasItem, cls: String, left: float, kick: float, fresh: bool, clock: float) -> void:
 	match cls:
-		"warrior": _shield(ci, native, left, kick, fresh, clock)
+		"warrior": _shield(ci, left, kick, fresh, clock)
 		"mage": _ward(ci, left, kick, fresh, clock)
 		"archer": _whirl(ci, left, kick, fresh, clock)
 
 
-static func _shield(ci: CanvasItem, native: bool, left: float, kick: float, fresh: bool, clock: float) -> void:
+static func _shield(ci: CanvasItem, left: float, kick: float, fresh: bool, clock: float) -> void:
 	var at := Vector2(28 - kick * 9, -38 + sin(clock * 0.1) * 1.2)
 	var turn := -0.06 - kick * 0.22
-	var size := 0.92 if native else 1.0
+	var size := 1.0
 	var rim := [Vector2(-15, -25), Vector2(0, -29), Vector2(15, -25), Vector2(15, 2), Vector2(9, 18), Vector2(0, 28), Vector2(-9, 18), Vector2(-15, 2)]
 	var glow := Color.WHITE if fresh else Color("ffe9a8")
 	_poly(ci, _put(rim, at, turn, size), glow if fresh else Color("f0b840"), 5)
