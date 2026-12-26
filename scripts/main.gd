@@ -171,6 +171,7 @@ func _drill_step() -> Dictionary:
 		f.mend_cd = 0
 		f.meter = 100.0
 		f.umbra = 100.0
+		f.focus = 100.0
 	var more: float = foe.damage - drill.seen
 	if more > 0.0:
 		if drill.calm > 45:  # they had come to rest: a new combo

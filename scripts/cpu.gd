@@ -141,7 +141,7 @@ func think(world) -> Dictionary:
 			_press("j", 1 if off >= 0.0 else -1, way == "ju", way == "jd")
 			_rest()
 			return out
-	if wait <= 0 and f.state == "free" and _attack(f, s, gap, side):
+	if wait <= 0 and f.state == "free" and _attack(world, f, s, gap, side):
 		_rest()
 		return out
 
@@ -242,13 +242,22 @@ func _defend(world, f, s: Dictionary, gap: Vector2, side: int, out: Dictionary) 
 	return true
 
 
-func _attack(f, s: Dictionary, gap: Vector2, side: int) -> bool:
+func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 	var dist := absf(gap.x)
 	var takes: bool = f.cfg.moves.super.has("steal")
 	if f.meter >= 100.0 and not (takes and not f.stolen.is_empty()) and dist < (330 if takes or f.cfg.moves.super.has("realm") else 420 if f.cfg.moves.super.has("night") and world_nights == 0 else 170) and absf(gap.y) < 60 and smart and f.can_use("super"):
 		holding = 0
 		_press("l", side, false, false)
 		return true
+	if f.focused() and smart:
+		var orb: Dictionary = world.anchor(f.id)
+		if not orb.is_empty() and absf(orb.pos.y - f.pos.y + 46) < 45:
+			if f.ready("kf") and (orb.pos.x - f.pos.x) * side > 150 and orb.life - orb.age > 48:
+				_press("k", side, false, false)
+				return true
+			if f.ready("kd") and absf(orb.pos.x - s.pos.x) < 90 and dist > 100:
+				_press("k", 0, false, true)
+				return true
 	if gap.y < -50:
 		if dist < 50 and f.can_use("ju"):
 			_press("j" if rng.randf() < 0.65 or not f.grounded else "k", 0, true, false)

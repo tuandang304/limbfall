@@ -5,7 +5,7 @@
 
 **Hypothesis:** hurting and cutting off limbs makes a platform fighter more interesting than knockback alone, and fighters who mix one or two classes feel different enough to pick between.
 
-**Status:** in progress. Built and tested by machine; twenty-third build.
+**Status:** in progress. Built and tested by machine.
 
 ## Run
 
@@ -45,6 +45,31 @@ godot --path .
 ## Practice
 
 Pick Practice in the CPU level row. Nobody loses a life there. Keys 1 to 5, or a click: with or without my upgrade, what the rival does (stands, blocks, jumps, fights), specials without waiting and a full bar, break the rival's limbs, reset. The bar at the bottom counts the damage of the last hit, the combo and the best combo. The rival heals after 3 seconds of rest (15 if the limbs were broken with 4).
+
+## Combos after taking the power light
+
+### Gozo
+
+Two arcs orbit Gozo when he has enough Focus to intercept two attacks. Each interception costs 40 of 100 Focus. This works while moving freely, including in the air. Throws, explosions, fire cones and domains bypass it. Attacking also drops the barrier. Hold H to guard manually against throws. A parry restores 24 Focus. After 90 frames without an interception, moving freely restores 0.13 per frame.
+
+| Input | Effect |
+|---|---|
+| J J J | Pull the target in twice, then launch them. Each landed J attack restores 9 Focus. |
+| A/D+J, W+J, S+J | Close the gap, launch upward or pin the legs. |
+| Air J or air S+J | Kick on both sides or dive down. |
+| K | Fire a blue anchor. Tap K again while PIN is visible to stop it early. The ring shows its remaining life. |
+| A/D+K | Drive the target away. Fire into your blue anchor for a purple explosion that can hurt you too. |
+| S+K | Consume the anchor, warp past it and strike both sides. With no anchor, step up to 190 pixels toward the rival. |
+| W+K | Blink upward and launch nearby targets. Hold a direction to move sideways too. |
+| Hold L | Release early for a contact blast. Release at the white ring to pierce and detonate at the end. Holding for 80 charge frames causes a backfire. |
+| Tap L at full meter | The domain locks foes in place and wounds the head. A full cast leaves 42 frames of stun. Closing the domain empties Focus and puts K, side+K, S+K and held L on cooldown for at least 3 seconds. |
+| S+H while injured | Restore limbs and heal wounds. Completing the surge restores 60 Focus. It leaves cooldowns in place. |
+
+### Other fighters
+
+- Sukana — A/D+K deals 15 damage in the first five frames of flight, 18 against armour before mitigation. An intact shell still blocks the hit. At range it deals 10.
+- Sylos — Follow a special with J. Each fighter hit by the whirl takes 45 frames off the cooldown of A/D+K, the healing dive.
+- Sun Jino — A/D+K swaps places with a soldier ahead for 10 shadow energy. You get 36 frames of stealth for a stronger melee attack, especially from behind. A solo step gives no stealth.
 
 ## Tune
 

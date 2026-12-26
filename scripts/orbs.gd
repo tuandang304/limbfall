@@ -252,3 +252,15 @@ static func ascend(ci: CanvasItem, foot: Vector2, what: String, u: float, clock:
 	var pop := (1.0 + 1.4 * exp(-v * 12.0)) * 2.1
 	emblem(ci, over, what, pop * 1.35, Color(Color("20141c"), out))
 	emblem(ci, over, what, pop, Color(pal[1].lerp(pal[2], 0.4), out))
+
+
+## One broken orbit per automatic interception still available.
+static func horizon(ci: CanvasItem, mid: Vector2, count: int, clock: float) -> void:
+	for i in count:
+		var radius := 51.0 + i * 6.0 + sin(clock * 0.07 + i) * 1.5
+		for side in 2:
+			var angle := clock * (0.025 if i == 0 else -0.018) + side * PI
+			ci.draw_arc(mid, radius, angle, angle + 1.8, 24, Color("82ddff", 0.38), 1.5)
+			var tip := mid + Vector2.from_angle(angle) * radius
+			ci.draw_circle(tip, 4.5, Color("40aaff", 0.24))
+			ci.draw_circle(tip, 1.8, Color("d5ffff"))

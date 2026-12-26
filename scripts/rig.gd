@@ -218,6 +218,11 @@ func follow(f, clock: float, delta: float, spin: float, kick: float) -> void:
 				_aura(p, clock)
 			else:
 				_breathe(p, clock, weak)
+				if f.barrier() and not f.loaded():
+					var side := "r" if level.arm_l == 3 else "l"
+					p["u" + side] = 30.0 + sin(clock * 0.06) * 4.0
+					p["f" + side] = 121.0 + sin(clock * 0.08) * 6.0
+					p.lean -= 4.0
 			if f.shove.length() > 1.0:
 				_tugged(p, f, clock)
 				quick = 22.0

@@ -81,10 +81,10 @@ func _process(_delta: float) -> void:
 		var owner: int = f.get_instance_id()
 		var lost: Dictionary = f.lost.duplicate()
 		_refresh(i, [owner, main.view.looks[i], main.view.skins[i], main.view.tint(i),
-			f.lives, f.might, f.armor, f.charges, int(f.umbra), f.meter, f.speed_mult(), f.power(),
+			f.lives, f.might, f.armor, f.charges, int(f.umbra), int(f.focus), f.meter, f.speed_mult(), f.power(),
 			f.stolen.get("name"), f.stolen.get("cls"), ceili(f.stolen_left / 60.0),
 			f.cool.get("super", 0) == 0, f.wounds.duplicate(), lost])
-		_refresh(i + 2, [owner, lost, f.might, f.again > 0, f.stolen.is_empty(),
+		_refresh(i + 2, [owner, lost, f.might, f.can_pin(w), f.again > 0, f.stolen.is_empty(),
 			f.mend_cd, f.cool.get("k"), f.cool.get("ku"), f.cool.get("kf"), f.cool.get("kd"), f.cool.get("kp"), int(f.umbra) if f.shady() else 0, f.recruit.get("kind"), f.recruit.get("price")])
 
 
@@ -280,20 +280,23 @@ func _plate(ci: Node2D, side: int) -> void:
 	_doll(ci, f, Vector2(x + (38 if right else 392), 21))
 	ci.draw_rect(Rect2(x + 5, 116, 420, 34), CARD)
 	var marks: bool = f.me.has("passive")
-	var values := [f.speed_mult(), f.power(), f.charges / float(f.me.passive.max) if marks else f.umbra / 100.0 if f.shady() else float(f.might)]
+	var values := [f.speed_mult(), f.power(), f.charges / float(f.me.passive.max) if marks else f.umbra / 100.0 if f.shady() else f.focus / 100.0 if f.focused() else float(f.might)]
 	for i in 3:
 		var value := clampf(values[i], 0, 1)
-		var tint: Color = Shade.VIOLET if i == 2 and f.shady() else GOLD if i == 2 else LEVEL_COLOR[0] if value >= 0.95 else LEVEL_COLOR[1] if value >= 0.7 else LEVEL_COLOR[2]
+		var tint: Color = Color("74ddff") if i == 2 and f.focused() else Shade.VIOLET if i == 2 and f.shady() else GOLD if i == 2 else LEVEL_COLOR[0] if value >= 0.95 else LEVEL_COLOR[1] if value >= 0.7 else LEVEL_COLOR[2]
 		ci.draw_rect(Rect2(x + 16 + 140 * i, 146, roundf(118 * value), 2), tint)
+	if f.focused():
+		for n in [1, 2]:
+			ci.draw_rect(Rect2(x + 296 + 1.18 * n * f.me.focus.stop, 143, 2, 6), Color.WHITE)
 	for i in [1, 2]:
 		ci.draw_rect(Rect2(x + 5 + i * 140, 122, 2, 22), LIFT)
 	Text.put(ci, f.me.name, Vector2(tx, 20), 26, Color.WHITE, 0.0, true)
 	Text.put(ci, "BALANCE  %d%%" % roundi(balance * 100), Vector2(tx + 63, 58), 15, Color.WHITE, 0.5, true)
 	Text.put(ci, "SUPER READY   L" if full else "SUPER   %d%%" % int(f.meter), Vector2(tx + 124, 89), 15, BASE if full else Color.WHITE, 0.5, true)
 	var stats := ["SPEED  %d%%" % roundi(values[0] * 100), "POWER  %d%%" % roundi(values[1] * 100),
-		"MARKS  %d / %d" % [f.charges, f.me.passive.max] if marks else "SHADOW  %d" % int(f.umbra) if f.shady() else "UPGRADED" if f.might else "NO UPGRADE"]
+		"MARKS  %d / %d" % [f.charges, f.me.passive.max] if marks else "SHADOW  %d" % int(f.umbra) if f.shady() else "FOCUS  %d" % int(f.focus) if f.focused() else "UPGRADED" if f.might else "NO UPGRADE"]
 	for i in 3:
-		Text.put(ci, stats[i], Vector2(x + 75 + 140 * i, 124), 15, DIM if i < 2 else Shade.PALE if f.shady() else GOLD, 0.5, true)
+		Text.put(ci, stats[i], Vector2(x + 75 + 140 * i, 124), 15, DIM if i < 2 else Color("9ce8ff") if f.focused() else Shade.PALE if f.shady() else GOLD, 0.5, true)
 	var said := {}
 	for l in f.LIMBS:
 		var lv: int = f.level(l)
@@ -332,6 +335,9 @@ func _cooling(ci: Node2D, side: int) -> void:
 		if not f.cfg.moves.has(k[1]):
 			continue
 		var wait: float = f.cfg.moves[k[1]].get("cooldown", 0)
+		if k[1] == "k" and f.can_pin(main.world):
+			all.append(["K", 0, 1.0, Color("328acb"), true, "PIN"])
+			continue
 		if k[1] == "ku" and f.again > 0 and f.cfg.moves.ku.has("again") and f.can_use(f.cfg.moves.ku.again):
 			all.append(["W+K", 0, 1.0, Color("38c8a0"), true, "AGAIN"])
 			continue
@@ -553,7 +559,19 @@ func _moves(f, r: Rect2) -> void:
 		Text.put(self, "needs the power light" if locked else "nothing taken yet" if m.has("echo") and f.stolen.is_empty() else NEEDS[m.needs], Vector2(r.position.x + 370, y + 3), 14, DIM if ok else LEVEL_COLOR[2])
 		var info: String = "beats block" if rows[i][1] == "throw" else "hits the " + {"torso": "body"}.get(m.part, m.part)
 		var c := DIM
-		if m.has("realm"):
+		if m.has("fold"):
+			info = "warp to blue or step in"
+		elif m.has("through"):
+			info = "release at white ring to pierce"
+		elif f.focused() and rows[i][1] == "j3":
+			info = "pull twice, launch, gain focus"
+		elif m.get("shot", {}).has("fusion"):
+			info = "drive back or ignite blue"
+		elif m.get("shot", {}).get("kind") == "blue":
+			info = "K to pin, then side+K or S+K"
+		elif m.get("realm", {}).has("aftershock"):
+			info = "stuns, drains all focus"
+		elif m.has("realm"):
 			info = "bursts a weak head, breaks a rival's circle" if m.realm.has("weak_head") else "cuts every part, breaks a rival's circle"
 		elif m.has("cone"):
 			info = "hold L to draw, one great blast"

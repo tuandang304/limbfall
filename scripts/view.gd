@@ -392,6 +392,16 @@ func _react(e: Dictionary) -> void:
 		"dash", "jump", "land":
 			for i in 5:
 				puff(e.pos + Vector2(i * 8 - 16, -2), Vector2((i - 2) * 0.86, -0.35 - (i % 2) * 0.45), Color(1, 1, 1, 0.9), 12, 4)
+		"anchor":
+			fx.append({"kind": "ring", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 16, "col": Orbs.BLUE[2], "r": 94.0})
+		"intercept":
+			kick[e.id] = 1.0
+			var mid: Vector2 = e.pos + Vector2(0, -42)
+			bend(mid, 0.09, 10)
+			fx.append({"kind": "ring", "pos": mid, "vel": Vector2.ZERO, "age": 0, "life": 14, "col": Color("7addee"), "r": 74.0})
+		"fold":
+			fx.append({"kind": "fold", "pos": e.pos + Vector2(0, -42), "to": e.to + Vector2(0, -42), "vel": Vector2.ZERO, "age": 0, "life": 15})
+			bend(e.to + Vector2(0, -40), 0.18, 14)
 		"blink":
 			for i in 14:
 				puff(e.pos + Vector2(0, -36), Vector2.from_angle(i * 0.45) * 2.4, HOT[i % 3], 18, 6)
@@ -914,6 +924,14 @@ func _fighter(f) -> void:
 			var ring := _oval(here + Vector2(0, 2), Vector2(wide - i * 9, (wide - i * 9) * 0.24))
 			ring.append(ring[0])
 			draw_polyline(ring, Color("7af0a0") if i == 0 else Color("e0ffe8"), 2.5 - i)
+	if f.barrier():
+		Orbs.horizon(self, here + Vector2(0, -42), int(f.focus / f.me.focus.stop), clock + a)
+	if f.focused() and f.state == "attack" and f.move_id.begins_with("j"):
+		var palm := here + Vector2(f.face * 36, -48)
+		if f.move.has("draw_in"):
+			Orbs.field(self, palm, 42.0, Orbs.BLUE, 1, clock + a)
+		elif f.move_id == "j3":
+			Orbs.field(self, palm, 52.0, Orbs.RED, -1, clock + a)
 	if f.me.get("untouched", false):
 		if f.state == "block" or kick[f.id] > 0.02:
 			Orbs.untouched(self, here + Vector2(0, -40), f.face, kick[f.id], f.state == "block" and f.st <= world.t.global.parry_frames, clock + a)
@@ -922,6 +940,9 @@ func _fighter(f) -> void:
 			draw_line(here + Vector2(-7 + i * 14, 2), here + Vector2(-12 + i * 24, -18), INK, 5)
 			draw_line(here + Vector2(-7 + i * 14, 2), here + Vector2(-12 + i * 24, -18), Color("d89858"), 2.5)
 	if f.state == "attack" and f.move.has("overload") and f.st <= f.move.windup:
+		if f.hold_t >= f.move.get("through", INF):
+			var center := here + Vector2(f.face * 40, -46)
+			draw_arc(center, 36.0 + sin(clock * 0.24) * 2, 0, TAU, 48, Color.WHITE, 2.5)
 		Orbs.merging(self, here + Vector2(f.face * 40, -46), minf(1.0, f.st / (f.move.windup - 1.0)), f.hold_t / float(f.move.overload), clock + a)
 	elif f.state == "attack" and f.move.has("shot") and f.move.shot.kind in ["blue", "red"] and f.st < f.move.windup:
 		var pal: Array = Orbs.BLUE if f.move.shot.kind == "blue" else Orbs.RED
@@ -998,6 +1019,8 @@ func _swing(f) -> void:
 			continue
 		var u: float = (f.st - f.move.windup) / float(f.move.active)
 		var pal: Array = Chains.SOUL if f.move.has("seek") else AIR if f.who == "saku" else _palette(f.move.cls)
+		if f.focused():
+			pal = Orbs.RED if f.move_id in ["j3", "jad"] else Orbs.BLUE
 		var big := 1.0 if not f.move_id in ["throw"] else 0.6
 		for ring in 3:
 			var inner := 0.55 + ring * 0.1 + u * 0.15
@@ -1034,6 +1057,8 @@ func _shot(s: Dictionary) -> void:
 	var flick := 1.0 + sin(clock * 0.9) * 0.12
 	match s.kind:
 		"blue":
+			if s.vel == Vector2.ZERO:
+				draw_arc(p, 30, -PI / 2, -PI / 2 + TAU * (1.0 - s.age / float(s.life)), 44, Color("d4faff"), 2.5)
 			if fine:
 				for i in range(1, 6):
 					draw_circle(p - s.vel * i * 1.75, 18 - i * 2, Color(Orbs.BLUE[1], 0.29 - i * 0.045))
@@ -1143,6 +1168,12 @@ func _shot(s: Dictionary) -> void:
 func _effect(p: Dictionary) -> void:
 	var u: float = p.age / float(p.life)
 	match p.kind:
+		"fold":
+			for i in 7:
+				var offset := Vector2(0, (i - 3) * 8)
+				draw_line(p.pos.lerp(p.to, u) + offset, p.to + offset * 0.5, Color(Orbs.BLUE[2 if i % 2 else 1], (1.0 - u) * 0.75), 3.0)
+			for point in [p.pos, p.to]:
+				draw_arc(point, 48.0 * (1.0 + u), 0, TAU, 40, Color("acf4ff", 1.0 - u), 3)
 		"bend": pass
 		"puff": draw_circle(p.pos, p.r * (1.0 - u * 0.7), Color(p.col, p.col.a * (1.0 - u)))
 		"chip": draw_rect(Rect2(p.pos - Vector2(2, 2), Vector2(4, 4) * (1.2 - u) * p.get("size", 1.0)), p.col)

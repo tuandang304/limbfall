@@ -79,6 +79,8 @@ var slow_share := 1.0
 var taking := 0            ## frames an arm still reaches for a light; looks only
 var light_at := Vector2.ZERO
 var flip_t := 0            ## frames left of the somersault of a second jump; looks only
+var focus := 100.0         ## reserve for automatic interception
+var focus_delay := 0
 var umbra := 0.0           ## Shadow Energy, 0..100: won by fighting, spent on soldiers, swaps and limbs
 var recruit := {}          ## the soldier S+K raises next: {kind, price, echo}
 var drum := 0              ## frames until another of its soldiers may start a blow
@@ -188,7 +190,33 @@ func demote() -> void:
 	_build()
 
 
+func focused() -> bool:
+	return might > 0 and me.has("focus")
+
+
+func barrier() -> bool:
+	return focused() and state == "free" and focus >= me.focus.stop and not downed()
+
+
+func can_pin(world) -> bool:
+	if not focused() or not (state == "free" or state == "attack" and move_id == "k"):
+		return false
+	var orb: Dictionary = world.anchor(id)
+	return not orb.is_empty() and orb.vel != Vector2.ZERO
+
+
+func exhaust() -> void:
+	if not focused():
+		return
+	focus = 0.0
+	focus_delay = int(me.focus.burn)
+	for key in ["k", "kf", "kd", "kp"]:
+		cool[key] = maxi(cool.get(key, 0), focus_delay)
+
+
 func heal() -> void:
+	focus = 100.0
+	focus_delay = 0
 	revel = 0
 	damage = 0.0
 	shield = cfg.guard_max
@@ -455,10 +483,19 @@ func step(inp: Dictionary, world) -> void:
 	for b in buf:
 		buf[b] = int(g.input_buffer) if inp.get(b, false) and b != "l" else maxi(0, buf[b] - 1)
 	_read_l(inp)
+	if inp.k and inp.x == 0 and not inp.up and not inp.down and can_pin(world):
+		var orb: Dictionary = world.anchor(id)
+		orb.vel = Vector2.ZERO
+		buf.k = 0
+		world.event("anchor", {"pos": orb.pos, "id": id})
 	if freeze > 0:
 		freeze -= 1
 		prev_x = inp.x
 		return
+	if focused():
+		focus_delay = maxi(0, focus_delay - 1)
+		if focus_delay == 0 and state == "free":
+			focus = minf(100.0, focus + me.focus.regen)
 	invuln = maxi(0, invuln - 1)
 	dash_cd = maxi(0, dash_cd - 1)
 	ledge_cd = maxi(0, ledge_cd - 1)
@@ -884,6 +921,8 @@ func _attack(inp: Dictionary, world) -> void:
 		umbra = maxf(0.0, umbra - move.get("cost", 0.0))
 		if move.has("muster"):
 			Army.call_one(world, self)
+		if move.has("fold"):
+			world.fold(self)
 		if move.has("swap"):
 			world.exchange(self)
 		if move.has("rule"):
@@ -1008,6 +1047,9 @@ func _mend(inp: Dictionary, world) -> void:
 			for l in LIMBS:
 				if _mends(l):
 					wounds[l] = maxf(0.0, wounds[l] - m.surge)
+			if m.has("restore"):
+				focus = minf(100.0, focus + m.restore)
+				focus_delay = 0
 			aura = 110
 			world.event("surge", {"pos": pos, "id": id})
 		if revel == 0:  # with a limb just back, he may stand there and enjoy it
@@ -1177,8 +1219,16 @@ func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world, at_
 	var dmg: float = m.dmg * strength
 	push = dir
 	var untouched: bool = me.get("untouched", false)
+	# Active techniques, throws and area blasts leave an opening. Manual guard covers throws.
+	if barrier() and m_id != "throw" and not m.has("radius") and not m.has("cone"):
+		focus -= me.focus.stop
+		focus_delay = int(me.focus.delay)
+		world.event("intercept", {"pos": pos, "id": id})
+		return "block"
 	if state == "block" and (m_id != "throw" or untouched):
 		if st <= g.parry_frames:
+			if focused():
+				focus = minf(100.0, focus + me.focus.parry)
 			world.event("parry", {"pos": pos, "id": id})
 			return "parry"
 		_drain(dmg * cfg.guard_drain * (t.lights.guard_drain if armor > 0 else 1.0))

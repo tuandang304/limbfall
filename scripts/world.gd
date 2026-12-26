@@ -67,6 +67,7 @@ func step(inputs: Array) -> void:
 		e.age += 1
 	echoes = echoes.filter(func(e): return e.age < t.army.echo_stay)
 	_clashes()
+	_fuse_orbs()
 	_melee()
 	_cones()
 	_fields()
@@ -466,6 +467,15 @@ func _step_realms() -> void:
 		it.age += 1
 		if not _signing(f) or f.move_id != it.id or it.age >= f.move.active:
 			realms.erase(it)
+			if not f.gone():
+				f.exhaust()
+			# Only an uninterrupted field leaves its victims disoriented.
+			if _signing(f) and it.age >= f.move.active and it.r.has("aftershock"):
+				for id in it.caught:
+					var d = fighters[id]
+					if d.state == "daze":
+						d.st = 0
+						d.stun = int(it.r.aftershock)
 			event("realm_end", {"id": it.owner})
 	strain = 0.0
 	if realms.size() == 2 and realms[0].pos.distance_to(realms[1].pos) < realms[0].r.radius + realms[1].r.radius:
@@ -550,6 +560,7 @@ func _shatter() -> void:
 	event("shatter", {"pos": (realms[0].pos + realms[1].pos) / 2.0, "way": way.normalized() if way.length() > 12.0 else Vector2(side, 0)})
 	for i in 2:
 		var f = fighters[realms[i].owner]
+		f.exhaust()
 		f.set_state("daze")
 		f.stun = int(realms[i].r.reel)
 		f.vel = Vector2(side * (7.0 if i == 1 else -7.0), -3.0)
@@ -671,6 +682,38 @@ func _flurries() -> void:
 			f.freeze = 0
 
 
+func anchor(owner: int) -> Dictionary:
+	for s in shots:
+		if s.kind == "blue" and s.owner == owner and s.life > s.age:
+			return s
+	return {}
+
+
+## Consume the blue field to land just behind it. With no anchor, close the gap on this side.
+func fold(f) -> void:
+	var r: Dictionary = f.move.fold
+	var orb := anchor(f.id)
+	var start: Vector2 = f.pos
+	var foe = rival(f.id, start)
+	if not orb.is_empty():
+		f.pos = orb.pos + Vector2(orb.face * r.offset, -orb.move.shot.y)
+		shots.erase(orb)
+	else:
+		var travel: float = r.distance
+		if foe != null and (foe.pos.x - start.x) * f.face > 0:
+			travel = clampf(absf(foe.pos.x - start.x) - r.offset, 0.0, travel)
+		f.pos.x += f.face * travel
+	f.pos.x = clampf(f.pos.x, -t.stage.half_width + 8, t.stage.half_width - 8)
+	f.pos.y = minf(0.0, f.pos.y)
+	f.grounded = false
+	f.vel = Vector2.ZERO
+	f.shove = Vector2.ZERO
+	if foe != null:
+		f.face = 1 if foe.pos.x >= f.pos.x else -1
+	f.invuln = maxi(f.invuln, int(r.safe))
+	event("fold", {"pos": start, "to": f.pos, "id": f.id})
+
+
 ## A/D+K: change places with a soldier on that side, else a short step through the dark.
 func exchange(f) -> void:
 	var r: Dictionary = f.move.swap
@@ -682,6 +725,7 @@ func exchange(f) -> void:
 			best = b
 	if not best.is_empty() and f.umbra >= r.cost:
 		f.umbra -= r.cost
+		f.veil = int(r.veil)
 		f.pos = best.pos
 		best.pos = from
 		best.vel = Vector2.ZERO
@@ -1099,6 +1143,11 @@ func _landed(a, d, m: Dictionary, power: float, res: String) -> void:
 	if res == "hit":
 		a.meter = minf(100.0, a.meter + m.dmg * power * t.global.meter_per_damage_dealt * (0.0 if m.get("sever", "") == "any" or m.has("quiet") else 1.0))
 		a.stats.dealt += m.dmg * power
+		if a.focused() and a.move_id.begins_with("j") and not m.has("shot") and a.move == m:
+			a.focus = minf(100.0, a.focus + a.me.focus.hit)
+			if m.has("draw_in") and not d.gone():
+				var gap: float = d.pos.x - a.pos.x
+				d.vel.x = -signf(gap) * clampf((absf(gap) - 28.0) / 6.0, 0.0, m.draw_in)
 		if not m.has("quiet"):
 			a.absorb("hit", d.pos + Vector2(0, -40), self)
 			if a.state == "attack" and a.move_id == "j3" and not m.has("shot"):
@@ -1111,6 +1160,9 @@ func _landed(a, d, m: Dictionary, power: float, res: String) -> void:
 			a.steal(d, int(m.steal), self)
 		if m.has("zip") and a.move == m and not d.gone():
 			a.leash = {"foe": d.id, "left": int(m.zip.left), "move": m}
+		if m.has("refund"):
+			var key: String = m.refund.move
+			a.cool[key] = maxi(0, a.cool.get(key, 0) - int(m.refund.frames))
 		if m.has("drain"):
 			a.restore(m.drain.least + m.drain.more * a.frail())
 			event("drain", {"pos": a.pos, "id": a.id, "to": d.pos})
@@ -1128,6 +1180,11 @@ func spawn_shot(f) -> void:
 	if f.move.has("overload"):  # the longer it was held, the bigger
 		var held: float = f.hold_t / float(f.move.overload)
 		_shoot(f, s, aim, p, 0.8 + 0.6 * held, 0.8 + 0.6 * held)
+		if f.hold_t >= f.move.get("through", INF):
+			var bolt: Dictionary = shots.back()
+			bolt.move = f.move.duplicate(true)
+			bolt.move.shot.burst = false
+			bolt.pierce = true
 		return
 	for i in int(s.get("count", 1)):
 		_shoot(f, s, aim + deg_to_rad((i - (s.get("count", 1) - 1) / 2.0) * s.get("fan", 0.0)), p, 1.0, 1.0)
@@ -1166,6 +1223,34 @@ func _stays(s: Dictionary) -> bool:
 	return s.move.get("boom", {}).get("again", false)
 
 
+## A red orb can ignite its owner's blue one. Resolve after hostile clashes.
+func _fuse_orbs() -> void:
+	if shots.size() < 2:
+		return
+	var blasts := []
+	for red in shots:
+		if red.kind != "red" or red.life <= 0:
+			continue
+		for blue in shots:
+			if blue.kind != "blue" or blue.owner != red.owner or blue.life <= 0:
+				continue
+			if red.pos.distance_to(blue.pos) > (red.size.x + blue.size.x) * 0.5:
+				continue
+			red.life = 0
+			blue.life = 0
+			red.spent = true
+			blue.spent = true
+			var source: Dictionary = red.duplicate()
+			source.kind = "purple"
+			source.pos = red.pos.lerp(blue.pos, 0.5)
+			source.power = minf(red.power, blue.power)
+			source.move = red.move.merged({"boom": red.move.shot.fusion})
+			source.hits = []
+			blasts.append(_boom(source))
+			break
+	shots.append_array(blasts)
+
+
 func _step_shots() -> void:
 	var keep := []
 	for s in shots:
@@ -1195,7 +1280,11 @@ func _step_shots() -> void:
 					break
 				s.hits.append(d.id)
 				var dir: int = s.face if s.vel.x != 0.0 or s.kind == "beam" else (1 if d.pos.x >= s.pos.x else -1)
-				var res: String = d.take_hit(s.move, s.id, dir, s.power * (s.self if d.id == s.owner else 1.0), self, INF if s.kind == "boom" else s.pos.y)
+				var hit: Dictionary = s.move
+				var contact: Dictionary = hit.get("shot", {}).get("contact", {})
+				if not contact.is_empty() and s.age <= contact.frames:
+					hit = hit.merged({"dmg": contact.armored if d.armor > 0 else contact.damage}, true)
+				var res: String = d.take_hit(hit, s.id, dir, s.power * (s.self if d.id == s.owner else 1.0), self, INF if s.kind == "boom" else s.pos.y)
 				if res == "hit" and s.move.has("shot") and s.move.shot.has("haul"):
 					s.caught = d.id
 				if res == "parry":
@@ -1211,7 +1300,7 @@ func _step_shots() -> void:
 						s.hits = []
 						s.age = 0
 					break
-				_landed(fighters[s.owner], d, s.move, s.power, res)
+				_landed(fighters[s.owner], d, hit, s.power, res)
 				if not s.pierce or res == "block" and not _stays(s):
 					alive = false
 		if alive:
@@ -1225,7 +1314,7 @@ func _step_shots() -> void:
 
 ## Against an untouched guard a flying shot runs slower and slower and never arrives.
 func _stopped_short(s: Dictionary, d) -> bool:
-	if not (d.state == "block" and d.me.get("untouched", false)) or s.kind in ["trap", "boom"] or s.vel == Vector2.ZERO:
+	if not (d.barrier() or d.state == "block" and d.me.get("untouched", false)) or s.kind in ["trap", "boom"] or s.vel == Vector2.ZERO:
 		return false
 	var to: Vector2 = d.pos + Vector2(0, -40) - s.pos
 	if to.length() > 95.0 + s.size.x / 2.0 or s.vel.dot(to) <= 0.0:
@@ -1284,7 +1373,7 @@ func _haul(s: Dictionary, done: bool) -> void:
 func _fields() -> void:
 	for s in shots:
 		var row: Dictionary = s.move.get("shot", {})
-		if not row.has("pull"):
+		if s.life <= 0 or not row.has("pull"):
 			continue
 		for f in fighters:
 			if f.id == s.owner or f.gone() or f.invuln > 0 or f.state in ["held", "ledge", "climb", "roll"]:

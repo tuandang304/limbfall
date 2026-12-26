@@ -200,7 +200,7 @@ func _angle() -> void:
 
 
 func _gozo() -> void:
-	for what in ["bare", "lights", "take", "blue-charge", "blue", "blue-pull", "red", "red-push", "merge1", "merge2", "charged", "purple", "purple-burst", "purple-burst2", "backfire", "seal1", "seal2", "realm1", "realm2", "realm3", "realm-head", "realm-body", "surge", "aura", "guard", "guard-hit", "clash", "armor"]:
+	for what in ["bare", "lights", "take", "blue-charge", "blue", "blue-pull", "shift", "intercept", "palm", "red", "red-push", "merge1", "merge2", "charged", "purple", "purple-burst", "purple-burst2", "backfire", "seal1", "seal2", "realm1", "realm2", "realm3", "realm-head", "realm-body", "surge", "aura", "guard", "guard-hit", "clash", "armor"]:
 		begin("gozo", "sylos")
 		var w = main.world
 		w.next_light = 100000
@@ -224,6 +224,16 @@ func _gozo() -> void:
 				f.pos.x = -220
 				run(170)
 				run(16, {"grab": true})
+			"shift":
+				d.pos.x = 230
+				run(42, {"k": true})
+				run(14, {"k": true, "down": true})
+			"intercept":
+				d.pos.x = -60
+				run(9, {}, {"j": true})
+			"palm":
+				d.pos.x = -55
+				run(6, {"j": true})
 			"blue-charge": run(11, {"k": true})
 			"blue": run(24, {"k": true})
 			"blue-pull": run(36, {"k": true})
@@ -277,7 +287,7 @@ func _gozo() -> void:
 				d.gain("armor")
 				run(10)
 			_: run(30, {"k": true})
-		if not what.begins_with("seal") and not what.begins_with("realm"):
+		if what != "shift" and not what.begins_with("seal") and not what.begins_with("realm"):
 			main.view.zoom = 1.1
 			main.view.cam = Vector2(0, -60)
 		main.view.zoom_was = main.view.zoom

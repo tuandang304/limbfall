@@ -76,6 +76,7 @@ func _init() -> void:
 		_healing()
 		_upgrades()
 		_orbs()
+		_horizon()
 		_clash()
 		_untouched()
 		_head_blows()
@@ -339,6 +340,64 @@ func _gozo(level: int, gap := 260.0):
 	w.fighters[0].pos.x = -gap / 2
 	w.fighters[1].pos.x = gap / 2
 	return w
+
+
+func _horizon() -> void:
+	var w = _gozo(0, 56.0)
+	var f = w.fighters[0]
+	var jab: Dictionary = w.fighters[1].cfg.moves.j1
+	check(not f.barrier() and f.cfg.moves.j1.name == "JAB", "no focus or special punches before the light")
+	f.gain("might")
+	for i in 2:
+		check(f.take_hit(jab, "j1", -1, 1.0, w) == "block", "automatic interception %d" % i)
+	check(f.focus == 20 and f.take_hit(jab, "j1", -1, 1.0, w) == "hit", "the third blow gets through")
+	play(w, 100)
+	check(f.focus > 20 and f.focus < 40, "focus recovers after a pause")
+	f.heal()
+	check(f.barrier() and f.focus == 100, "new life restores focus")
+	check(f.take_hit(w.fighters[1].cfg.moves.throw, "throw", -1, 1.0, w) == "hit", "throws beat the passive")
+	w = _versus("sylos", "gozo", 1, 1, 180.0)
+	w.fighters[0].meter = 100.0
+	play(w, 55, {"l": true})
+	check(w.fighters[0].stolen.is_empty() and w.fighters[1].focus == 60, "the barrier spends one charge stopping a chain")
+	w = _gozo(1, 65.0)
+	f = w.fighters[0]
+	f.focus = 0
+	play(w, 7, {"j": true})
+	check(f.focus >= 9 and w.fighters[1].vel.x < 0, "the first hit pulls in and refills focus")
+	w = _gozo(1, 520.0)
+	play(w, 20, {"k": true})
+	var pin: Vector2 = w.anchor(0).pos
+	play(w, 20, {"k": true})
+	check(w.shots.size() == 1 and w.anchor(0).pos == pin and w.fighters[0].cool.k > 0, "second K pins the orb without a new cast")
+	w = _gozo(1, 340.0)
+	f = w.fighters[0]
+	play(w, 42, {"k": true})
+	play(w, 15, {"k": true, "down": true})
+	check(w.anchor(0).is_empty() and f.pos.x > 200 and f.face == -1, "shift consumes blue and turns back")
+	check(w.fighters[1].damage > 4, "strike catches the trapped target")
+	w = _gozo(1, 170.0)
+	play(w, 18, {"k": true, "down": true})
+	check(w.fighters[0].pos.x > 10 and w.fighters[1].damage > 0, "no anchor: short shift and strike")
+	w = _gozo(1)
+	play(w, 8, {"k": true, "up": true})
+	check(w.fighters[0].pos.y < -48, "sky fold blinks up")
+	w = _gozo(1, 200.0)
+	play(w, 95, {"l": true, "l_held": true})
+	play(w, 23)
+	check(w.fighters[1].damage > 40 and w.shots.size() == 1 and w.shots[0].pierce, "late release pierces the target")
+	var damage: float = w.fighters[1].damage
+	play(w, 60)
+	check(w.fighters[1].damage == damage, "end blast cannot double hit")
+	w = _gozo(1, 220.0)
+	f = w.fighters[0]
+	f.meter = 100
+	play(w, 155, {"l": true})
+	check(f.state == "free" and w.fighters[1].state == "daze", "a completed domain leaves a follow-up window")
+	check(f.focus == 0 and not f.ready("k") and f.ready("ku"), "burnout leaves sky recovery available")
+	f.wounds.torso = 42
+	play(w, 12, {"block": true, "down": true})
+	check(f.focus >= 60 and f.wounds.torso == 2 and not f.ready("k"), "reverse flow restores focus without resetting cooldowns")
 
 
 func _orbs() -> void:
@@ -644,6 +703,25 @@ func _saku() -> void:
 			for s in w.shots:
 				ends[s.kind] = s.pos.x - w.fighters[0].pos.x
 	check(absf(ends.blue - ends.red) < 25.0, "blue and red reach equally far: %s" % ends)
+
+	var fusion = _gozo(1, 740.0)
+	play(fusion, 32, {"k": true})
+	play(fusion, 55, {"k": true, "x": 1})
+	check(fusion.events.any(func(e): return e.kind == "boom" and e.purple), "red ignites blue on the field")
+	check(fusion.fighters[1].damage >= 22, "the fusion catches a fighter already hit by blue")
+
+	for shell in [0, 90]:
+		var armored = _versus("saku", "warrior", 1, 1, 70.0)
+		var target = armored.fighters[1]
+		target.gain("armor")
+		target.shell_cd = shell
+		play(armored, 40, {"k": true, "x": 1})
+		check(is_equal_approx(target.damage, 0.0 if shell == 0 else 18.0 * t.lights.dmg_taken), "close cut respects shell and armour")
+
+	for gap in [70.0, 240.0]:
+		var cuts = _versus("saku", "warrior", 1, 1, gap)
+		play(cuts, 40, {"k": true, "x": 1})
+		check(cuts.fighters[1].damage == (15.0 if gap < 100 else 10.0), "cross cut at distance %d" % gap)
 
 	var w = _versus("saku", "warrior", 1, 1, 200.0)
 	play(w, 40, {"k": true})
@@ -1045,6 +1123,7 @@ func _jino() -> void:
 	f = w.fighters[0]
 	var from: Vector2 = f.pos
 	play(w, 14, {"k": true, "x": 1})
+	check(f.veil == 0, "a step alone gives no stealth")
 	check(absf(f.pos.x - from.x - 150.0) < 40.0, "alone: a short step, %.0f" % (f.pos.x - from.x))
 	w = _versus("jino", "warrior", 1, 1, 600.0)
 	f = w.fighters[0]
@@ -1053,6 +1132,7 @@ func _jino() -> void:
 	w.Army.raise(w, f, "lion", from + Vector2(260, 0), false)
 	w.beasts[0].act = "run"
 	play(w, 9, {"k": true, "x": 1})
+	check(f.veil > 0, "a soldier swap opens an ambush")
 	check(f.pos.x - from.x > 200.0 and w.beasts[0].pos.x < f.pos.x - 200.0 and f.umbra == 20.0, "changes places with a soldier for 10")
 
 	# W+K: draws them in, throws a limb, lifts him in the air
@@ -1107,6 +1187,7 @@ func _jino() -> void:
 	hurt.clear()
 	for who in ["jino", "gozo"]:
 		w = _versus("warrior", who, 1, 1, 400.0)
+		w.fighters[1].focus = 0 # compare damage after the barrier runs out
 		w.fighters[1].take_hit(w.fighters[0].cfg.moves.j1, "j1", 1, 1.0, w)
 		hurt.append(w.fighters[1].damage)
 	check(absf(hurt[0] / hurt[1] - t.fighters.jino.tender) < 0.01, "blows hurt him more: %s" % [hurt])
@@ -1176,10 +1257,12 @@ func _sylos() -> void:
 	d.pos.x = -70.0
 	f.face = 1
 	d.damage = 0.0
+	f.cool.kf = 100
 	play(w, 6, {"j": true})
 	check(f.move_id == "jp" and f.charges == 2, "the next J spends a mark on the whirl")
 	play(w, 8)
 	check(d.damage > 0.0, "the whirl hits behind him too")
+	check(f.cool.kf <= 55 and f.cool.kf > 0, "whirl hit shortens the dive cooldown")
 	play(w, 30)
 	f.charges = 0
 	play(w, 1, {"j": true})
@@ -1279,6 +1362,7 @@ func _sylos() -> void:
 		w = _versus("sylos", who, 1, 1, 180.0)
 		f = w.fighters[0]
 		d = w.fighters[1]
+		d.focus = 0 # test theft after stripping any automatic defence
 		f.meter = 100.0
 		play(w, 45, {"l": true})
 		var mirror: bool = who == "sylos"
