@@ -71,16 +71,16 @@ func backdrop(ci: CanvasItem, eye: Vector2, near: float, clock: float) -> void:
 		var size := Vector2(layers[what].size) * k
 		ci.draw_texture_rect(layers[what].get_texture(), Rect2(Vector2(640, 350) - Vector2(WIDE) * k / 2.0 - eye * slide + off * k, size), false)
 	put.call("sky", 0.10, 0.12)
-	var drift := fmod(clock * 0.06, 1000.0)
+	var drift := fmod(clock * 0.035, 1000.0)
 	for i in 2:
 		put.call("clouds", 0.13, 0.14, Vector2(drift - 1000.0 * i, 40))
 	var k: float = 2.05 + near * 0.12
 	var from: Vector2 = Vector2(640, 350) - Vector2(WIDE) * k / 2.0 - eye * 0.10
-	for i in 46:  # the sun on the water
+	for i in 36:  # the sun on the water
 		var y := fmod(i * 0.618, 1.0)
-		var on := sin(clock * 0.045 + i * 2.4)
+		var on := sin(clock * 0.026 + i * 2.4)
 		if on > 0.0:
-			var p := SUN + Vector2(sin(i * 5.1) * (14.0 + y * 70.0), HORIZON - SUN.y + 3.0 + y * y * 150.0)
+			var p := SUN + Vector2(sin(i * 5.1) * (14.0 + y * 70.0) + on * 3.0, HORIZON - SUN.y + 3.0 + y * y * 150.0)
 			ci.draw_rect(Rect2(from + p.floor() * k, Vector2((4.0 + y * 16.0) * on, 1.0 + roundf(y)) * k), Color(1.0, 0.86, 0.62, 0.75 - y * 0.35))
 	put.call("ruins", 0.22, 0.26)
 	# Atmospheric separation between the baked silhouettes.
@@ -115,6 +115,13 @@ func _sky(n: Node2D) -> void:
 	for i in 70:
 		var p := Vector2(_rng.randf() * WIDE.x, pow(_rng.randf(), 1.6) * 130.0).floor()
 		n.draw_rect(Rect2(p, Vector2.ONE), Color(1, 0.95, 0.9, _rng.randf_range(0.3, 0.9)))
+	# Thin veils of light across the lower sky.
+	for i in 22:
+		var x := _rng.randi_range(130, 850)
+		var y := _rng.randi_range(160, 231)
+		var span := _rng.randi_range(18, 92)
+		n.draw_rect(Rect2(x, y, span, 2), Color(SKY[6], 0.13))
+		n.draw_rect(Rect2(x + 12, y - 2, span / 2, 2), Color(SKY[6], 0.09))
 	for i in 6:
 		n.draw_circle(SUN, 86.0 - i * 9.0, Color(1.0, 0.78, 0.5, 0.09))
 	n.draw_circle(SUN, 32.0, Color("ffe6ae"))
@@ -126,10 +133,22 @@ func _sky(n: Node2D) -> void:
 		var u := pow((y - HORIZON) / (WIDE.y - HORIZON), 0.55) * (SEA.size() - 1)
 		var i := mini(int(u), SEA.size() - 2)
 		n.draw_rect(Rect2(0, y, WIDE.x, 2), SEA[i].lerp(SEA[i + 1], roundf((u - i) * 4.0) / 4.0))
+	# A broken path of warm light, widening towards the camera.
+	for i in 96:
+		var u := i / 96.0
+		var half := 26 + floorf(u * 54) + _rng.randi_range(-6, 6)
+		var y := HORIZON + i * 2
+		n.draw_rect(Rect2(SUN.x - half, y, half * 2, 2), Color(SKY[5], 0.19 * (1.0 - u)))
+		n.draw_rect(Rect2(SUN.x - half * 0.5, y, half, 2), Color(SKY[6], 0.16 * (1.0 - u)))
+		if i % 3 == 0:
+			n.draw_rect(Rect2(SUN.x + _rng.randf_range(-half, half), y, 12, 1), Color(SKY[6], 0.4 * (1.0 - u)))
+	n.draw_rect(Rect2(0, HORIZON, WIDE.x, 1), Color(SKY[6], 0.65))
 	for i in 260:  # flat waves, longer the nearer they are
 		var v := _rng.randf()
 		var y := floorf(HORIZON + 4 + v * v * 300.0)
 		n.draw_rect(Rect2(floorf(_rng.randf() * WIDE.x), y, 6 + v * 40, 1 + int(v * 1.6)), Color(SEA[0], 0.32) if i % 2 else Color(SEA[5], 0.35))
+	for peak in [Vector2(205, 204), Vector2(285, 217), Vector2(556, 210), Vector2(735, 199)]:
+		_fill(n, [Vector2(peak.x - 98, HORIZON), peak + Vector2(-20, 6), peak, peak + Vector2(28, 14), Vector2(peak.x + 90, HORIZON)], Color("ca8197", 0.56))
 	for m in [[120, 90, 24], [235, 60, 13], [640, 130, 30], [760, 70, 17], [930, 110, 38]]:  # islands far out
 		var pts := [Vector2(m[0] - m[1], HORIZON + 1)]
 		for i in 9:
@@ -137,6 +156,9 @@ func _sky(n: Node2D) -> void:
 			pts.append(Vector2(m[0] - m[1] + u * m[1] * 2, HORIZON - sin(u * PI) * m[2] * _rng.randf_range(0.65, 1.1)))
 		pts.append(Vector2(m[0] + m[1], HORIZON + 1))
 		_fill(n, pts, Color("b0749c"))
+		for j in 7:
+			var half: float = m[1] * (1.0 - j * 0.09)
+			n.draw_rect(Rect2(m[0] - half + j % 3 * 4, HORIZON + 1 + j * 2, half * 2, 2), Color(HAZE[1], 0.32 - j * 0.04))
 
 
 func _clouds(n: Node2D) -> void:
@@ -181,10 +203,28 @@ func _ruins(n: Node2D) -> void:
 		_fill(n, [h + Vector2(f[0], -46), h + Vector2(f[0] - 2, f[1] + 8), h + Vector2(f[0] + 1, f[1]), h + Vector2(f[0] + f[2] - 1, f[1]), h + Vector2(f[0] + f[2], -46)], HAZE[1])
 		n.draw_rect(Rect2(h + Vector2(f[0] - 1, f[1] + 6), Vector2(3, -52 - f[1])), lit)
 	_fill(n, [h + Vector2(16, -22), h + Vector2(31, -44), h + Vector2(37, -40), h + Vector2(32, -20), h + Vector2(16, -4)], HAZE[1])
+	# Chipped stone at the waterline.
+	for stack in [Vector2(252, 325), Vector2(345, 333), Vector2(584, 337), Vector2(784, 324)]:
+		var tip: Vector2 = stack - Vector2(4, _rng.randi_range(14, 42))
+		_fill(n, [stack + Vector2(-22, 0), tip, tip + Vector2(8, 3), stack + Vector2(20, 0)], HAZE[2])
+		_fill(n, [stack + Vector2(-22, 0), tip, tip + Vector2(3, 1), stack + Vector2(-10, 0)], lit)
+		_foam(n, stack, 27)
 	for y in range(280, 352, 2):  # they stand in the sea, in haze
 		n.draw_rect(Rect2(0, y, WIDE.x, 2), Color(SEA[2], 0.6 * sin((y - 280) / 72.0 * PI)))
 	for i in 60:
 		n.draw_rect(Rect2(floorf(_rng.randf() * WIDE.x), floorf(_rng.randf_range(326, 342)), _rng.randf_range(6, 30), 1), Color(SEA[0], 0.6))
+	_foam(n, Vector2(300, 341), 42)
+	_foam(n, Vector2(684, 340), 96)
+
+
+func _foam(n: Node2D, at: Vector2, radius: float) -> void:
+	for i in 3:
+		var span := radius + i * 9
+		n.draw_rect(Rect2(at.x - span, at.y + i * 4, span * 2, 3), Color(SEA[5], 0.25))
+		for j in 9:
+			var x := at.x + span * (j / 4.0 - 1.0)
+			var y := at.y + i * 4 + sin(j * 2.1) * 1.5
+			n.draw_rect(Rect2(floorf(x), floorf(y), _rng.randi_range(3, 16), 1), Color("ffdfc6", 0.48 - i * 0.12))
 
 
 func _arch(n: Node2D, foot: Vector2, wide: float, tall: float, lit: Color) -> void:
@@ -207,11 +247,14 @@ func _rocks(n: Node2D) -> void:
 		for i in 13:
 			var foot := Vector2(i * 84 - 10 + _rng.randf_range(-22, 22), WIDE.y)
 			var away := absf(foot.x - 500.0) / 500.0  # low in the middle, out of the fight
-			var tall := (46.0 + 120.0 * away * away) * _rng.randf_range(0.7, 1.15) * (1.0 - layer * 0.3)
+			var tall := (52.0 + 195.0 * away * away) * _rng.randf_range(0.7, 1.15) * (1.0 - layer * 0.3)
 			var w := _rng.randf_range(40, 72)
 			var peak := foot + Vector2(_rng.randf_range(-14, 14), -tall)
 			_fill(n, [foot + Vector2(-w, 0), foot + Vector2(-w * 0.62, -tall * 0.55), peak + Vector2(-13, 0), peak + Vector2(11, 5), foot + Vector2(w * 0.7, -tall * 0.45), foot + Vector2(w, 0)], c)
 			_fill(n, [foot + Vector2(-w, 0), foot + Vector2(-w * 0.62, -tall * 0.55), peak + Vector2(-13, 0), peak + Vector2(-3, 2), foot + Vector2(-w * 0.35, -tall * 0.4), foot + Vector2(-w * 0.55, 0)], top)
+			var ridge := peak + Vector2(-13, 0)
+			_fill(n, [ridge, peak + Vector2(11, 5), peak + Vector2(2, 10), ridge + Vector2(-4, 6)], top.lerp(SKY[4], 0.32))
+			_fill(n, [peak + Vector2(11, 5), foot + Vector2(w * 0.7, -tall * 0.45), foot + Vector2(w * 0.38, -tall * 0.2)], c.darkened(0.16))
 	for i in 40:
 		var y := _rng.randf_range(0, 1)
 		n.draw_rect(Rect2(floorf(_rng.randf() * WIDE.x), floorf(470 + y * 80), 12 + y * 50, 1), Color(SEA[1], 0.35))
@@ -223,6 +266,10 @@ func _slab(n: Node2D, r: Rect2) -> void:
 	n.draw_rect(r, Color("c89a78"))
 	n.draw_rect(Rect2(r.position, Vector2(r.size.x, 3)), Color("fff0cc"))
 	n.draw_rect(Rect2(r.position + Vector2(0, r.size.y - 3), Vector2(r.size.x, 3)), Color("8e6260"))
+	n.draw_rect(Rect2(r.position + Vector2(0, 3), Vector2(r.size.x, 1)), Color("ffd197"))
+	for i in int(r.size.x / 14):
+		var chip := r.position + Vector2(_rng.randi_range(2, int(r.size.x) - 8), 5)
+		n.draw_rect(Rect2(chip, Vector2(5, 1)), Color(INK, 0.25))
 	var x := r.position.x + _rng.randf_range(20, 34)
 	while x < r.end.x - 8:
 		n.draw_rect(Rect2(floorf(x), r.position.y + 1, 2, r.size.y - 1), Color("6a4450"))
@@ -275,12 +322,21 @@ func _island(n: Node2D) -> void:
 				n.draw_rect(Rect2(floorf(mid + a), top + y, floorf(b - a - 2), tall - 2), c)
 				n.draw_rect(Rect2(floorf(mid + a), top + y, floorf(b - a - 2), 2), c.lightened(0.2))
 				n.draw_rect(Rect2(floorf(mid + a), top + y + tall - 4, floorf(b - a - 2), 2), c.darkened(0.25))
-				if _rng.randf() < 0.18:
+				var corner := Vector2(floorf(mid + a), top + y)
+				n.draw_rect(Rect2(corner + Vector2(0, 2), Vector2(2, 8)), c.lightened(0.1))
+				n.draw_rect(Rect2(corner + Vector2(floorf(b - a) - 4, 2), Vector2(2, 9)), c.darkened(0.18))
+				if b - a > 20 and _rng.randf() < 0.3:
+					n.draw_rect(Rect2(corner + Vector2(8, 4), Vector2(9, 2)), c.darkened(0.14))
+					n.draw_rect(Rect2(corner + Vector2(11, 6), Vector2(5, 1)), c.lightened(0.12))
+				if b - a > 14 and _rng.randf() < 0.18:
 					var p := Vector2(mid + a + 6, top + y + 2).floor()
 					n.draw_polyline(PackedVector2Array([p, p + Vector2(4, 4), p + Vector2(2, 7), p + Vector2(6, 10)]), Color("2c2036"), 1.0)
 			x += w
 		y += tall
 		row += 1
+	# The overhang shades the first course.
+	n.draw_rect(Rect2(mid - h + 8, top + 12, 2 * h - 16, 7), Color(INK, 0.45))
+	n.draw_rect(Rect2(mid - h + 8, top + 19, 2 * h - 16, 4), Color(INK, 0.22))
 	_slab(n, Rect2(mid - h, top, h * 2, 12))
 	for i in 15:
 		_moss(n, mid + _rng.randf_range(-h + 10, h - 70), top + 9, _rng.randf_range(18, 60))
@@ -294,11 +350,20 @@ func _island(n: Node2D) -> void:
 		var c: Rect2 = _cells[i]
 		var w: float = stage.platforms[i][2] * 2
 		var at := c.position + Vector2(15, 14)
+		n.draw_rect(Rect2(at + Vector2(7, 9), Vector2(w - 14, 5)), INK)
+		n.draw_rect(Rect2(at + Vector2(9, 10), Vector2(w - 18, 2)), Color("825368"))
+		for side in [-1, 1]:
+			var brace := at + Vector2(w / 2 + side * (w / 2 - 36), 12)
+			_fill(n, [brace + Vector2(-10, 0), brace + Vector2(10, 0), brace + Vector2(0, 11)], INK)
+			_fill(n, [brace + Vector2(-6, 1), brace + Vector2(6, 1), brace + Vector2(0, 7)], Color("c58b6c"))
 		for s in [14, w - 18]:  # the lanterns
 			n.draw_line(at + Vector2(s + 2, 10), at + Vector2(s + 2, 20), INK, 2.0)
 			n.draw_rect(Rect2(at + Vector2(s - 4, 19), Vector2(12, 15)), INK)
 			n.draw_rect(Rect2(at + Vector2(s - 2, 21), Vector2(8, 11)), Color("ff9a3c"))
 			n.draw_rect(Rect2(at + Vector2(s, 23), Vector2(4, 7)), Color("fff0b0"))
+			n.draw_rect(Rect2(at + Vector2(s - 6, 18), Vector2(16, 2)), INK)
+			n.draw_rect(Rect2(at + Vector2(s - 5, 32), Vector2(14, 2)), INK)
+			n.draw_rect(Rect2(at + Vector2(s, 34), Vector2(4, 3)), Color("a2514b"))
 		for j in 5:
 			_root(n, at + Vector2(_rng.randf_range(30, w - 30), 10), _rng.randf_range(6, 16))
 		_slab(n, Rect2(at, Vector2(w, 9)))

@@ -115,7 +115,7 @@ func _init(p_look: String, p_tint: Color, p_only := "", gone := {}, p_bare := fa
 	transparent_bg = true
 	disable_3d = true
 	canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
-	render_target_update_mode = SubViewport.UPDATE_ONCE if only != "" else SubViewport.UPDATE_ALWAYS
+	render_target_update_mode = SubViewport.UPDATE_ONCE  # asked for again by whoever moves it, so a hidden body costs nothing
 	add_child(_c)
 	_c.draw.connect(_paint)
 
@@ -287,6 +287,7 @@ func follow(f, clock: float, delta: float, spin: float, kick: float) -> void:
 	for a in now:
 		now[a] = p[a] if a == "roll" else lerpf(now[a], p[a], k)
 	flip = float(f.face) if delta == 0.0 else move_toward(flip, f.face, delta * turn_speed)
+	render_target_update_mode = SubViewport.UPDATE_ONCE
 	_c.queue_redraw()
 
 

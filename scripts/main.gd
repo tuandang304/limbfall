@@ -55,8 +55,12 @@ func _ready() -> void:
 	add_child(sound)
 	var kept := ConfigFile.new()
 	if kept.load(settings_path) == OK:  # no file yet, or a broken one: the usual settings
-		volume = clampf(float(kept.get_value("game", "volume", volume)), 0.0, 1.0)
-		fine = bool(kept.get_value("game", "fine", fine))
+		var loud: Variant = kept.get_value("game", "volume", volume)
+		if (loud is float or loud is int) and is_finite(loud):
+			volume = clampf(loud, 0.0, 1.0)
+		var high: Variant = kept.get_value("game", "fine", fine)
+		if high is bool:
+			fine = high
 	unmuted = volume if volume > 0.0 else 0.8
 	sound.loudness(volume)
 	reload_tuning()

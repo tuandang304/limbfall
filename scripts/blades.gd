@@ -6,7 +6,6 @@ extends RefCounted
 
 const Shape := preload("res://scripts/shape.gd")
 const INK := Color("20141c")
-const FIRE := [Color("8a1220"), Color("e8401c"), Color("ff9a28"), Color("fff0b0")]
 const EDGE := Color("33415e")
 const FUR := Color("d8683c")
 const GOLD := Color("b88a3a")

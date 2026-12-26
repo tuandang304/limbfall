@@ -29,12 +29,76 @@ var _people := {}          ## a standing body for each person and colour, made w
 var _box := StyleBoxFlat.new()
 
 
-# Each slot belongs to one fighter instance. Expire transitions on a rematch.
-var _signals := [{}, {}]
+# Slots 0 and 1 hold the plates, 2 and 3 hold the ticking timers.
+var _signals := [{}, {}, {}, {}]
+var _panels: Array[Node2D] = []
+var _shown := [[], [], [], []]
+var _tips := Node2D.new()
+var _last_screen := ""
+var _callout := ""
+var _tuning: Dictionary
 
 
-func _pulse(f, key: String, active: bool) -> float:
-	var state: Dictionary = _signals[f.id]
+func _ready() -> void:
+	for i in 4:
+		var panel := Node2D.new()
+		panel.visible = false
+		panel.show_behind_parent = true
+		var paint := _plate if i < 2 else _cooling
+		panel.draw.connect(paint.bind(panel, i % 2))
+		add_child(panel)
+		_panels.append(panel)
+	_tips.visible = false
+	_tips.show_behind_parent = true
+	_tips.draw.connect(_controls)
+	add_child(_tips)
+
+
+## Keep the draw lists across parent redraws. Sample after the rules step.
+func _process(_delta: float) -> void:
+	if main.screen != _last_screen:
+		_last_screen = main.screen
+		queue_redraw()
+	var w = main.world
+	var live: bool = main.screen != "select" and w != null
+	_tips.visible = live and main.screen == "fight" and not w.practice and w.frame < 600 and main.rounds == 0
+	var callout := ""
+	if live and w.frame < 130:
+		callout = "PRACTICE" if w.practice else "READY" if w.frame < 70 else "FIGHT!"
+	if callout != _callout:
+		_callout = callout
+		queue_redraw()
+	for panel in _panels:
+		panel.visible = live
+	if not live:
+		return
+	if not is_same(main.tuning, _tuning):
+		_tuning = main.tuning
+		_shown = [[], [], [], []]
+	for i in 2:
+		var f = w.fighters[i]
+		var owner: int = f.get_instance_id()
+		var lost: Dictionary = f.lost.duplicate()
+		_refresh(i, [owner, main.view.looks[i], main.view.skins[i], main.view.tint(i),
+			f.lives, f.might, f.armor, f.charges, f.meter, f.speed_mult(), f.power(),
+			f.stolen.get("name"), f.stolen.get("cls"), ceili(f.stolen_left / 60.0),
+			f.cool.get("super", 0) == 0, f.wounds.duplicate(), lost])
+		_refresh(i + 2, [owner, lost, f.might, f.again > 0, f.stolen.is_empty(),
+			f.mend_cd, f.cool.get("k"), f.cool.get("ku"), f.cool.get("kf"), f.cool.get("kd"), f.cool.get("kp")])
+
+
+func _refresh(slot: int, state: Array) -> void:
+	var pulses: Dictionary = _signals[slot]
+	if state == _shown[slot] and not pulses.has("until"):
+		return
+	if main.view.clock >= pulses.get("until", -1):
+		pulses.erase("until")
+	_shown[slot] = state
+	_panels[slot].queue_redraw()
+
+
+func _pulse(f, key: String, active: bool, timer := false) -> float:
+	var state: Dictionary = _signals[f.id + (2 if timer else 0)]
 	if state.get("owner") != f.get_instance_id():
 		state.clear()
 		state.owner = f.get_instance_id()
@@ -44,6 +108,7 @@ func _pulse(f, key: String, active: bool) -> float:
 		return 0.0
 	if state.get(key, -2) == -1:
 		state[key] = now
+		state.until = now + 24
 	return maxf(0.0, 1.0 - (now - state.get(key, -100)) / 24.0)
 
 
@@ -101,20 +166,22 @@ func _key(s: String, at: Vector2) -> float:
 
 ## The live picture of someone standing there.
 func _body(who: String, look: String, skin: int, side: float) -> Texture2D:
-	var key := "%s%d%d" % [look, skin, int(side)]
+	var key := "%s/%s/%d/%d" % [who, look, skin, int(side)]
 	if not _people.has(key):
 		var row: Dictionary = main.tuning.fighters[who]
 		var c := Color(row.color)
 		_people[key] = Rig.new(look, View.other(c) if skin == 1 else c, "", {}, row.get("fists", false))
 		add_child(_people[key])
 	var actor: SubViewport = _people[key]
-	var frame: int = main.view.clock / (6 if main.screen == "fight" else 3)
+	if main.screen != "select" and actor.has_meta("pose_frame"):
+		return actor.get_texture()
+	var frame: int = main.view.clock / 3
 	if actor.get_meta("pose_frame", -1) == frame:
 		return actor.get_texture()
 	actor.set_meta("pose_frame", frame)
-	_people[key].render_target_update_mode = SubViewport.UPDATE_ONCE  # only while someone looks at it
-	_people[key].stand(main.view.clock, side)
-	return _people[key].get_texture()
+	actor.render_target_update_mode = SubViewport.UPDATE_ONCE  # only while someone looks at it
+	actor.stand(main.view.clock, side)
+	return actor.get_texture()
 
 
 func _face(who: String, look: String, r: Rect2, skin: int, look_right: bool) -> void:
@@ -129,91 +196,105 @@ func _face(who: String, look: String, r: Rect2, skin: int, look_right: bool) -> 
 # ---- fight ----------------------------------------------------------------
 func _fight() -> void:
 	var w = main.world
-	for f in w.fighters:
-		_plate(f, f.id == 1)
-	if w.frame < 130:
-		Text.put(self, "PRACTICE" if w.practice else "READY" if w.frame < 70 else "FIGHT!", Vector2(640, 215), 64, GOLD, 0.5, true, 14)
+	if not _callout.is_empty():
+		Text.put(self, _callout, Vector2(640, 215), 64, GOLD, 0.5, true, 14)
 	if w.practice:
 		_drill()
-	elif w.frame < 600 and main.rounds == 0 and main.screen == "fight":
-		var row := [["A", "D"], "Move", ["SPACE"], "Jump", ["J"], "Attack", ["K"], "Special", ["L"], "Block", ["U"], "Take, throw", ["S", "L"], "Heal", ["SHIFT"], "Dash", ["ESC"], "All moves"]
-		_card(Rect2(48, 662, 1184, 42), Color(BASE, 0.82), 21)
-		var x := 66.0
-		for part in row:
-			if part is Array:
-				for k in part:
-					x += _key(k, Vector2(x, 669)) + 4
-			else:
-				Text.put(self, part, Vector2(x + 2, 672), 16)
-				x += Text.width(part, 16) + 22
+
+
+func _controls() -> void:
+	var row := [["A", "D"], "Move", ["SPACE"], "Jump", ["J"], "Attack", ["K"], "Special", ["L"], "Block", ["U"], "Take, throw", ["S", "L"], "Heal", ["SHIFT"], "Dash", ["ESC"], "All moves"]
+	_tips.draw_rect(Rect2(48, 662, 1184, 42), Color(BASE, 0.88))
+	var x := 66.0
+	var labels := []
+	for part in row:
+		if part is Array:
+			for key in part:
+				var w := maxf(26, Text.width(key, 15, true) + 14)
+				_tips.draw_rect(Rect2(x, 670, w, 26), Color("eef2ff"))
+				labels.append([key, x + w / 2])
+				x += w + 4
+		else:
+			labels.append([part, x + 2, true])
+			x += Text.width(part, 16) + 22
+	for item in labels:
+		var keycap: bool = item.size() == 2
+		Text.put(_tips, item[0], Vector2(item[1], 673), 15, BASE if keycap else Color.WHITE, 0.5 if keycap else 0.0, true)
 
 
 ## Training: what the keys 1 to 5 change, and what the blows add up to.
 func _drill() -> void:
 	var d: Dictionary = main.drill
 	var x := 48.0
+	var labels := []
 	for b in [["1", "Power %d" % main.world.fighters[0].might, "power"], ["2", "Rival " + main.RIVALS[d.rival], "rival"], ["3", "No waiting: %s" % ("on" if d.free else "off"), "free"], ["4", "Break their limbs", "break"], ["5", "Reset", "reset"]]:
 		var r := Rect2(x, 662, 60 + Text.width(b[1], 16), 42)
 		buttons.append([r, "drill:" + b[2]])
-		_card(r, LIFT if _over(r) else Color(BASE, 0.86), 21)
-		_key(b[0], Vector2(x + 12, 669))
-		Text.put(self, b[1], Vector2(x + 46, 672), 16)
+		draw_rect(r, LIFT if _over(r) else Color(BASE, 0.9))
+		draw_rect(Rect2(x + 12, 670, 26, 26), GOLD if _over(r) else Color.WHITE)
+		labels.append([x, b[0], b[1]])
 		x += r.size.x + 10
-	_card(Rect2(x, 662, 1232 - x, 42), Color(BASE, 0.86), 21)
+	draw_rect(Rect2(x, 662, 1232 - x, 42), Color(BASE, 0.9))
+	for item in labels:
+		Text.put(self, item[1], Vector2(item[0] + 25, 673), 16, BASE, 0.5)
+		Text.put(self, item[2], Vector2(item[0] + 46, 673), 16)
 	Text.put(self, "Hit %.1f   ·   Combo %d, %.1f   ·   Best %.1f" % [d.last, d.hits, d.sum, d.best], Vector2((x + 1232) / 2.0, 672), 16, GOLD, 0.5)
 
 
-func _plate(f, right: bool) -> void:
-	var col: Color = main.view.tint(f.id)
-	var x := 1280.0 - 20 - 430 if right else 20.0
-	_card(Rect2(x, 16, 430, 112), Color(BASE, 0.95), 9, Color(col, 0.46), 1)
-	_card(Rect2(x + (424.0 if right else 0.0), 34, 6, 76), col, 3)
-	_face(f.who, main.view.looks[f.id], Rect2(x + 330 if right else x + 16, 28, 84, 88), main.view.skins[f.id], not right)
-	var badge := Vector2(x + 330 if right else x + 16, 94)
-	_card(Rect2(badge, Vector2(84, 22)), Color(BASE, 0.94), 5)
+func _plate(ci: Node2D, side: int) -> void:
+	var f = main.world.fighters[side]
+	var right := side == 1
+	var col: Color = main.view.tint(side)
+	var x := 830.0 if right else 20.0
+	var tx := x + (76 if right else 106)
+	var face := Rect2(x + (338 if right else 10), 22, 82, 88)
+	ci.draw_rect(Rect2(x, 12, 430, 192), Color(BASE, 0.96))
+	ci.draw_rect(Rect2(x, 12, 430, 4), col)
+	ci.draw_rect(face, col.darkened(0.55))
+	var body := _body(f.who, main.view.looks[side], main.view.skins[side], -1.0 if right else 1.0)
+	var fine := body.get_width() / float(Rig.SIZE.x)
+	ci.draw_texture_rect_region(body, face, Rect2((Rig.FEET - Vector2(20.5, 84)) * fine, Vector2(41, 44) * fine))
+	var badge := face.position + Vector2(0, 66)
+	ci.draw_rect(Rect2(badge, Vector2(82, 22)), Color(BASE, 0.94))
 	for k in 2:
-		var c := Vector2(11 + 42 * k, 11) + badge
-		var pal := GOLD if k == 0 else Color("60f0d0")
-		Orbs.emblem(self, c, "might" if k == 0 else "armor", 0.65, pal)
-		Text.put(self, str(f.might if k == 0 else f.armor), c + Vector2(16, -9), 15, pal, 0.5, true)
-	var tx := x + 88 if right else x + 114
-	Text.put(self, f.me.name, Vector2(tx, 24), 25, Color.WHITE, 0.0, true)
-	var lives := int(main.tuning.global.lives)
-	for i in lives:
-		var c := Vector2(tx + 226 - i * 22, 41)
-		draw_circle(c, 8, Color(1, 1, 1, 0.12), true, -1.0, true)
+		Orbs.emblem(ci, badge + Vector2(10 + 41 * k, 11), "might" if k == 0 else "armor", 0.65, GOLD if k == 0 else Color("60f0d0"))
+	for i in int(main.tuning.global.lives):
+		var pip := Rect2(tx + 232 - i * 23, 30, 17, 14)
+		ci.draw_rect(pip, col if i < f.lives else LIFT)
 		if i < f.lives:
-			draw_circle(c, 7, col, true, -1.0, true)
-			draw_circle(c + Vector2(-1, -1), 3, Color.WHITE)
+			ci.draw_rect(pip.grow(-4), Color.WHITE)
 	var balance: float = 1.0 - f.frail()
-	var health := Rect2(tx, 58, 236, 24)
 	var life_color := LEVEL_COLOR[2].lerp(LEVEL_COLOR[1], balance * 2.0) if balance < 0.5 else LEVEL_COLOR[1].lerp(LEVEL_COLOR[0], balance * 2.0 - 1.0)
-	draw_rect(health, Color("303950"))
-	draw_rect(Rect2(health.position, Vector2(236 * balance, 24)), life_color)
+	ci.draw_rect(Rect2(tx, 55, 248, 25), LIFT)
+	ci.draw_rect(Rect2(tx, 55, 248 * balance, 25), life_color)
 	for i in range(1, 10):
-		draw_rect(Rect2(tx + i * 23.6, 58, 2, 24), Color(BASE, 0.45))
-	_card(Rect2(tx, 58, 116, 24), Color(BASE, 0.88), 3)
-	Text.put(self, "BALANCE   %d%%" % roundi(balance * 100), Vector2(tx + 7, 62), 13, Color.WHITE, 0.0, true)
+		ci.draw_rect(Rect2(tx + roundf(i * 24.8), 55, 2, 25), Color(BASE, 0.45))
+	ci.draw_rect(Rect2(tx, 55, 126, 25), Color(BASE, 0.76))
 	var full: bool = f.meter >= 100.0 and f.can_use("super") and f.cool.get("super", 0) == 0
 	var flash := _pulse(f, "super", full)
-	var gauge := Rect2(tx + sin(main.view.clock * 1.5) * flash * 2, 91, 236, 22)
-	if full:
-		_card(gauge.grow(4), Color(GOLD, 0.25 + 0.13 * sin(main.view.clock * 0.19) + flash * 0.35), 7)
-	draw_rect(gauge, Color("283957"))
-	draw_rect(Rect2(gauge.position, Vector2(2.36 * minf(f.meter, 100), 22)), GOLD.lightened(flash) if full else Color("425ec3"))
-	Text.put(self, "SUPER READY   J+K" if full else "SUPER   %d%%" % int(f.meter), gauge.get_center() - Vector2(0, 8), 13, BASE if full else Color.WHITE, 0.5, true)
-	_doll(f, Vector2(x + 46 if right else x + 390, 24), 1.0)
-
-	# what the wounds do, in numbers
-	var stats := [["SPEED", f.speed_mult()], ["POWER", f.power()], ["MARKS" if f.me.has("passive") else "LIGHT", f.charges / float(f.me.passive.max) if f.me.has("passive") else f.might / 2.0]]
+	if flash > 0:
+		ci.draw_rect(Rect2(tx - 3, 83, 254, 30), Color(GOLD, flash))
+	ci.draw_rect(Rect2(tx, 86, 248, 24), LIFT)
+	ci.draw_rect(Rect2(tx, 86, 2.48 * minf(f.meter, 100), 24), GOLD.lightened(flash) if full else Color("425ec3"))
+	_doll(ci, f, Vector2(x + (38 if right else 392), 21))
+	ci.draw_rect(Rect2(x + 5, 116, 420, 34), CARD)
+	var marks: bool = f.me.has("passive")
+	var values := [f.speed_mult(), f.power(), f.charges / float(f.me.passive.max) if marks else f.might / 2.0]
 	for i in 3:
-		var r := Rect2(x + i * 145, 134, 140, 26)
-		var u: float = stats[i][1]
-		var c := Color("ff5548").lerp(Color("ffc83c"), clampf((u - 0.4) / 0.3, 0, 1)).lerp(Color("4fd08a"), clampf((u - 0.7) / 0.25, 0, 1))
-		_card(r, Color(BASE, 0.82), 13)
-		_card(Rect2(r.position, Vector2(maxf(26, 140 * u), 26)), Color(c, 0.32), 13)
-		Text.put(self, stats[i][0], r.position + Vector2(12, 6), 12, Color.WHITE, 0.0, true)
-		Text.put(self, ("%d%%" % roundi(u * 100)) if i < 2 else ("%d / %d" % [f.charges, f.me.passive.max] if f.me.has("passive") else "%d / 2" % f.might), r.position + Vector2(128, 4), 16, c, 1.0, true)
+		var value := clampf(values[i], 0, 1)
+		var tint: Color = GOLD if i == 2 else LEVEL_COLOR[0] if value >= 0.95 else LEVEL_COLOR[1] if value >= 0.7 else LEVEL_COLOR[2]
+		ci.draw_rect(Rect2(x + 16 + 140 * i, 146, roundf(118 * value), 2), tint)
+	for i in [1, 2]:
+		ci.draw_rect(Rect2(x + 5 + i * 140, 122, 2, 22), LIFT)
+	Text.put(ci, f.me.name, Vector2(tx, 20), 26, Color.WHITE, 0.0, true)
+	Text.put(ci, str(f.might), badge + Vector2(27, 2), 15, GOLD, 0.5, true)
+	Text.put(ci, str(f.armor), badge + Vector2(68, 2), 15, Color("60f0d0"), 0.5, true)
+	Text.put(ci, "BALANCE  %d%%" % roundi(balance * 100), Vector2(tx + 63, 58), 15, Color.WHITE, 0.5, true)
+	Text.put(ci, "SUPER READY   J+K" if full else "SUPER   %d%%" % int(f.meter), Vector2(tx + 124, 89), 15, BASE if full else Color.WHITE, 0.5, true)
+	var stats := ["SPEED  %d%%" % roundi(values[0] * 100), "POWER  %d%%" % roundi(values[1] * 100),
+		"MARKS  %d / %d" % [f.charges, f.me.passive.max] if marks else "LIGHT  %d / 2" % f.might]
+	for i in 3:
+		Text.put(ci, stats[i], Vector2(x + 75 + 140 * i, 124), 15, DIM if i < 2 else GOLD, 0.5, true)
 	var said := {}
 	for l in f.LIMBS:
 		var lv: int = f.level(l)
@@ -223,14 +304,13 @@ func _plate(f, right: bool) -> void:
 	for no in [["NO ATTACK", f.can_use("j1")], ["NO SPECIAL", f.able(f.cfg.moves.k.needs)], ["NO BLOCK", f.can_guard()], ["CAN'T WALK", not f.downed()]]:
 		if not no[1]:
 			said[no[0]] = 1
-	_cooling(f, x)
-	var y := 198.0
+	var y := 208.0
 	if not f.stolen.is_empty():
 		var slot := Rect2(x + (168 if right else 0), y, 262, 26)
-		_card(slot, BASE, 5, Color("52e6c1"), 1)
-		Gear.icon(self, f.stolen.cls, slot.position + Vector2(16, 13), 9, Color("52e6c1"))
+		ci.draw_rect(slot, BASE)
+		Gear.icon(ci, f.stolen.cls, slot.position + Vector2(16, 13), 9, Color("52e6c1"))
 		var copy := "HOLD K   %s   %ds" % [f.stolen.name, ceili(f.stolen_left / 60.0)]
-		Text.put(self, copy, slot.position + Vector2(32, 5), 13, Color.WHITE, 0.0, true)
+		Text.put(ci, copy, slot.position + Vector2(32, 5), 13, Color.WHITE, 0.0, true)
 		y += 30
 	var px := x + 430 if right else x
 	for key in said:
@@ -239,59 +319,65 @@ func _plate(f, right: bool) -> void:
 		if (px - w < x) if right else (px + w > x + 430):
 			px = x + 430 if right else x
 			y += 27
-		_card(Rect2(px - w if right else px, y, w, 23), Color("7c2430") if not key.ends_with("BROKEN") else Color("a4521c"), 11)
-		Text.put(self, s, Vector2(px - w / 2 if right else px + w / 2, y + 4), 13, Color.WHITE, 0.5, true)
+		ci.draw_rect(Rect2(px - w if right else px, y, w, 23), Color("7c2430") if not key.ends_with("BROKEN") else Color("a4521c"))
+		Text.put(ci, s, Vector2(px - w / 2 if right else px + w / 2, y + 4), 13, Color.WHITE, 0.5, true)
 		px += -w - 5 if right else w + 5
 
 
-## Moves that take time to come back, and healing. A full chip is ready.
-func _cooling(f, x: float) -> void:
+## Keep the key visible even when a move is locked or cooling.
+func _cooling(ci: Node2D, side: int) -> void:
+	var f = main.world.fighters[side]
+	var x := 835.0 if side == 1 else 25.0
 	var all := []
 	for k in [["K", "k"], ["A/D+K", "kf"], ["W+K", "ku"], ["S+K", "kd"], ["HOLD K", "kp"]]:
 		if not f.cfg.moves.has(k[1]):
 			continue
 		var wait: float = f.cfg.moves[k[1]].get("cooldown", 0)
-		if k[1] == "ku" and f.again > 0 and f.can_use(f.cfg.moves.ku.again):
-			all.append(["W+K AGAIN", 0, 1.0, Color("38c8a0"), true])
+		if k[1] == "ku" and f.again > 0 and f.cfg.moves.ku.has("again") and f.can_use(f.cfg.moves.ku.again):
+			all.append(["W+K", 0, 1.0, Color("38c8a0"), true, "AGAIN"])
 			continue
 		all.append([k[0], f.cool.get(k[1], 0), maxf(wait, 1.0), Color("6f8cff"), f.can_use(k[1])])
 	all.append(["S+L HEAL", f.mend_cd, f.mender.cooldown, LEVEL_COLOR[0], f.able(f.mender.needs)])
-	var w: float = (430.0 - 5.0 * (all.size() - 1)) / all.size()
+	var w := 420.0 / all.size()
 	for i in all.size():
 		var a: Array = all[i]
-		var r := Rect2(x + i * (w + 5), 166, w, 24)
+		var r := Rect2(x + i * w + 1, 154, w - 2, 45)
 		var ok: bool = a[1] == 0 and a[4]
-		var flash := _pulse(f, "ready%d" % i, ok)
-		_card(r, Color(BASE, 0.94), 5)
-		if a[4]:
-			_card(Rect2(r.position, Vector2(maxf(2, w * (1.0 - a[1] / a[2])), 24)), Color(a[3], 0.68 if ok else 0.25), 5)
-		if flash > 0:
-			_card(r.grow(1), Color.TRANSPARENT, 6, Color("83ffda", flash), 2)
-		var s: String = a[0] if a[1] == 0 else "%s %.1f" % [a[0], a[1] / 60.0]
-		var big := 13
-		while big > 8 and Text.width(s, big, true) > w - 10.0:
-			big -= 1
-		Text.put(self, s, r.get_center() - Vector2(0, big * 0.62), big, Color.WHITE if ok else DIM, 0.5, true)
+		var flash := _pulse(f, "ready%d" % i, ok, true)
+		ci.draw_rect(r, Color(a[3], 0.52 + flash * 0.35) if ok else CARD)
+		var progress := clampf(1.0 - float(a[1]) / a[2], 0, 1)
+		ci.draw_rect(Rect2(r.position.x, 196, r.size.x * (progress if a[4] else 1.0), 3), a[3] if a[4] else LEVEL_COLOR[2])
+	for i in all.size():
+		var a: Array = all[i]
+		var mid := x + (i + 0.5) * w
+		var status: String = a[5] if a.size() > 5 else "READY"
+		if a[1] > 0:
+			status = ("%.1f s" if a[4] else "X %.1f s") % (ceilf(a[1] / 6.0) / 10.0)
+		elif not a[4]:
+			status = "LOCKED"
+		Text.put(ci, a[0], Vector2(mid, 157), 13, Color.WHITE, 0.5, true)
+		Text.put(ci, status, Vector2(mid, 177), 13, Color("ffaf99") if not a[4] else GOLD if a[1] else Color.WHITE, 0.5, true)
 
 
-## The body, seen from the front: green, yellow, red, outline only when gone. It empties as it is worn down.
-func _doll(f, p: Vector2, k: float) -> void:
-	var parts := {"head": Rect2(-9, 0, 18, 18), "torso": Rect2(-12, 21, 24, 32), "arm_l": Rect2(-22, 21, 8, 31), "arm_r": Rect2(14, 21, 8, 31), "leg_l": Rect2(-12, 56, 11, 36), "leg_r": Rect2(1, 56, 11, 36)}
-	for l in parts:
-		var r := Rect2(p + parts[l].position * k, parts[l].size * k)
+const PARTS := {"head": Rect2(-9, 0, 18, 18), "torso": Rect2(-12, 21, 24, 32), "arm_l": Rect2(-22, 21, 8, 31), "arm_r": Rect2(14, 21, 8, 31), "leg_l": Rect2(-12, 56, 11, 36), "leg_r": Rect2(1, 56, 11, 36)}
+
+
+func _doll(ci: Node2D, f, p: Vector2) -> void:
+	for l in PARTS:
+		var r: Rect2 = PARTS[l]
+		r.position += p
 		var lv: int = f.level(l)
 		var flash := _pulse(f, l, lv == 3)
 		var c: Color = LEVEL_COLOR[lv]
-		if lv == 2 and main.view.clock / 12 % 2 == 0:
-			c = c.lightened(0.3)
+		ci.draw_rect(r, c.darkened(0.6) if lv < 3 else c.lerp(LEVEL_COLOR[2], flash))
 		if lv == 3:
-			_card(r, LEVEL_COLOR[3].lerp(LEVEL_COLOR[2], flash) if flash > 0 else Color(BASE), 3, LEVEL_COLOR[3], 1)
-			draw_line(r.position + Vector2(1, 4), r.end - Vector2(1, 4), LEVEL_COLOR[2], 2, true)
+			ci.draw_rect(r.grow(-1), BASE)
+			ci.draw_line(r.position, r.end, LEVEL_COLOR[2], 2)
 		else:
-			_card(r, c.darkened(0.65), 8 if l == "head" else 4)
-			var left: float = r.size.y * (1.0 - f.wounds[l] / 100.0)
-			if left > 1.0:
-				_card(Rect2(r.position + Vector2(0, r.size.y - left), Vector2(r.size.x, left)), c, 8 if l == "head" and left > 12 else 4)
+			var left := maxf(2, roundf(r.size.y * (1.0 - f.wounds[l] / 100.0)))
+			ci.draw_rect(Rect2(r.position.x, r.end.y - left, r.size.x, left), c)
+			if lv == 2:
+				ci.draw_rect(Rect2(r.position.x, r.position.y + 4, r.size.x, 3), c)
 
 
 # ---- select ---------------------------------------------------------------
@@ -301,14 +387,17 @@ func _backdrop(dark: float) -> void:
 
 
 func _select() -> void:
-	_backdrop(0.72)
+	_backdrop(0.65)
+	draw_rect(Rect2(40, 69, 1200, 2), Color(DIM, 0.22))
+	draw_rect(Rect2(40, 69, 198, 3), GOLD)
+	draw_rect(Rect2(0, 610, 1280, 110), Color(BASE, 0.76))
 	Text.put(self, "LIMBFALL", Vector2(40, 18), 42, Color.WHITE, 0.0, true)
 	Text.put(self, "Break them. Then knock them off.", Vector2(262, 37), 19, DIM)
 	_button(Rect2(1160, 24, 80, 38), "quit", "Quit", false, 17)
 	for side in 2:
 		_person(side, Rect2(40 + side * 610, 82, 590, 330))
 	var people: Array = main.tuning.fighters.keys()
-	Text.put(self, "Choose %s fighter" % ("your" if main.row != 1 else "the rival's"), Vector2(640, 424), 17, DIM, 0.5)
+	Text.put(self, "Choose %s fighter" % ("your" if main.row != 1 else "the rival's"), Vector2(640, 420), 20, GOLD, 0.5, true)
 	var w := minf(176.0, 1212.0 / people.size() - 12.0)
 	var x0 := 640 - (people.size() * (w + 12) - 12) / 2.0
 	for i in people.size():
@@ -319,7 +408,7 @@ func _select() -> void:
 		var r := Rect2(136 + i * 102, 624, 96, 46)
 		buttons.append([r, "level:" + l])
 		var on: bool = main.level == l
-		_card(r, Color("5470e8") if on else LIFT.lightened(0.15) if _over(r) else LIFT, 12, GOLD if on and main.row == 2 else Color.TRANSPARENT, 3)
+		_card(r, Color("5470e8") if on else LIFT.lightened(0.15) if _over(r) else LIFT, 12, GOLD if on and main.row == 2 else Color.WHITE if _over(r) else Color.TRANSPARENT, 3)
 		Text.put(self, l.capitalize(), r.get_center() - Vector2(0, 12), 19, Color.WHITE if on else DIM, 0.5, true)
 	var hx := 568.0
 	for part in [["A", "D"], "Change", ["W", "S"], "Next row", ["J"], "Fight"]:
@@ -339,7 +428,7 @@ func _person(side: int, r: Rect2) -> void:
 	var col := View.other(Color(row.color)) if skin == 1 else Color(row.color)
 	var on: bool = main.row == side
 	buttons.append([r, "side:%d" % side])
-	_card(r, Color(CARD, 0.94), 20, GOLD if on else col if _over(r) else Color(1, 1, 1, 0.15), 3 if on else 1)
+	_card(r, Color(CARD, 0.94), 20, GOLD if on else DIM if _over(r) else Color(1, 1, 1, 0.15), 3 if on or _over(r) else 1)
 	_card(Rect2(r.position + Vector2(14, 14), Vector2(262, r.size.y - 28)), col.darkened(0.68), 10)
 	var center := r.position + Vector2(145, 161)
 	draw_circle(center, 115, Color(col, 0.24))
@@ -356,7 +445,7 @@ func _person(side: int, r: Rect2) -> void:
 		_button(Rect2(r.position + Vector2(180, 22), Vector2(90, 26)), "skin:%d" % side, "K  Skin %d/2" % (2 if main.second[side] else 1), false, 15)
 	var p := r.position + Vector2(298, 16)
 	Text.put(self, row.name, p, 36, Color.WHITE, 0.0, true)
-	Text.put(self, row.title, p + Vector2(0, 44), 17, col.lightened(0.35))
+	Text.put(self, row.title, p + Vector2(0, 44), 17, col.lightened(0.5))
 	Text.put(self, row.note, p + Vector2(0, 68), 15, DIM)
 	for i in 2:
 		var cls: String = row.main if i == 0 else row.sub
@@ -369,7 +458,7 @@ func _person(side: int, r: Rect2) -> void:
 		_card(Rect2(p + Vector2(8, y + 8), Vector2(36, 36)), c.darkened(0.15 if i == 0 else 0.6), 10)
 		Gear.icon(self, cls, p + Vector2(26, y + 26), 13 if i == 0 else 10, Color.WHITE if i == 0 else DIM)
 		Text.put(self, cfg.name, p + Vector2(54, y + (5 if i == 0 else 9)), 22 if i == 0 else 15, Color.WHITE if i == 0 else DIM, 0.0, true)
-		Text.put(self, cfg.note, p + Vector2(54, y + 30), 13, Color(1, 1, 1, 0.8) if i == 0 else Color(DIM, 0.8))
+		Text.put(self, cfg.note, p + Vector2(54, y + 30), 13, Color(1, 1, 1, 0.8) if i == 0 else DIM)
 	var index := 0
 	for key in ["k", "ku", "super"]:
 		var move: Dictionary = row.get("own", {}).get(key, main.tuning.classes[row.sub if key in row.sub_moves else row.main].moves[key])
@@ -385,7 +474,9 @@ func _tile(who: String, r: Rect2) -> void:
 	buttons.append([r, "pick:" + who])
 	var side: int = 1 if main.row == 1 else 0
 	var mine: bool = main.picks[side] == who
-	_card(r, LIFT.lightened(0.12) if _over(r) else Color(CARD, 0.94), 14, GOLD if mine else Color(1, 1, 1, 0.07), 3 if mine else 1)
+	_card(r, LIFT.lightened(0.12) if _over(r) else Color(CARD, 0.94), 14, GOLD if mine and main.row < 2 else DIM if _over(r) else Color(1, 1, 1, 0.15), 3 if mine or _over(r) else 1)
+	if mine and main.row < 2:
+		draw_rect(Rect2(r.position + Vector2(12, 103), Vector2(r.size.x - 24, 2)), GOLD)
 	_face(who, main.look(side) if mine else row.look, Rect2(r.position + Vector2(12, 12), Vector2(88, 88)), 0, true)
 	for i in 2:
 		var cls: String = row.main if i == 0 else row.sub
@@ -408,7 +499,8 @@ func _pause() -> void:
 	draw_rect(Rect2(0, 0, 1280, 720), Color(BASE, 0.72))
 	var f = main.world.fighters[0]
 	_card(Rect2(60, 56, 1160, 608), Color(CARD, 0.98), 22)
-	Text.put(self, "Paused", Vector2(92, 78), 34, Color.WHITE, 0.0, true)
+	Text.put(self, "Paused", Vector2(92, 74), 36, GOLD, 0.0, true)
+	Text.put(self, "ESC", Vector2(310, 90), 15, DIM, 1.0, true)
 	var y := 130.0
 	for b in [["resume", "Resume"], ["restart", "Restart"], ["select", "Change fighters"], ["full", "Full screen"], ["sound", "Sound: %d%%" % roundi(main.volume * 100) if main.volume > 0 else "Sound: off"], ["fine", "Graphics: high" if main.fine else "Graphics: low"]]:
 		_button(Rect2(92, y, 220, 43), b[0], b[1], b[0] == "resume", 18)
@@ -427,7 +519,10 @@ func _pause() -> void:
 ## Every move of this fighter. Greyed out = the limb it needs is gone.
 func _moves(f, r: Rect2) -> void:
 	_card(r, LIFT.darkened(0.2), 16)
-	Text.put(self, f.me.name + "'s moves", r.position + Vector2(18, 18), 24, Color.WHITE, 0.0, true)
+	Text.put(self, f.me.name + "'s moves", r.position + Vector2(18, 10), 24, Color.WHITE, 0.0, true)
+	Text.put(self, "REQUIRES", r.position + Vector2(370, 20), 13, GOLD, 0.0, true)
+	Text.put(self, "EFFECT  /  COOLDOWN", r.position + Vector2(828, 20), 13, GOLD, 1.0, true)
+	draw_rect(Rect2(r.position + Vector2(16, 46), Vector2(814, 2)), LIFT)
 	var rows := MOVE_ROWS.duplicate()
 	if f.cfg.moves.has("kp"):
 		rows.insert(6, ["HOLD K", "kp"])
@@ -443,10 +538,10 @@ func _moves(f, r: Rect2) -> void:
 		var locked: bool = f.might < m.get("level", 0)
 		var band := Rect2(r.position.x + 8, y - 3, r.size.x - 16, gap - 2)
 		if _over(band) or i % 2 == 0:
-			_card(band, Color(GOLD, 0.15) if _over(band) else Color(BASE, 0.33), 4)
+			_card(band, Color(GOLD, 0.19) if _over(band) else Color(BASE, 0.33), 4)
 		_key(rows[i][0], Vector2(r.position.x + 16, y))
 		Gear.icon(self, m.cls, Vector2(r.position.x + 134, y + 13), 9, Color(main.tuning.classes[m.cls].color))
-		Text.put(self, m.name.capitalize(), Vector2(r.position.x + 156, y - 1), 18, Color.WHITE if ok else LEVEL_COLOR[3])
+		Text.put(self, m.name.capitalize(), Vector2(r.position.x + 156, y - 1), 18, Color.WHITE if ok else Color("a0abc3"))
 		Text.put(self, "needs power light %d" % m.level if locked else "nothing taken yet" if m.has("echo") and f.stolen.is_empty() else NEEDS[m.needs], Vector2(r.position.x + 370, y + 3), 14, DIM if ok else LEVEL_COLOR[2])
 		var info: String = "beats block" if rows[i][1] == "throw" else "hits the " + {"torso": "body"}.get(m.part, m.part)
 		var c := DIM
@@ -483,7 +578,7 @@ func _moves(f, r: Rect2) -> void:
 	var can: bool = f.able(heal.needs)
 	_key("S+L", Vector2(r.position.x + 16, hy))
 	Gear.icon(self, f.cls, Vector2(r.position.x + 134, hy + 13), 9, LEVEL_COLOR[0])
-	Text.put(self, heal.name.capitalize(), Vector2(r.position.x + 156, hy - 1), 18, Color.WHITE if can else LEVEL_COLOR[3])
+	Text.put(self, heal.name.capitalize(), Vector2(r.position.x + 156, hy - 1), 18, Color.WHITE if can else Color("a0abc3"))
 	Text.put(self, NEEDS[heal.needs], Vector2(r.position.x + 370, hy + 3), 14, DIM if can else LEVEL_COLOR[2])
 	Text.put(self, "%s  ·  %.1f s" % ["limbs back at once, the head pays" if heal.has("whole") else "hold to heal, grows limbs back" if heal.regrow > 0 else "hold to heal", heal.cooldown / 60.0], Vector2(r.end.x - 18, hy + 3), 14, LEVEL_COLOR[0], 1.0)
 
@@ -492,11 +587,13 @@ func _result() -> void:
 	draw_rect(Rect2(0, 0, 1280, 720), Color(BASE, 0.6))
 	var w = main.world
 	var won: bool = w.winner == 0
-	_card(Rect2(320, 150, 640, 420), Color(CARD, 0.98), 24)
+	_card(Rect2(320, 150, 640, 420), Color(CARD, 0.98), 24, LIFT)
+	draw_rect(Rect2(544, 150, 192, 4), GOLD if won else DIM)
+	draw_rect(Rect2(344, 256, 592, 2), LIFT)
 	Text.put(self, "You win!" if won else "Draw" if w.winner < 0 else "You lose", Vector2(640, 170), 48, GOLD if won else Color.WHITE, 0.5, true)
 	Text.put(self, "%s   ·   %d:%02d" % [main.level.capitalize() + " CPU", main.length / 3600, main.length / 60 % 60], Vector2(640, 230), 17, DIM, 0.5)
 	for k in 2:
-		Text.put(self, w.fighters[k].me.name, Vector2(700 + k * 170, 270), 20, main.view.tint(k).lightened(0.25), 0.5, true)
+		Text.put(self, w.fighters[k].me.name, Vector2(700 + k * 170, 267), 20, main.view.tint(k).lightened(0.48), 0.5, true)
 	var rows := [["Lives left", "lives"], ["Damage dealt", "dealt"], ["Bones broken", "broken"], ["Limbs cut off", "cut"]]
 	for i in 4:
 		var y := 304 + i * 38
@@ -505,6 +602,9 @@ func _result() -> void:
 		Text.put(self, rows[i][0], Vector2(364, y), 19, DIM)
 		for k in 2:
 			var f = w.fighters[k]
-			Text.put(self, str(int(f.lives if i == 0 else f.stats[rows[i][1]])), Vector2(700 + k * 170, y - 1), 21, Color.WHITE, 0.5, true)
+			var rival = w.fighters[1 - k]
+			var score := int(f.lives if i == 0 else f.stats[rows[i][1]])
+			var other := int(rival.lives if i == 0 else rival.stats[rows[i][1]])
+			Text.put(self, str(score), Vector2(700 + k * 170, y - 1), 21, GOLD if score > other else Color.WHITE, 0.5, true)
 	_button(Rect2(344, 488, 330, 58), "restart", "Rematch  (J)", true, 22)
 	_button(Rect2(686, 488, 250, 58), "select", "Change fighters")

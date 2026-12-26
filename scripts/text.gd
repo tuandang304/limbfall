@@ -22,7 +22,7 @@ static func width(s: String, size: int, heavy := false) -> float:
 
 static func put(ci: CanvasItem, s: String, at: Vector2, size: int, col := Color.WHITE, align := 0.0, heavy := false, edge := 0) -> void:
 	var font: Font = BLACK if heavy else BOLD
-	var p := (at + Vector2(-width(s, size, heavy) * align, font.get_ascent(size))).round()
+	var p := (at + Vector2(0.0 if align == 0.0 else -width(s, size, heavy) * align, font.get_ascent(size))).round()
 	if edge > 0:
 		ci.draw_string_outline(font, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, edge, Color(0.06, 0.05, 0.09, col.a))
 	ci.draw_string(font, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)

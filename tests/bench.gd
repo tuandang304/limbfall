@@ -22,7 +22,7 @@ func _initialize() -> void:
 	main.picks = [who[0], who[1]] if who.size() > 1 else ["saku", "gozo"]
 	main.start_fight()
 	main.world = World.new(main.tuning, main.picks, 7)
-	main.view.reset(main.world, [0, 0])
+	main.view.reset(main.world, [0, 0], main.world.fighters.map(func(f): return f.me.look))
 	main.brains = [Cpu.new(0, main.tuning.cpu.hard, 5), Cpu.new(1, main.tuning.cpu.normal, 9)]
 	for f in main.world.fighters:
 		f.gain("might")

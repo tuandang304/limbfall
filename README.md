@@ -5,7 +5,7 @@
 
 **Hypothesis:** hurting and cutting off limbs makes a platform fighter more interesting than knockback alone, and fighters who mix one or two classes feel different enough to pick between.
 
-**Status:** in progress. Built and tested by machine; twentieth build.
+**Status:** in progress. Built and tested by machine; twenty-first build.
 
 ## Run
 
@@ -115,5 +115,7 @@ Eighteenth build (2026-12-26), by machine only: both of Gozo's outfits redrawn b
 Nineteenth build (2026-12-26), by machine only: a lifted rival is slung over the shoulder, hangs limp, sways with the walk and kicks when mashing; the throw swings him overhead first. Gozo's far arm is drawn in front of his chest. The purple orb held too long bursts as big as a thrown one. Sylos's chains have no round ends. Sukana's cuts are clear and white; her held K is now a bow of fire (KILN ARROW, second light KILN COMET): 56 frames to draw instead of 48, cone 0.31 wide instead of 0.42.
 
 Twentieth build (2026-12-26), by machine only: Maho hunts by himself instead of guarding; when he falls his wheel flies to Sukana, who then adapts as he did, until the next call or his own death. The held K is one blast (30 damage, 40 with the second light) that runs out from the hand and burns away, drawn by `scripts/canvas_vfx_flame.gdshader`; no bow and arrow any more, only fire on both hands. Sylos in the air, after W+K: any of 8 directions + K throws the chain, and J+K is aimed the same way. Both pick a rival within 45 degrees to either side and do not follow, so they can miss.
+
+Twenty-first build (2026-12-26), by machine only: a clearer fight panel (bigger text; every move says READY, LOCKED or its seconds), tidier menus, a deeper stage. The panels are redrawn only when something in them changes; over 49,525 unchanged frames of CPU fights none showed an old value. One picture takes 4.6 ms instead of 5.4 (99th percentile 10.7 instead of 13.2) with 484 draw calls instead of 655. Bodies nobody sees are no longer drawn, and a damaged settings file no longer stops the game. Rules untouched.
 
 Measure it: `godot --path . -s tests/bench.gd`. A fight with sound as a video: as above, with `reel` in place of `demo`.

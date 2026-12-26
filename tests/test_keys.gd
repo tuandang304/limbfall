@@ -260,6 +260,14 @@ func _initialize() -> void:
 		foe.grounded = false
 		await wait(3)
 	check(main.screen == "fight" and foe.lives == 3, "nobody loses a practice")
+	for broken in ["volume={}\nfine=[1]", "volume=nan\nfine=\"no\""]:  # a damaged settings file must not stop the game
+		_save(kept, "[game]\n" + broken + "\n")
+		var other = load("res://main.tscn").instantiate()
+		other.settings_path = kept
+		root.add_child(other)
+		check(not other.tuning.is_empty() and is_equal_approx(other.volume, 0.8) and other.fine, "starts with the usual settings in spite of " + broken.c_escape())
+		other.free()
+	DirAccess.remove_absolute(kept)
 	print("%d failed" % fails)
 	main.queue_free()
 	await create_timer(0.35, true, false, true).timeout  # let the audio thread release its players
