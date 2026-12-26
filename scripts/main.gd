@@ -136,7 +136,7 @@ func _drill_reset() -> void:
 		f.vel = Vector2.ZERO
 		f.face = 1 if f.id == 0 else -1
 		f.set_state("free")
-	for list in [world.shots, world.beasts, world.items]:
+	for list in [world.shots, world.beasts, world.crowns, world.items]:
 		list.clear()
 	drill.merge({"last": 0.0, "sum": 0.0, "hits": 0, "best": 0.0, "seen": 0.0, "calm": 0, "broken": false}, true)
 

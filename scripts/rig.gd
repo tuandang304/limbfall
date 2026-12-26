@@ -506,6 +506,12 @@ func _strike(p: Dictionary, f) -> void:
 		_mix(p, pair[1], 1.0)
 	else:
 		_mix(p, pair[1], 1.0 - smoothstep(0.35, 1.0, (f.st - m.windup - m.active) / float(m.recover)))
+	if m.get("shot", {}).has("aimed"):  # the throwing arm points the way the chain goes
+		var way: Vector2 = f.cast_way()
+		var turn := rad_to_deg(atan2(way.x * f.face, way.y))
+		var side := "l" if m.has("steal") and not f.lost.arm_l else "r"
+		var k := smoothstep(m.windup * 0.4, float(m.windup), f.st) * (1.0 - smoothstep(m.windup + m.active + m.recover * 0.5, float(m.windup + m.active + m.recover), f.st))
+		_mix(p, {"u" + side: turn, "f" + side: turn, "lean": (90.0 - absf(turn - 90.0)) * 0.16, "nod": (90.0 - turn) * 0.25}, k)
 	if m.get("both", false) and not m.has("whirl") and f.st >= m.windup:
 		p.roll = 0.0
 		p.lean = -10.0 + 40.0 * (f.st % 6) / 6.0

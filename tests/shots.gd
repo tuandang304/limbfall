@@ -666,20 +666,17 @@ func _demo() -> void:
 		["Gozo S+L: tay chân đứt mọc lại ngay, đầu trả giá", 420.0, 110, [[50, mend]], "gozo torn"],
 		["Sukana S+L: cũng mọc lại, nhưng chỉ còn 25% máu", 420.0, 110, [[50, mend]], "saku torn"],
 		["Thân Gozo bị phá hủy: chia đôi, không nổ", 300.0, 150, [[1, {}]], "gozo ends"]]
-	var u := {"grab": true}
-	var haul := [[10, u], [100, {"grab": true, "x": 1}]] + range(45, 95).map(func(i): return [i, {"x": 1}])
-	var carry := [
-		["U: vác đối thủ lên vai, đi, rồi ném", 44.0, 170, haul, "sylos vsgozo limp"],
-		["Gozo vác Valen", 44.0, 170, haul, "gozo limp"],
-		["Giữ K quá lâu: nổ to bằng lúc ném ra", 300.0, 200, [[10, fused]], "gozo hold on"],
-		["Sylos: xích không còn cục tròn", 120.0, 100, [[15, blue]], "sylos"],
-		["Sylos  S+K", 110.0, 100, [[15, call_pair]], "sylos"],
-		["Sukana K: nhát chém trong suốt", 330.0, 90, [[15, blue]], "saku"],
-		["Sukana A/D+K", 330.0, 90, [[15, red]], "saku"],
-		["Sukana giữ K: giương cung lửa rồi bắn", 250.0, 170, [[15, fused]], "saku hold on"]]
+	var twenty := [
+		["Sukana giữ K: một phát lửa, sát thương lớn", 250.0, 190, [[15, fused]], "saku hold on"],
+		["Maho tự đi săn", 420.0, 200, [[15, call_pair]], "saku"],
+		["Maho chết: vòng tròn bay về Sukana", 330.0, 330, [[15, call_pair]], "saku crown"],
+		["Sylos trên không: hướng + K quăng xích", 230.0, 110, [[12, {"k": true, "x": 1, "down": true}]], "sylos sky"],
+		["Quăng chéo lên", 230.0, 110, [[12, {"k": true, "x": 1, "up": true}]], "sylos sky high"],
+		["Đối thủ né kịp: trượt", 230.0, 80, [[12, {"k": true, "x": 1, "down": true}]], "sylos sky dodge"],
+		["J+K cướp chiêu, cũng chọn hướng", 230.0, 100, [[12, {"j": true, "k": true, "x": 1, "down": true}]], "sylos sky super vsgozo"]]
 	var old: bool = OS.get_cmdline_user_args().has("gozo")
 	var new: bool = OS.get_cmdline_user_args().has("sylos")
-	for part in (carry if OS.get_cmdline_user_args().has("carry") else pact if OS.get_cmdline_user_args().has("pact") else gozo if old else sylos if new else saku):
+	for part in (twenty if OS.get_cmdline_user_args().has("twenty") else pact if OS.get_cmdline_user_args().has("pact") else gozo if old else sylos if new else saku):
 		var hero: String = "gozo" if old else part[4].get_slice(" ", 0) if part[4].get_slice(" ", 0) in ["gozo", "sylos"] else "saku"
 		begin(hero, "gozo" if part[4] == "shoots" or part[4].contains("vsgozo") else "valen" if part[4].contains("valen") else "valen")
 		note.text = part[0]
@@ -722,9 +719,14 @@ func _demo() -> void:
 		if part[4].contains("torn"):
 			w.fighters[0].lost.arm_l = true
 			w.fighters[0].lost.leg_r = true
-		if part[4].contains("limp"):
-			w.fighters[1].wounds.leg_l = 85.0
-			w.fighters[1].wounds.leg_r = 85.0
+		if part[4].contains("sky"):
+			w.fighters[0].pos = Vector2(-100, -235 if not part[4].contains("high") else -40)
+			w.fighters[1].pos = Vector2(80, -20 if not part[4].contains("high") else -210)
+			for f in w.fighters:
+				f.grounded = false
+				f.vel = Vector2(0, -5)
+			w.fighters[0].again = 0 if part[4].contains("super") else 150
+			w.fighters[0].meter = 100.0 if part[4].contains("super") else 0.0
 		if part[4].contains("hug"):
 			w.next_light = 100000
 		for i in part[2]:
@@ -747,6 +749,13 @@ func _demo() -> void:
 			for at in part[3]:
 				if i == at[0]:
 					p = at[1]
+			if part[4] == "sylos sky dodge" and i == 22:
+				w.fighters[1].vel = Vector2(9, -9)
+			if part[4] == "saku crown" and i == 120:
+				w._hurt_beast(w.beasts[1], 999.0, 1)
+				w.beasts.clear()
+			if part[4] == "saku crown" and i > 210 and i % 14 == 0:
+				w.fighters[0].take_hit(w.fighters[1].cfg.moves.j1, "k", -1, 1.0, w)
 			if part[4].ends_with("hold on") and i > part[3][0][0]:
 				p = {"k_held": true}
 			if part[4].ends_with("let go") and i > part[3][0][0] and i < 85:

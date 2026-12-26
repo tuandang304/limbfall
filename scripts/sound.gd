@@ -19,7 +19,7 @@ const PLAIN := {"take": ["full", -15], "jump": ["jump", -13], "land": ["land", -
 	"block": ["block", -7], "parry": ["parry", -4], "break": ["guard_break", -3], "slam": ["slam", -3], "stumble": ["stumble", -8], "topple": ["stumble", -5],
 	"lift": ["lift", -7], "hurl": ["hurl", -5], "escape": ["free", -7], "slip": ["stumble", -6], "pinned": ["trap", -5], "clash": ["clash", -3],
 	"shell": ["shell", -6], "backfire": ["backfire", -2], "fuse": ["fuse", -6], "surge": ["surge", -4], "regrow": ["regrow", -6],
-	"beast": ["call", -6], "beast_hit": ["beast_hurt", -8], "beast_gone": ["beast_gone", -8], "beast_slam": ["slam", -8], "adapt": ["parry", -11], "hug": ["lift", -5], "steal": ["steal", -4], "drain": ["regrow", -8], "sever": ["sever", -3], "sear": ["sear", -10], "realm_end": ["space_close", -9], "shatter": ["guard_break", 1]}
+	"beast": ["call", -6], "beast_hit": ["beast_hurt", -8], "beast_gone": ["beast_gone", -8], "beast_slam": ["slam", -8], "adapt": ["parry", -11], "crown": ["power", -5], "immune": ["shell", -9], "hug": ["lift", -5], "steal": ["steal", -4], "drain": ["regrow", -8], "sever": ["sever", -3], "sear": ["sear", -10], "realm_end": ["space_close", -9], "shatter": ["guard_break", 1]}
 const SHOTS := {"arrow": ["arrow", -7], "power": ["arrow", -3], "fireball": ["fireball", -7], "comet": ["fireball", -4], "beam": ["beam", -6], "pillar": ["pillar", -5], "sun": ["pillar", -2],
 	"trap": ["trap", -8], "wave": ["swing_big", -5], "blue": ["blue", -5], "red": ["red", -4], "purple": ["purple", -3], "cut": ["cut", -7], "cross": ["cross", -5], "siphon": ["chain", -5], "snare": ["chain", -3], "xchain": ["chain", -3]}
 
@@ -176,7 +176,8 @@ func tick(world, to: Transform2D) -> void:
 func _strike(f, here: Vector2) -> void:
 	var m: Dictionary = f.move
 	if m.has("cone"):  # the string goes
-		play("arrow", -1.0, here, 0.6)
+		play("arrow", -2.0, here, 0.6)
+		play("boom", 0.0, here, 0.7)
 		return
 	if m.has("realm") or m.has("beasts"):
 		return

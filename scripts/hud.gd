@@ -453,11 +453,11 @@ func _moves(f, r: Rect2) -> void:
 		if m.has("realm"):
 			info = "bursts a weak head, breaks a rival's circle" if m.realm.has("weak_head") else "cuts every part, breaks a rival's circle"
 		elif m.has("cone"):
-			info = "hold K until it comes"
+			info = "hold K to draw, one great blast"
 		elif m.has("beasts"):
 			info = "Arito grabs, Maho adapts"
 		elif m.has("steal"):
-			info = "takes their super for %d s" % (m.steal / 60)
+			info = "aim with WASD, takes their super %d s" % (m.steal / 60)
 		elif m.has("echo"):
 			info = "lets go of what was taken"
 		elif m.has("whirl"):
@@ -467,7 +467,7 @@ func _moves(f, r: Rect2) -> void:
 		elif m.has("slip"):
 			info = "a dash nothing can hit"
 		elif m.has("zip"):
-			info = "pulls you to them"
+			info = "in the air: any way + K"
 		elif m.has("slow"):
 			info = "slows, then blows up"
 		elif m.has("boom") and m.boom.has("self"):

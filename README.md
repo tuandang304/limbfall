@@ -5,7 +5,7 @@
 
 **Hypothesis:** hurting and cutting off limbs makes a platform fighter more interesting than knockback alone, and fighters who mix one or two classes feel different enough to pick between.
 
-**Status:** in progress. Built and tested by machine; nineteenth build.
+**Status:** in progress. Built and tested by machine; twentieth build.
 
 ## Run
 
@@ -113,5 +113,7 @@ Seventeenth build (2026-12-26), by machine only: Gozo has a second outfit (black
 Eighteenth build (2026-12-26), by machine only: both of Gozo's outfits redrawn by Codex after four pictures from the owner: longer legs, broader shoulders, a smaller head, violet light on the jacket, wide hanging trousers. In the second outfit he heals with one hand in pale blue fire. Looks only.
 
 Nineteenth build (2026-12-26), by machine only: a lifted rival is slung over the shoulder, hangs limp, sways with the walk and kicks when mashing; the throw swings him overhead first. Gozo's far arm is drawn in front of his chest. The purple orb held too long bursts as big as a thrown one. Sylos's chains have no round ends. Sukana's cuts are clear and white; her held K is now a bow of fire (KILN ARROW, second light KILN COMET): 56 frames to draw instead of 48, cone 0.31 wide instead of 0.42.
+
+Twentieth build (2026-12-26), by machine only: Maho hunts by himself instead of guarding; when he falls his wheel flies to Sukana, who then adapts as he did, until the next call or his own death. The held K is one blast (30 damage, 40 with the second light) that runs out from the hand and burns away, drawn by `scripts/canvas_vfx_flame.gdshader`; no bow and arrow any more, only fire on both hands. Sylos in the air, after W+K: any of 8 directions + K throws the chain, and J+K is aimed the same way. Both pick a rival within 45 degrees to either side and do not follow, so they can miss.
 
 Measure it: `godot --path . -s tests/bench.gd`. A fight with sound as a video: as above, with `reel` in place of `demo`.

@@ -37,6 +37,8 @@ var kick := {}             ## 1 right after a blocked hit, fading
 var rigs := {}             ## the jointed body of each fighter
 var spaces := []           ## one for each fighter: the picture of the round space their super opens
 var arena := Arena.new()    ## sea, ruins and island
+var flames := Node2D.new()  ## every fire, over the fighters
+var blank := _white()
 var halo := Node2D.new()   ## light added on top of the picture
 var shock := ColorRect.new() ## bends the picture around great blasts
 var shade := GradientTexture2D.new() ## darker corners
@@ -87,11 +89,15 @@ func _ready() -> void:
 		sp.port.add_child(sp.pane)
 		add_child(sp.port)
 		spaces.append(sp)
+	flames.material = ShaderMaterial.new()
+	flames.material.shader = preload("res://scripts/canvas_vfx_flame.gdshader")
+	flames.draw.connect(_burn)
 	halo.material = CanvasItemMaterial.new()
 	halo.material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	halo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	halo.draw.connect(_light_up)
 	add_child(halo)
+	add_child(flames)
 	shock.size = Vector2(1280, 720)
 	shock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shock.material = ShaderMaterial.new()
@@ -166,6 +172,7 @@ func _process(delta: float) -> void:
 	_bend()
 	halo.visible = fine
 	halo.queue_redraw()
+	flames.queue_redraw()
 	queue_redraw()
 
 
@@ -418,6 +425,24 @@ func _react(e: Dictionary) -> void:
 				label(e.pos + Vector2(0, -44), "%d" % roundi(e.dmg), Color("ffd0a0"), 24)
 			elif e.dmg == 0.0:
 				label(e.pos + Vector2(0, -44), "NO EFFECT", Color("ffd850"), 24)
+		"crown":
+			bend(e.pos, 0.5, 20)
+			label(e.pos + Vector2(0, -34), "THE WHEEL IS HIS", Color("ffd850"), 70)
+			for i in 2:
+				fx.append({"kind": "ring", "pos": e.pos + Vector2(0, i * 50), "vel": Vector2.ZERO, "age": 0, "life": 20 + i * 8, "col": Color("ffd850"), "r": 70.0 + i * 30})
+		"immune":
+			label(e.pos + Vector2(0, -112), "NO EFFECT", Color("ffd850"), 24)
+			fx.append({"kind": "ring", "pos": e.pos + Vector2(0, -44), "vel": Vector2.ZERO, "age": 0, "life": 12, "col": Color("ffd850"), "r": 46.0})
+		"blaze":
+			shake = maxf(shake, 15.0)
+			bend(e.pos, 0.9, 26)
+			fx.append({"kind": "blaze", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 74, "col": Color.WHITE, "face": e.face, "length": e.length, "spread": e.spread, "spreads": e.spreads, "seed": fmod(clock * 0.137, 1.0)})
+			fx.append({"kind": "star", "pos": e.pos + Vector2(e.face * 10, 0), "vel": Vector2.ZERO, "age": 0, "life": 9, "col": Color("fff0b0"), "r": 70.0})
+			for i in 34:  # embers, thrown out with it and left to float
+				var far: float = fmod(i * 0.618, 1.0)
+				fx.append({"kind": "chip", "pos": e.pos + Vector2(e.face * far * e.length * 0.6, (fmod(i * 0.37, 1.0) - 0.5) * (30.0 + far * e.length * e.spread)), "vel": Vector2(e.face * (6.0 - far * 3.0), -0.6 - i % 5 * 0.5), "g": -0.02, "age": 0, "life": 38 + i % 7 * 7, "col": Color("ffc84a") if i % 3 else Color("ff6a28"), "size": 0.6 + i % 3 * 0.3})
+			for i in 12:  # dust driven along the floor
+				puff(Vector2(e.pos.x + e.face * i * e.length / 13.0, e.pos.y + 44), Vector2(e.face * 2.2, -0.5 - i % 3 * 0.4), Color("ffb070", 0.6), 26, 8)
 		"adapt":
 			fx.append({"kind": "ring", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 14, "col": Color("ffd850"), "r": 40.0})
 			for i in 6:
@@ -595,14 +620,10 @@ func _draw() -> void:
 		draw_texture_rect(shadow, Rect2(b.pos + Vector2(-30, -4), Vector2(60, 14)), false)
 		Blades.beast(self, b, b.pos + b.vel * (a - 1.0), tint(b.owner), clock + a)
 	for f in world.fighters:
-		if f.state == "attack" and f.move.has("cone"):
-			var from: Vector2 = at(f) + Vector2(f.face * 26, -46)
-			if f.st < f.move.windup:
-				var grip: Dictionary = rigs[f.id].hands
-				Blades.bow(self, at(f) + grip.l + Vector2(f.face * 5, 0), at(f) + grip.r, f.face, f.st / float(f.move.windup), clock + a)
-			elif f.st < f.move.windup + f.move.active:
-				Blades.cone(self, from, f.face, f.move.cone.length, f.move.cone.spread, (f.st - f.move.windup) / float(f.move.active), clock + a)
-				shake = maxf(shake, 3.0)
+		if not f.wheel.is_empty() and not f.gone():
+			Blades.wheel(self, at(f) + Vector2(0, -98 + sin(clock * 0.06) * 2.0), f.wheel)
+	for c in world.crowns:
+		Blades.wheel(self, c.pos + c.vel * (a - 1.0), c)
 	for f in world.fighters:
 		_swing(f)
 		if not f.leash.is_empty():
@@ -676,9 +697,8 @@ func _light_up() -> void:
 		_glow(s.pos + s.vel * (a - 1.0), 60.0 + maxf(s.size.x, s.size.y) * 0.9, c, 0.6)
 	for f in world.fighters:
 		if f.state == "attack" and f.move.has("cone"):
-			var u: float = minf(1.0, f.st / float(f.move.windup))
-			var burns: bool = f.st >= f.move.windup and f.st < f.move.windup + f.move.active
-			_glow(at(f) + Vector2(f.face * (170 if burns else 34), -46), 260.0 if burns else 110.0 * u, Color("ff7a28"), 0.6)
+			if f.st < f.move.windup:
+				_glow(at(f) + Vector2(f.face * 40, -46), 130.0 * f.st / float(f.move.windup), Color("ff7a28"), 0.6)
 		elif f.state == "attack" and f.move.has("overload") and f.st <= f.move.windup:
 			_glow(at(f) + Vector2(f.face * 40, -46), 150.0, Orbs.PURPLE[1], 0.5)
 		elif f.state == "mend" and f.revel == 0:
@@ -686,12 +706,53 @@ func _light_up() -> void:
 	for p in fx:
 		var left: float = 1.0 - p.age / float(p.life)
 		match p.kind:
+			"blaze": _glow(p.pos + Vector2(p.face * p.length * 0.5 * _spread_of(p), 0), 90.0 + p.length * 0.75 * _spread_of(p), Color("ff6a1c"), 0.75 * left * left)
 			"wisp": _glow(p.pos + Vector2(0, -12), 40.0, p.col, 0.1 * left)
 			"star": _glow(p.pos, p.r * 3.4, p.col, 0.55 * left)
 			"boom": _glow(p.pos, p.r * 2.2, p.pal[1], 0.8 * left)
 			"unmake": _glow(p.pos, p.r * 2.6, Orbs.PURPLE[1], 0.9 * left)
 			"ascend": _glow(at(world.fighters[p.id]) + Vector2(0, -60), 170.0, p.col, 0.6 * left)
 			"burst": _glow(p.pos, 420.0, p.col, 0.8 * left)
+
+
+## How far a blast has run, 0..1. The same frames as in the rules.
+func _spread_of(p: Dictionary) -> float:
+	return minf(1.0, (p.age + 1 + a) / float(p.spreads))
+
+
+## All fire is drawn by one shader: what each flame is rides in its colour (spread, burnt out, seed, kind).
+func _burn() -> void:
+	if world == null:
+		return
+	flames.material.set_shader_parameter("clock", (clock + a) / 60.0)
+	for f in world.fighters:
+		if f.state != "attack" or not f.move.has("cone") or f.st >= f.move.windup:
+			continue
+		var u: float = f.st / float(f.move.windup)
+		var front: Vector2 = at(f) + rigs[f.id].hands.l
+		var back: Vector2 = at(f) + rigs[f.id].hands.r
+		var gap := front - back
+		_flame(back - gap * 0.12, gap.angle(), Vector2(gap.length() * 1.2, 22.0), Color(smoothstep(0.3, 0.8, u), 0.0, 0.3, 0.25))
+		_flame(back + Vector2(f.face * -26.0, 1.0), 0.0, Vector2(f.face * 38.0, 30.0), Color(smoothstep(0.15, 0.6, u), 0.0, 0.7, 0.5))
+		_flame(front + Vector2(f.face * -16.0, 0), 0.0, Vector2(f.face * 74.0, 118.0), Color(smoothstep(0.05, 0.95, u), 0.0, 0.1, 0.75))
+	for p in fx:
+		if p.kind == "blaze":
+			var tall: float = (34.0 + p.length * p.spread) * 2.5
+			_flame(p.pos - Vector2(p.face * 10.0, 0), 0.0, Vector2(p.face * p.length * 1.2, tall), Color(_spread_of(p), smoothstep(16.0, float(p.life), p.age + a), p.seed, 1.0))
+
+
+func _white() -> ImageTexture:
+	var img := Image.create(2, 2, false, Image.FORMAT_RGBA8)
+	img.fill(Color.WHITE)
+	return ImageTexture.create_from_image(img)
+
+
+## A flame in a box: from = the middle of its near edge, size.x < 0 = it burns to the left.
+func _flame(from: Vector2, turn: float, size: Vector2, what: Color) -> void:
+	if what.r <= 0.0:
+		return
+	flames.draw_set_transform_matrix(_screen() * Transform2D(turn, Vector2(signf(size.x), 1.0), 0.0, from))
+	flames.draw_texture_rect(blank, Rect2(0, -size.y / 2.0, absf(size.x), size.y), false, what)
 
 
 ## The round spaces, over beach and stage alike; only the lines people stand on stay.

@@ -308,6 +308,9 @@ func _attack(f, s: Dictionary, gap: Vector2, side: int) -> bool:
 	if dist < 110 and rng.randf() < 0.55:
 		_press("j", side, false, false)
 		return true
+	if f.again > 0 and not f.grounded and gap.length() > 60.0 and gap.length() < 330.0:  # in the air it goes any way
+		_press("k", side if dist > absf(gap.y) * 0.4 else 0, gap.y < -dist * 0.4, gap.y > dist * 0.4)
+		return true
 	if f.again > 0 and dist > 70 and dist < 340 and absf(gap.y) < 45:  # the second half: the chain
 		f.face = side
 		_press("k", side, true, false)

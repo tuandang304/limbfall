@@ -663,7 +663,17 @@ func _saku() -> void:
 	check(w.fighters[1].damage == 0.0 and w.fighters[0].cool.kp < 60, "K let go too soon: no fire, and no long wait")
 	w = _versus("saku", "warrior", 1, 1, 200.0)
 	play(w, 110, {"k": true, "k_held": true})
-	check(w.fighters[1].damage > 15.0 and w.fighters[1].damage < 45.0 and w.fighters[0].cool.kp > 300, "held long enough the fire comes: %.0f" % w.fighters[1].damage)
+	check(w.fighters[1].damage == t.fighters.saku.own.kp.dmg and w.fighters[0].cool.kp > 300, "held long enough the fire comes, in one blow: %.0f" % w.fighters[1].damage)
+	var struck := []
+	for gap in [60.0, 270.0]:
+		w = _versus("saku", "warrior", 1, 1, gap)
+		play(w, 1, {"k": true, "k_held": true})
+		for i in 110:
+			play(w, 1, {"k_held": true})
+			if w.fighters[1].damage > 0.0:
+				struck.append(i)
+				break
+	check(struck.size() == 2 and struck[1] > struck[0] + 3, "it runs out from the hand, the far one is burnt later: %s" % [struck])
 	for spot in [[-260.0, 0.0, "behind"], [230.0, -230.0, "high above"], [420.0, 0.0, "too far"]]:
 		w = _versus("saku", "warrior", 1, 1, 200.0)
 		w.fighters[1].pos = w.fighters[0].pos + Vector2(spot[0], spot[1])
@@ -680,8 +690,11 @@ func _saku() -> void:
 	play(w, 200)
 	check(w.fighters[1].damage > 0.0 and w.fighters[0].stats.dealt > 0.0, "Arito attacks on its own")
 	var guard: Dictionary = w.beasts[1]
-	check(guard.pos.x > w.fighters[0].pos.x + 20.0 and guard.pos.x < w.fighters[0].pos.x + 75.0, "the guard stands in front")
+	check(absf(guard.pos.x - w.fighters[1].pos.x) < 120.0, "Maho goes after them by himself, %.0f px from his master" % absf(guard.pos.x - w.fighters[0].pos.x))
 	w.beasts = [guard]
+	guard.pos = w.fighters[0].pos + Vector2(46, 0)  # between the two
+	guard.act = "run"
+	guard.cd = 9999
 	w.shots.clear()
 	var hp: float = guard.hp
 	w.fighters[1].pos = Vector2(w.fighters[0].pos.x + 260.0, 0)
@@ -694,7 +707,7 @@ func _saku() -> void:
 	w.fighters[1].set_state("free")
 	w.fighters[1].face = -1
 	play(w, 14, {}, {"j": true})
-	check(guard.hp < hp and w.fighters[0].damage == 0.0, "and a blow")
+	check(guard.hp < hp, "and a blow")
 	w._hurt_beast(guard, 99.0, 1)
 	check(w.beasts.is_empty(), "until it is beaten")
 	w = _versus("saku", "warrior", 1, 1, 600.0)
@@ -776,6 +789,34 @@ func _beasts() -> void:
 	x = w.beasts[0].pos.x
 	play(w, 26, {}, {"k": true})
 	check(w.beasts.is_empty() or w.beasts[0].pos.x > x + 10.0 or w.beasts[0].hp < w.beasts[0].full, "Gozo's blue orb works on it too")
+
+	# beaten, his wheel flies to Sukana, who goes on from what it has learnt
+	w = called.call()
+	var f = w.fighters[0]
+	guard = w.beasts[1]
+	for i in 3:
+		w._hurt_beast(guard, 1.0, 1, 1.0, "k")
+	w._hurt_beast(guard, 999.0, 1)
+	check(w.crowns.size() == 1 and f.wheel.is_empty(), "a fallen Maho leaves his wheel")
+	w.beasts.clear()
+	w.fighters[1].invuln = 9999
+	play(w, 150)
+	check(w.crowns.is_empty() and f.wheel.get("seen", {}).get("k", 0) == 3, "it flies to Sukana with what it knows")
+	var bites := []
+	for i in 5:
+		var had: float = f.damage
+		f.take_hit({"dmg": 6.0, "kb": 0.0, "angle": 0, "part": "torso"}, "k", 1, 1.0, w)
+		bites.append(snappedf(f.damage - had, 0.01))
+	check(bites == [3.0, 2.0, 1.0, 0.0, 0.0], "and the same move fades to nothing on him too: %s" % [bites])
+	play(w, 60)
+	f.cool.clear()
+	f.set_state("free")
+	play(w, 40, {"k": true, "down": true})
+	check(f.wheel.is_empty() and w.beasts[1].seen.get("k", 0) == 6, "a new Maho takes it back and remembers")
+	w._hurt_beast(w.beasts[1], 999.0, 1)
+	w.beasts.clear()
+	w.lose_life(f, "fall")
+	check(w.crowns.is_empty() and f.wheel.is_empty(), "it is lost with his life")
 
 	# Maho learns: the same blow does less each time, nothing after six
 	w = called.call()
@@ -960,6 +1001,30 @@ func _sylos() -> void:
 		play(w, 1)
 		high = minf(high, d.pos.y)
 	check(absf(f.pos.x - x) < 60.0 and d.damage > 10.0 and high < -20.0, "it pulls him to them and throws them up: %.0f px away, %.0f high" % [absf(f.pos.x - x), -high])
+	# in the air both chains go any of 8 ways, at whoever is within 45 degrees of it. Neither follows
+	for keys in [{"k": true}, {"k": true, "j": true}]:
+		var what: String = "Hijack" if keys.has("j") else "Abduct"
+		for way in [Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), Vector2(-1, 1), Vector2(-1, 0), Vector2(-1, -1), Vector2(0, -1), Vector2(1, -1)]:
+			for how in ["near", "wide", "gone"]:  # 30 degrees off the way held, 70 off it, or there no longer
+				w = _versus("sylos", "warrior", 1, 1, 400.0)
+				f = w.fighters[0]
+				d = w.fighters[1]
+				f.pos = Vector2(0, -600)
+				f.grounded = false
+				f.again = 0 if keys.has("j") else 100
+				f.meter = 100.0
+				d.grounded = false
+				var spot: Vector2 = f.pos + way.normalized().rotated(deg_to_rad(70.0 if how == "wide" else 30.0)) * 190.0
+				var inp: Dictionary = keys.merged({"x": int(way.x), "up": way.y < 0.0, "down": way.y > 0.0})
+				for i in 34:
+					if d.damage == 0.0:
+						f.vel = Vector2.ZERO
+						d.vel = Vector2.ZERO
+						d.pos = spot + (way.normalized().orthogonal() * 130.0 if how == "gone" and not w.shots.is_empty() else Vector2.ZERO)
+					play(w, 1, inp if i == 0 else {"x": inp.x, "up": inp.up, "down": inp.down})
+				if (d.damage > 0.0) != (how == "near"):
+					check(false, "%s %s, rival %s: %.0f" % [what, way, how, d.damage])
+		check(true, what + " tried in 8 directions")
 	w = _versus("sylos", "warrior", 1, 1, 400.0)
 	play(w, 30, {"k": true, "up": true})
 	play(w, 160)

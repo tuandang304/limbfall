@@ -70,6 +70,8 @@ var stolen_left := 0       ## frames until it fades
 var leash := {}            ## a chain round someone, pulling its owner there: {foe, left, move}
 var charges := 0           ## marks from specials: each turns one J into the passive's move
 var haste := 0             ## frames the J moves stay quicker
+var cast := Vector2.ZERO   ## which way a chain is thrown; zero = straight ahead
+var wheel := {}            ## a fallen Maho's wheel, worn: {adapt, seen, turn, wheel}
 var again := 0             ## frames in which the same keys do the second half of a move
 var slowed := 0
 var slow_share := 1.0
@@ -191,6 +193,7 @@ func heal() -> void:
 	shell_cd = 0
 	rooted = 0
 	leash = {}
+	wheel = {}
 	stolen = {}
 	charges = 0
 	haste = 0
@@ -666,7 +669,7 @@ func _try_attack(inp: Dictionary, world) -> bool:
 		return start("ju" if inp.up else "jad" if inp.down else "ja", inp, world)
 	if buf.k > 0:
 		var m := "ku" if inp.up else "kd" if inp.down else "kf" if inp.x != 0 else "k"
-		if m == "ku" and again > 0 and cfg.moves.ku.has("again") and can_use(cfg.moves.ku.again):
+		if (m == "ku" or not grounded) and again > 0 and cfg.moves.ku.has("again") and can_use(cfg.moves.ku.again):
 			m = cfg.moves.ku.again
 		if not grounded and ((m == "ku" and used_up) or (m == "kf" and used_side)):
 			buf.k = 0
@@ -720,6 +723,8 @@ func start(m: String, inp: Dictionary, world) -> bool:
 		haste = int(me.passive.haste)
 	if m == cfg.moves.ku.get("again", ""):
 		again = 0
+	cast = Vector2.ZERO
+	_steer(inp)
 	hit_ids = []
 	clash = 1.0
 	connected = false
@@ -727,8 +732,25 @@ func start(m: String, inp: Dictionary, world) -> bool:
 	return true
 
 
+## The direction held now is the one an aimed chain takes, until it leaves the hand.
+func _steer(inp: Dictionary) -> void:
+	if not move.get("shot", {}).has("aimed"):
+		return
+	var way := Vector2(inp.x, int(inp.down) - int(inp.up))
+	if grounded and move_id == cfg.moves.ku.get("again", ""):  # W is part of the keys there, not a direction
+		way.y = 0.0
+	if way != Vector2.ZERO:
+		cast = way
+
+
+func cast_way() -> Vector2:
+	return cast.normalized() if cast != Vector2.ZERO else Vector2(face, 0)
+
+
 func _attack(inp: Dictionary, world) -> void:
 	var g: Dictionary = t.global
+	if st <= move.windup:
+		_steer(inp)
 	var early: bool = st <= g.super_window and move_id != "super"
 	if early and meter >= 100.0 and move_id != "throw":
 		if (move_id.begins_with("j") and buf.k > 0) or (move_id.begins_with("k") and move_id != "kick" and buf.j > 0):
@@ -1080,6 +1102,12 @@ func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world, at_
 		shell_cd = int(t.lights.shell_cooldown)
 		world.event("shell", {"pos": pos, "id": id})
 		return "block"
+	if not wheel.is_empty():
+		var share: float = world.adapt(wheel, m_id, pos + Vector2(0, -98))
+		if share == 0.0:
+			world.event("immune", {"pos": pos, "id": id})
+			return "block"
+		dmg *= share
 	if armor > 0:
 		dmg *= t.lights.dmg_taken
 	if m.has("root"):

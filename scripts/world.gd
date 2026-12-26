@@ -15,6 +15,7 @@ var items: Array = []      ## severed limbs lying around: {n, id, limb, pos, vel
 var lights: Array = []     ## upgrades to take: {n, what, pos, age, still}
 var next_light := 0
 var beasts: Array = []     ## Sukana's pair: {n, owner, kind arito|maho, pos, vel, face, hp, age, cd, act, st, flash, grounded}
+var crowns := []           ## a fallen Maho's wheel on its way to Sukana: {owner, pos, vel, seen, turn, wheel}
 var realms := []           ## the round spaces a super opens, oldest first: {owner, id, age, pos, r, caught, spared}
 var strain := 0.0          ## two of them pressing on each other: 1 = about to shatter
 var shot_count := 0
@@ -58,6 +59,7 @@ func step(inputs: Array) -> void:
 	_cones()
 	_fields()
 	_step_beasts()
+	_step_crowns()
 	_step_shots()
 	_step_lights()
 	_step_items()
@@ -98,43 +100,47 @@ func _melee() -> void:
 
 
 # ---- fire and beasts -------------------------------------------------------
+## One blast: a front of fire leaves the hands and each body takes it once, as it goes by.
 func _cones() -> void:
+	const LOOSED := 99  # in hit_ids: neither a fighter nor a beast
 	for a in fighters:
-		if a.state != "attack" or not a.move.has("cone") or a.hit_ids.has(a.st):
+		if a.state != "attack" or not a.move.has("cone"):
 			continue
 		var c: Dictionary = a.move.cone
 		var since: int = a.st - int(a.move.windup)
-		var last: bool = since == int(a.move.active) - 1
-		if since < 0 or since >= a.move.active or not (last or since % int(c.every) == 0):
+		if since < 0 or since >= a.move.active:
 			continue
-		a.hit_ids.append(a.st)  # a slowed fighter stays on one frame for longer
 		var from: Vector2 = a.pos + Vector2(a.face * 26.0, -46)
+		if not a.hit_ids.has(LOOSED):
+			a.hit_ids.append(LOOSED)
+			event("blaze", {"pos": from, "id": a.id, "face": a.face, "length": c.length, "spread": c.spread, "spreads": c.spreads})
+		var reach: float = c.length * minf(1.0, (since + 1) / float(c.spreads)) + 12.0
 		var inside := func(p: Vector2) -> bool:
 			var ahead: float = (p.x - from.x) * a.face
-			return ahead > -14.0 and ahead < c.length + 12.0 and absf(p.y - from.y) < 34.0 + ahead * c.spread
-		var covered := {}
+			return ahead > -14.0 and ahead < reach and absf(p.y - from.y) < 34.0 + ahead * c.spread
 		for b in beasts.duplicate():
-			if b.owner != a.id and inside.call(b.pos + Vector2(0, -20)):
+			if b.owner != a.id and not a.hit_ids.has(-b.n) and inside.call(b.pos + Vector2(0, -20)):
+				a.hit_ids.append(-b.n)
 				if b.kind == "maho" and (b.pos.x - a.pos.x) * (fighters[b.owner].pos.x - b.pos.x) > 0.0:
-					covered[b.owner] = true
-				_hurt_beast(b, a.move.dmg * a.power(), a.face, a.move.kb, a.move_id, last)  # one breath is one blow
+					a.hit_ids.append(b.owner)
+				_hurt_beast(b, a.move.dmg * a.power(), a.face, a.move.kb, a.move_id)
 		var m: Dictionary = a.move.duplicate()
 		m.shot = {}  # it is not a blow of the hand: the caster does not pause with it
-		if last:
-			m.merge(c.end, true)
 		for d in fighters:
-			if d.id == a.id or covered.has(d.id) or not inside.call(d.pos + Vector2(0, -36)):
+			if d.id == a.id or a.hit_ids.has(d.id) or not inside.call(d.pos + Vector2(0, -36)):
 				continue
 			var res: String = d.take_hit(m, "kp", a.face, a.power(), self)
+			if res == "none":
+				continue
+			a.hit_ids.append(d.id)
 			if res == "parry":
 				a.stun = int(t.global.parry_stun)
 				a.set_state("daze")
 				break
-			if res != "none":
-				_landed(a, d, m, a.power(), res)
+			_landed(a, d, m, a.power(), res)
 
 
-## Arito hunts, Maho stays in front of his master. They stay until they are killed or he dies.
+## Both hunt on their own. They stay until they are killed or their master dies.
 ## A new call brings back the one that fell; the one still standing comes to his side as it is.
 func call_beasts(f) -> void:
 	for kind in ["arito", "maho"]:
@@ -144,29 +150,40 @@ func call_beasts(f) -> void:
 			event("beast", {"pos": here[0].pos, "id": f.id})
 			continue
 		shot_count += 1
-		beasts.append({"n": shot_count, "owner": f.id, "kind": kind, "pos": f.pos + Vector2(f.face * (62 if kind == "maho" else -40), -6), "vel": Vector2.ZERO, "face": f.face, "seen": {}, "turn": 0, "wheel": 0.0, "hug_cd": 60,
+		beasts.append({"n": shot_count, "owner": f.id, "kind": kind, "pos": f.pos + Vector2(f.face * (62 if kind == "maho" else -40), -6), "vel": Vector2.ZERO, "face": f.face, "adapt": int(f.move.beasts.adapt), "seen": {}, "turn": 0, "wheel": 0.0, "hug_cd": 60,
 			"hp": f.move.beasts[kind + "_hp"], "row": f.move.beasts, "age": 0, "cd": 30, "act": "rise", "st": 0, "flash": 0, "grounded": false, "bit": false, "full": f.move.beasts[kind + "_hp"]})
 		event("beast", {"pos": beasts[-1].pos, "id": f.id})
+		if kind == "maho" and not f.wheel.is_empty():  # there is only one wheel, and it forgets nothing
+			beasts[-1].merge(f.wheel, true)
+			f.wheel = {}
 
 
 func _beast_box(b: Dictionary) -> Rect2:
 	return Rect2(b.pos + Vector2(-24, -64), Vector2(48, 64)) if b.kind == "arito" else Rect2(b.pos + Vector2(-22, -84), Vector2(44, 84))
 
 
-## by: the move that struck. Maho learns it: every repeat turns the wheel and hurts less, down to nothing.
+## Whoever wears the wheel learns a move from being hit by it: every repeat turns the wheel and hurts less, down to
+## nothing. Returns the share of the damage that still gets through.
+func adapt(wearer: Dictionary, by: String, at: Vector2, learn := true) -> float:
+	if by in ["j1", "j2", "j3"]:
+		by = "j"
+	var full := int(wearer.adapt)
+	var same: int = wearer.seen.get(by, 0)
+	if learn:
+		wearer.seen[by] = mini(same + 1, full)
+		if same > 0:
+			wearer.turn += 1
+			event("adapt", {"pos": at, "done": same + 1 == full})
+	return 1.0 - same / float(full)
+
+
+## by: the move that struck.
 func _hurt_beast(b: Dictionary, dmg: float, dir: int, kb := 3.0, by := "", learn := true) -> void:
 	if b.kind == "maho" and by != "":
-		if by in ["j1", "j2", "j3"]:
-			by = "j"
-		var same: int = b.seen.get(by, 0)
-		dmg *= 1.0 - same / float(b.row.adapt)
-		if same >= b.row.adapt:
+		var share := adapt(b, by, b.pos + Vector2(b.face * 3, -104), learn)
+		dmg *= share
+		if share == 0.0:
 			kb = 0.0
-		if learn:
-			b.seen[by] = mini(same + 1, int(b.row.adapt))
-			if same > 0:
-				b.turn += 1
-				event("adapt", {"pos": b.pos + Vector2(b.face * 3, -104), "id": b.owner, "done": same + 1 == int(b.row.adapt)})
 	b.hp -= dmg
 	b.flash = 8
 	if b.kind == "arito" or kb >= 6.0:  # only a heavy blow moves the guard
@@ -180,8 +197,35 @@ func _hurt_beast(b: Dictionary, dmg: float, dir: int, kb := 3.0, by := "", learn
 
 func _end_beast(b: Dictionary) -> void:
 	_loosen(b)
+	if b.kind == "maho" and not fighters[b.owner].gone():
+		var from: Vector2 = b.pos + Vector2(0, -108)
+		from.y = minf(from.y, 120.0)  # thrown into the void, it still finds its way
+		crowns.append({"owner": b.owner, "pos": from, "vel": Vector2(0, -7.0), "age": 0, "adapt": b.adapt, "seen": b.seen, "turn": b.turn, "wheel": b.wheel})
 	beasts.erase(b)
 	event("beast_gone", {"pos": b.pos})
+
+
+## The wheel of a fallen Maho rises, then flies to his master, who wears it from then on.
+func _step_crowns() -> void:
+	for c in crowns.duplicate():
+		var f = fighters[c.owner]
+		if f.gone():
+			crowns.erase(c)
+			continue
+		c.age += 1
+		var to: Vector2 = f.pos + Vector2(0, -98) - c.pos
+		if c.age > 18:
+			c.vel = c.vel.lerp(to.limit_length(minf(20.0, 4.0 + c.age * 0.3)), 0.25)
+		else:
+			c.vel *= 0.86
+		c.pos += c.vel
+		if c.age > 18 and to.length() < 14.0:
+			crowns.erase(c)
+			f.wheel = {"adapt": c.adapt, "seen": c.seen, "turn": c.turn, "wheel": c.wheel}
+			event("crown", {"pos": c.pos, "id": f.id})
+	for f in fighters:
+		if not f.wheel.is_empty():
+			f.wheel.wheel = move_toward(f.wheel.wheel, f.wheel.turn, 0.07)
 
 
 ## Whoever it was hugging is free.
@@ -286,12 +330,15 @@ func _step_beasts() -> void:
 					b.face = 1 if foe.pos.x >= b.pos.x else -1
 					b.act = "raise"
 					b.st = 0
-				elif b.kind == "maho":  # between its master and the foe
-					var side: int = f.face if foe == null else (1 if foe.pos.x >= f.pos.x else -1)
-					b.face = side
-					want = clampf((f.pos.x + side * 46.0 - b.pos.x) * 0.2, -b.row.speed - 1.0, b.row.speed + 1.0)
-					if b.grounded and f.pos.y < b.pos.y - 60.0 and f.grounded:
-						b.vel.y = -11.0
+				elif b.kind == "maho":  # walks them down by itself
+					if foe != null:
+						var off: Vector2 = foe.pos - b.pos
+						if absf(off.x) > 8.0:
+							b.face = 1 if off.x > 0.0 else -1
+						if absf(off.x) > b.row.slam_reach - 22.0:
+							want = b.face * b.row.maho_speed
+						if b.grounded and foe.grounded and off.y < -60.0 and absf(off.x) < 160.0:
+							b.vel.y = -11.0
 				elif foe != null:
 					var gap: Vector2 = foe.pos - b.pos
 					if absf(gap.x) > 8.0:
@@ -319,7 +366,7 @@ func _step_beasts() -> void:
 		if b.kind == "maho":
 			_stand_firm(b)
 		for p in [[0.0, 0.0, t.stage.half_width]] + t.stage.platforms:
-			var through: bool = p[1] < 0.0 and b.act == "run" and (f if b.kind == "maho" or foe == null else foe).pos.y > p[1] + 40.0
+			var through: bool = p[1] < 0.0 and b.act == "run" and (f if foe == null else foe).pos.y > p[1] + 40.0
 			if b.vel.y > 0.0 and not through and from <= p[1] + 0.01 and b.pos.y >= p[1] and absf(b.pos.x - p[0]) <= p[2]:
 				b.pos.y = p[1]
 				b.vel.y = 0.0
@@ -453,15 +500,18 @@ func _feel(it: Dictionary, until: int) -> void:
 		d.vel = Vector2(0, 0.0 if d.grounded else -t.global.gravity)
 		if not blow:
 			continue
-		f.stats.dealt += f.move.dmg
+		var share: float = 1.0 if d.wheel.is_empty() else adapt(d.wheel, "super", d.pos + Vector2(0, -98), since == 0)
+		if share == 0.0:
+			continue
+		f.stats.dealt += f.move.dmg * share
 		if not r.has("weak_head"):  # cuts from everywhere: any part, and one broken limb comes off
 			var left: Array = d.LIMBS.filter(func(l): return not d.lost[l])
-			if d.sear(f.move.dmg, false, self, left[rng.randi() % left.size()], not answers and not it.has("cut")):
+			if d.sear(f.move.dmg * share, false, self, left[rng.randi() % left.size()], not answers and not it.has("cut")):
 				it.cut = true
 				f.stats.cut += 1
 			continue
 		var weak: bool = not answers and since == 0 and (d.wounds.head >= r.weak_head or d.frail() >= r.weak_frail)
-		d.sear(f.move.dmg, weak, self)
+		d.sear(f.move.dmg * share, weak, self)
 
 
 ## Two spaces cannot share one place: both break, and both owners are thrown back.
@@ -691,6 +741,8 @@ func lose_life(f, how: String, dir := 0) -> void:
 	for b in beasts.duplicate():
 		if b.owner == f.id:
 			_end_beast(b)
+	crowns = crowns.filter(func(c): return c.owner != f.id)  # the wheel is lost with him
+	f.wheel = {}
 	event("ko", {"pos": f.pos, "id": f.id, "lives": f.lives, "how": how, "dir": dir})
 	if how == "cleave":
 		shed(f, "top", dir, Vector2(dir * 5.0, -8.5))
@@ -781,12 +833,33 @@ func spawn_shot(f) -> void:
 	var s: Dictionary = f.move.shot
 	var aim := deg_to_rad(s.get("aim", 0.0))
 	var p: Vector2 = f.pos + Vector2(f.face * s.get("x", 30.0), s.y)
+	if s.has("aimed"):
+		_cast(f, s)
+		return
 	if f.move.has("overload"):  # the longer it was held, the bigger
 		var held: float = f.hold_t / float(f.move.overload)
 		_shoot(f, s, aim, p, 0.8 + 0.6 * held, 0.8 + 0.6 * held)
 		return
 	for i in int(s.get("count", 1)):
 		_shoot(f, s, aim + deg_to_rad((i - (s.get("count", 1) - 1) / 2.0) * s.get("fan", 0.0)), p, 1.0, 1.0)
+
+
+## Thrown in one of 8 directions. A rival within `aimed` degrees of it, and in reach, is thrown at where they are now:
+## the chain does not follow, so moving on makes it miss.
+func _cast(f, s: Dictionary) -> void:
+	var mid: Vector2 = f.pos + Vector2(0, s.y)
+	var aim: Vector2 = f.cast_way()
+	var way := aim
+	var best: float = s.speed * s.life + s.x + s.w / 2.0
+	for d in fighters:
+		var to: Vector2 = d.pos + Vector2(0, -d.hurtbox().size.y * 0.55) - mid
+		if d.id != f.id and not d.gone() and to.length() < best and absf(rad_to_deg(aim.angle_to(to))) <= s.aimed:
+			best = to.length()
+			way = to.normalized()
+	if absf(way.x) > 0.1:
+		f.face = 1 if way.x > 0.0 else -1
+	f.cast = way
+	_shoot(f, s, atan2(-way.y, way.x * f.face), mid + way * s.x, 1.0, 1.0)
 
 
 func _shoot(f, s: Dictionary, aim: float, p: Vector2, big: float, strong: float) -> void:
