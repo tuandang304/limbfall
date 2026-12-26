@@ -20,6 +20,7 @@ const THIGH := 14.0
 const SHIN := 15.0
 const BODY := 23.0
 const ARM := 12.0
+const ON_SHOULDER := {"ur": -48.0, "fr": 196.0, "wp": 128.0}  ## the sword arm at rest: fist at the shoulder, blade up behind the head
 const SHOULDER := 7.0  ## how far each shoulder and hip sits from the spine, seen three quarters on
 const HIP := 4.0
 const DETAIL := 2      ## picture pixels for each drawn one
@@ -111,7 +112,8 @@ var bare := false               ## no weapon, no shield
 var casting := false
 var rekindling := false
 var shine := 0.0                ## the weapon or fists glow at full power
-var wield := "fang"           ## which of his weapons is out, for whoever carries several
+var shouldered := false        ## the sword rests on his shoulder, behind the head
+var wield := "cleaver"           ## which of his weapons is out, for whoever carries several
 var hands_full := false         ## busy with a bandage: the weapon is put away
 var glow := Color.TRANSPARENT   ## magic in the off hand
 var stage_y := false            ## feet stay on the floor
@@ -149,7 +151,10 @@ func stand(clock: float, p_flip: float) -> void:
 			now.merge({"ul": 52.0, "fl": 158.0, "lean": -3.0}, true)
 		"cursed": now.merge({"ur": -28.0, "fr": 2.0, "ul": 84.0, "fl": 172.0, "lean": 0.0}, true)
 		"hunter": now.merge({"ur": -44.0, "fr": -30.0, "wp": 8.0, "ul": 16.0, "fl": 24.0, "lean": 0.0, "nod": 3.0}, true)
-		"shaggy": now.merge({"ur": -26.0, "fr": -4.0, "wp": 20.0, "ul": 18.0, "fl": 26.0, "lean": -2.0, "nod": 6.0}, true)
+		"shaggy":
+			now.merge({"ul": 18.0, "fl": 26.0, "lean": -2.0, "nod": 6.0}, true)
+			now.merge(ON_SHOULDER, true)
+			shouldered = true
 		"outlaw": now.merge({"ur": -30.0, "fr": 0.0, "ul": 30.0, "fl": 6.0, "nod": 6.0}, true)
 	now.merge(look.get("ease", {}), true)
 	stage_y = true
@@ -186,7 +191,8 @@ func follow(f, clock: float, delta: float, spin: float, kick: float) -> void:
 	var loose := 1.0            ## how far a broken limb just hangs, 1 = fully
 	hide_shield = (f.state == "block" and f.cfg.guard == "shield") or not f.item.is_empty()
 	bare = f.bare()
-	wield = f.move.get("wield", "dagger") if f.state == "attack" else "fang"
+	wield = f.move.get("wield", "dagger") if f.state == "attack" else "cleaver"
+	shouldered = false
 	if f.move.has("chain") and f.state == "attack" and f.st >= f.move.windup:  # thrown
 		wield = "none"
 	casting = f.state == "attack" and (f.move_id.begins_with("k") or f.move_id == "super")
@@ -232,6 +238,9 @@ func follow(f, clock: float, delta: float, spin: float, kick: float) -> void:
 				p.merge(look.get("ease", {}), true)
 				if look.has("stalker"):  # at ease, hands low: he sees no need for a guard
 					p.merge({"ur": -20.0, "fr": -4.0, "wp": 14.0, "ul": 16.0, "fl": 30.0, "lean": 5.0, "nod": 4.0}, true)
+					if not bare and level.arm_r < 2:
+						p.merge(ON_SHOULDER, true)
+						shouldered = true
 				_breathe(p, clock, weak)
 				if f.barrier() and not f.loaded():
 					var side := "r" if level.arm_l == 3 else "l"
@@ -538,7 +547,7 @@ func _strike(p: Dictionary, f) -> void:
 				return
 			var last: bool = cut == cuts - 1
 			kind = "heavy" if last else ["slash", "low", "thrust", "reap", "back"][cut % 5]
-			wield = "cleaver" if last else ["dagger", "blade", "fang", "hook"][cut % 4]
+			wield = "cleaver" if last else ["dagger", "cleaver", "fang", "hook"][cut % 4]
 		_mix(p, BLOWS[kind][int(f.flurry.t % int(f.flurry.row.flurry.every) > 1)], 1.0)
 		return
 	var pair: Array = BLOWS[kind]
@@ -629,6 +638,8 @@ func _paint() -> void:
 		_cape(neck, root)
 	if look.has("stalker") and not bare and wield != "cleaver":
 		_stowed(neck, root)
+	if shouldered and not hands_full and not bare and level.arm_r < 3:
+		_weapon(neck + _shoulder("r") + (_dir(now.ur) + _dir(now.fr)) * ARM, now.wp)
 	if look.has("outcast"):
 		_tails(neck, root)
 	if look.has("hunter"):
@@ -858,20 +869,24 @@ func _stowed(neck: Vector2, root: Vector2) -> void:
 	_cleaver(neck + Vector2(-9.0 * out, -6.0), Vector2(d.x * -0.5, d.y).normalized(), 0.78)
 
 
-func _cleaver(hand: Vector2, d: Vector2, size := 1.0) -> void:  # long, single edged, grey fur round the guard
-	var on := func(x: float, y: float) -> Vector2: return hand + (d * x + d.orthogonal() * y) * size
-	_c.draw_line(on.call(-14, 0), on.call(7, 0), INK, 6.0 * size)
-	_c.draw_line(on.call(-13, 0), on.call(7, 0), Color("4d5a3c"), 3.4 * size)
-	_c.draw_circle(on.call(-14, 0), 3.0 * size, INK)
-	_c.draw_circle(on.call(-14, 0), 1.8 * size, Color("6b3f5c"))
-	_fill([on.call(8, -3.4), on.call(40, -4.4), on.call(51, 2.6), on.call(40, 4.0), on.call(8, 3.4)], Color("7f8894"), 1.8)
-	_fill([on.call(9, 1.0), on.call(40, 1.4), on.call(51, 2.6), on.call(40, 4.0), on.call(9, 3.4)], Color("e2e8ee"), 0.0)
-	var tuft := []
-	for i in 14:
-		tuft.append(hand + (d * 8.0 + Vector2.from_angle(i * TAU / 14.0) * (7.4 if i % 2 else 4.6)) * size)
-	_fill(tuft, Color("a9adb8"), 1.2)
-	_c.draw_line(on.call(5, -2), on.call(10, -4), Color("dfe2ea"), 1.1)
-	_c.draw_line(on.call(6, 2), on.call(11, 3), Color("6d717e"), 1.1)
+func _cleaver(hand: Vector2, d: Vector2, size := 1.0) -> void:  # his usual sword: long, bent, wide at the end, grey fur round the guard
+	var way := 1.0 if flip >= 0 else -1.0
+	var on := func(x: float, y: float) -> Vector2: return hand + (d * x + d.orthogonal() * y * way) * size
+	_c.draw_line(on.call(-15, 0), on.call(7, 0), INK, 6.0 * size)
+	_c.draw_line(on.call(-14, 0), on.call(7, 0), Color("6a7748"), 3.4 * size)
+	for x in [-11.0, -7.5, -4.0]:
+		_c.draw_line(on.call(x, -1.7), on.call(x + 1.6, 1.7), Color("454f30"), 1.0)
+	_c.draw_circle(on.call(-15.5, 0), 3.2 * size, INK)
+	_c.draw_circle(on.call(-15.5, 0), 2.0 * size, Color("7a4a5a"))
+	_fill([on.call(8, -2.4), on.call(24, -1.4), on.call(38, -3.0), on.call(50, -7.4), on.call(54, -5.4), on.call(50, 0.6), on.call(40, 3.8), on.call(24, 4.4), on.call(8, 2.8)], Color("8b939e"), 1.8)
+	_fill([on.call(9, 1.2), on.call(24, 2.4), on.call(39, 1.2), on.call(52, -4.4), on.call(50, 0.6), on.call(40, 3.8), on.call(24, 4.4), on.call(9, 2.8)], Color("e8edf2"), 0.0)
+	var tuft := []  # it hangs from the guard, down over the fist
+	for i in 16:
+		var a := i * TAU / 16.0
+		tuft.append(on.call(6.0 + cos(a) * (8.6 if i % 2 else 5.4), sin(a) * (7.6 if i % 2 else 4.8)))
+	_fill(tuft, Color("a3a8b0"), 1.2)
+	for q in [[9, -3, 1, -5], [10, 0, 0, -1], [9, 3, 1, 5]]:
+		_c.draw_line(on.call(q[0], q[1]), on.call(q[2], q[3]), Color("dfe2ea") if q[1] < 1 else Color("6d717e"), 1.1)
 
 
 ## Undyed linen, with a breath of the fighter's own colour so two of them can be told apart.
@@ -981,7 +996,7 @@ func _arm(s: String, shoulder: Vector2, far: bool) -> void:
 	var hand: Vector2 = elbow + _dir(now["f" + s]) * long
 	if shine > 0.0 and bare:
 		_c.draw_circle(hand, 9.0, Color(Chains.SOUL[1] if look.has("chains") else Color("ff4050") if s == "r" else Color("4080ff"), shine))
-	if s == "r" and not hands_full and not bare:
+	if s == "r" and not hands_full and not bare and not shouldered:
 		_weapon(hand, now.wp)
 	elif s == "l" and look.weapon == "daggers" and not hands_full and not bare:
 		Shade.dagger(_c, hand, _dir(now.fl + 34.0), shine * 0.6)
@@ -1647,21 +1662,28 @@ func _from_arsenal(hand: Vector2, d: Vector2) -> void:
 		"dagger":
 			_fill([_at(hand, d, 3, -2.4), _at(hand, d, 16, -2.2), _at(hand, d, 23, 1.4), _at(hand, d, 15, 2.6), _at(hand, d, 3, 2.4)], steel, 1.4)
 			_c.draw_line(_at(hand, d, 5, 1.4), _at(hand, d, 19, 1.6), Color("7f8894"), 1.2)
-		"blade":
-			_fill([_at(hand, d, 3, -2.6), _at(hand, d, 32, -3.0), _at(hand, d, 40, 0.6), _at(hand, d, 31, 2.6), _at(hand, d, 3, 2.6)], steel, 1.6)
-			_c.draw_line(_at(hand, d, 6, 1.0), _at(hand, d, 34, 1.0), Color("7f8894"), 1.4)
-		"fang":  # broad and stepped, a second prong beside it, a ring at the end
-			_fill([_at(hand, d, 3, -3.4), _at(hand, d, 15, -3.8), _at(hand, d, 16, -2.6), _at(hand, d, 24, -2.8), _at(hand, d, 30, 2.6), _at(hand, d, 13, 2.2), _at(hand, d, 12, 3.6), _at(hand, d, 18, 4.4), _at(hand, d, 20, 6.4), _at(hand, d, 7, 6.2), _at(hand, d, 3, 3.4)], Color("aab2bd"), 1.4)
-			_c.draw_line(_at(hand, d, 6, -1.6), _at(hand, d, 22, -1.0), Color("eef2f6"), 1.3)
-			_c.draw_line(_at(hand, d, 7, 1.0), _at(hand, d, 11, 1.0), INK, 1.4)
-			_c.draw_arc(_at(hand, d, -8.4), 2.4, 0, TAU, 10, INK, 2.6)
-			_c.draw_arc(_at(hand, d, -8.4), 2.4, 0, TAU, 10, Color("c9d0d8"), 1.2)
+		"fang":  # broad and forked: a long point, a short one beside it, a seal cut into the root
+			_fill([_at(hand, d, 3, -2.6), _at(hand, d, 8, -5.2), _at(hand, d, 19, -5.2), _at(hand, d, 21, -4.0), _at(hand, d, 36, -4.0), _at(hand, d, 42, 0.8), _at(hand, d, 24, 0.8), _at(hand, d, 22, -0.2), _at(hand, d, 15, 0.2),
+				_at(hand, d, 15, 2.6), _at(hand, d, 27, 2.6), _at(hand, d, 22, 7.4), _at(hand, d, 14, 7.4), _at(hand, d, 11, 5.4), _at(hand, d, 6, 5.4), _at(hand, d, 3, 2.6)], Color("b4b8c0"), 1.4)
+			_c.draw_line(_at(hand, d, 9, -3.6), _at(hand, d, 35, -2.8), Color("eef1f5"), 1.3)
+			_c.draw_line(_at(hand, d, 8, 0.4), _at(hand, d, 12.6, 0.4), Color("5b606a"), 2.0)
+			for x in [8.6, 11.8]:
+				_c.draw_line(_at(hand, d, x, -1.6), _at(hand, d, x, 2.4), Color("5b606a"), 0.8)
+			_c.draw_arc(_at(hand, d, -14.6), 2.4, 0, TAU, 10, INK, 3.0)
+			_c.draw_arc(_at(hand, d, -14.6), 2.4, 0, TAU, 10, Color("a8983a"), 1.4)
+			_c.draw_line(_at(hand, d, -12), _at(hand, d, 2), INK, 6.0)
+			_c.draw_line(_at(hand, d, -11), _at(hand, d, 2), Color("5a2c38"), 3.8)
+			for x in [-10.0, -7.5, -5.0]:
+				_c.draw_line(_at(hand, d, x, -1.8), _at(hand, d, x, 1.8), Color("36181f"), 0.9)
+			_c.draw_line(_at(hand, d, 2, -7), _at(hand, d, 2, 7), INK, 5.2)
+			_c.draw_line(_at(hand, d, 2, -6), _at(hand, d, 2, 6), Color("737a84"), 2.8)
+			_c.draw_line(_at(hand, d, 4, -2.6), _at(hand, d, 4, 2.6), Color("a8983a"), 1.6)
 		"hook":  # three points on a chain
 			for side in [-1.0, 1.0]:
 				_fill([_at(hand, d, 6, side * 2), _at(hand, d, 8, side * 8.4), _at(hand, d, 19, side * 7.0), _at(hand, d, 11, side * 5.0), _at(hand, d, 10, side * 2)], steel, 1.3)
 			_fill([_at(hand, d, 3, -2.8), _at(hand, d, 12, -3.6), _at(hand, d, 28), _at(hand, d, 12, 3.6), _at(hand, d, 3, 2.8)], steel, 1.4)
 			_c.draw_line(_at(hand, d, 6), _at(hand, d, 24), Color("6f7884"), 1.4)
-	if wield != "none" and wield != "cleaver":
+	if not wield in ["none", "cleaver", "fang"]:
 		_c.draw_line(_at(hand, d, 3, -5), _at(hand, d, 3, 5), INK, 4.4)
 		_c.draw_line(_at(hand, d, 3, -4), _at(hand, d, 3, 4), Color(look.trim), 2.2)
 		_c.draw_line(_at(hand, d, -6), _at(hand, d, 1), INK, 4.6)

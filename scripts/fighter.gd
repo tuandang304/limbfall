@@ -1529,7 +1529,7 @@ func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world, at_
 	var part: String = "head" if high else m.part
 	var limb := pick_limb(part)
 	var cut: bool = m.has("sever") and _can_cut(limb, m.sever)
-	if not cut and world.rng.randf() < g.stray:  # a cut that is ready never strays
+	if not cut and not m.has("sure") and world.rng.randf() < g.stray:  # a cut that is ready never strays
 		var close: Array = NEAR[part]
 		limb = pick_limb(close[world.rng.randi() % close.size()])
 		cut = m.has("sever") and _can_cut(limb, m.sever)

@@ -119,7 +119,7 @@ No magic at all: steel, speed and timing. A purple worm lies round his shoulders
 | A/D+K | Blind Spot: runs past a rival within 230 pixels and cuts from behind. With nobody there he is left open. |
 | W+K | Sky Hunter: leaps up with the heavy blade. |
 | S+K | Iron Leash: a hook, a pull, then a knee. The knee only comes if the hook lands. |
-| Tap L at full meter | Execution Hunt: if the rush lands, six cuts at different limbs, one heavy cleave, then the sword turned round in his fist and driven down into the head. Can be blocked. |
+| Tap L at full meter | Execution Hunt: if the rush lands, six cuts at different limbs, one heavy cleave, then the sword turned round in his fist and driven down into the head. That last blow always wounds the head; it cuts nothing off. Can be blocked. |
 | Hold L | Apex Predator: 6 seconds of more speed, longer dashes, faster blows and 50% more on hurt limbs. Any J or K can be broken off into a dash. Cooldown 21 seconds. |
 
 A special that lands can run straight into another one that is ready. Try S+K, then A/D+K, then K.

@@ -1997,7 +1997,7 @@ func _tojill() -> void:
 	var hit := 0
 	for l in d.LIMBS:
 		hit += int(d.wounds[l] > 0.0 or d.lost[l])
-	check(hit >= 4 and d.damage > 25.0 and d.damage < 48.0 and w.events.any(func(e): return e.kind == "gash" and e.get("stab", false)) and f.flurry.is_empty(), "the hunt: %d parts, %.1f" % [hit, d.damage])
+	check(hit >= 4 and d.damage > 25.0 and d.damage < 48.0 and w.events.any(func(e): return e.kind == "gash" and e.get("stab", false)) and f.flurry.is_empty() and d.wounds.head >= 11.5 * t.wounds.wound_per_damage / t.wounds.toughness.head, "the hunt: %d parts, %.1f" % [hit, d.damage])
 	w = _versus("tojill", "warrior", 1, 1, 150.0)
 	w.fighters[0].meter = 100.0
 	play(w, 10, {}, {"block": true})
