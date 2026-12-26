@@ -111,7 +111,6 @@ var casting := false
 var rekindling := false
 var shine := 0.0                ## the weapon or fists glow at full power
 var wield := "fang"           ## which of his weapons is out, for whoever carries several
-var grip := Vector2.ZERO        ## where the right hand is, before the body turns
 var hands_full := false         ## busy with a bandage: the weapon is put away
 var glow := Color.TRANSPARENT   ## magic in the off hand
 var stage_y := false            ## feet stay on the floor
@@ -643,8 +642,6 @@ func _paint() -> void:
 	if look.get("shield", false) or praying:
 		_arm("l", neck + _shoulder("l"), true)
 	_arm("r", neck + _shoulder("r"), false)
-	if look.has("stalker") and wield == "fang" and level.arm_r < 3 and not bare and not hands_full:
-		_links(_mouth(neck, up), grip)
 	_c.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
@@ -803,7 +800,7 @@ func _loose_trousers(hip: Vector2, knee: Vector2, foot: Vector2, toe: float, far
 	_c.draw_line(hem - v * 3.0, hem + v * 3.0, c.darkened(0.1), 2.4)
 
 
-## Where the thing on his shoulder holds the end of the chain.
+## Where the mouth of the thing on his shoulder is.
 func _mouth(neck: Vector2, up: Vector2) -> Vector2:
 	var ahead := -up.orthogonal() * (1.0 if flip >= 0 else -1.0)
 	return neck - ahead * 12.6 + up * (6.4 + sin(tick_at * 0.06) * 0.5)
@@ -845,25 +842,6 @@ func _worm(neck: Vector2, up: Vector2, behind: bool) -> void:
 		_c.draw_line(face.call(x - 1.5, 2.6), face.call(x + 1.5, 2.2), INK, 1.2)
 		_c.draw_line(face.call(x - 1.4, 4.3), face.call(x + 1.4, 4.0), flesh.darkened(0.3), 0.9)
 	_c.draw_circle(face.call(0, -0.4), 1.7, INK)
-
-
-## A slack chain between two points.
-func _links(a: Vector2, b: Vector2) -> void:
-	var out := 1.0 if flip >= 0 else -1.0
-	var steep := clampf(1.0 - absf(a.x - b.x) / 20.0, 0.0, 1.0)  # hanging straight down, it swings out in front
-	var sag := clampf(46.0 - a.distance_to(b) * 0.6, 4.0, 22.0)
-	var pts := []
-	var n := int((a.distance_to(b) + sag * 1.4) / 3.6) + 2
-	for i in n + 1:
-		var u := i / float(n)
-		var p := a.lerp(b, u) + Vector2(-sway * 0.05 * flip * sin(u * PI) + out * steep * sin(u * PI) * 10.0, sin(u * PI) * sag)
-		if stage_y:
-			p.y = minf(p.y, FEET.y + 1.0)
-		pts.append(p)
-	for i in n:
-		_c.draw_line(pts[i], pts[i + 1], INK, 3.8)
-	for i in n:
-		_c.draw_line(pts[i], pts[i + 1], Color("d3d8e0") if i % 2 else Color("8d95a2"), 2.2 if i % 2 else 1.3)
 
 
 ## The heavy blade on his back, handle over the shoulder.
@@ -1033,8 +1011,6 @@ func _arm(s: String, shoulder: Vector2, far: bool) -> void:
 		var along := (hand - elbow).normalized()
 		_c.draw_line(hand + along * 2.0 - along.orthogonal() * 2.0, hand + along * 2.0 + along.orthogonal() * 2.0, Color(look.trim), 1.6)
 	hands[s] = _spun() * hand - FEET
-	if s == "r":
-		grip = hand
 	if look.has("gi"):
 		_marked_arm(s, shoulder, elbow, hand)
 	if look.has("outcast"):
@@ -1667,7 +1643,7 @@ func _from_arsenal(hand: Vector2, d: Vector2) -> void:
 		"blade":
 			_fill([_at(hand, d, 3, -2.6), _at(hand, d, 32, -3.0), _at(hand, d, 40, 0.6), _at(hand, d, 31, 2.6), _at(hand, d, 3, 2.6)], steel, 1.6)
 			_c.draw_line(_at(hand, d, 6, 1.0), _at(hand, d, 34, 1.0), Color("7f8894"), 1.4)
-		"fang":  # broad and stepped, a second prong beside it, a ring for the chain
+		"fang":  # broad and stepped, a second prong beside it, a ring at the end
 			_fill([_at(hand, d, 3, -3.4), _at(hand, d, 15, -3.8), _at(hand, d, 16, -2.6), _at(hand, d, 24, -2.8), _at(hand, d, 30, 2.6), _at(hand, d, 13, 2.2), _at(hand, d, 12, 3.6), _at(hand, d, 18, 4.4), _at(hand, d, 20, 6.4), _at(hand, d, 7, 6.2), _at(hand, d, 3, 3.4)], Color("aab2bd"), 1.4)
 			_c.draw_line(_at(hand, d, 6, -1.6), _at(hand, d, 22, -1.0), Color("eef2f6"), 1.3)
 			_c.draw_line(_at(hand, d, 7, 1.0), _at(hand, d, 11, 1.0), INK, 1.4)

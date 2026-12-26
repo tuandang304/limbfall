@@ -176,7 +176,7 @@
         "super": {"name": "EXECUTION HUNT", "needs": "weapon", "anim": "lance", "wield": "dagger", "windup": 15, "active": 12, "recover": 32, "dmg": 4, "kb": 0.6, "angle": 10, "box": [-10, -72, 72, 66], "part": "torso", "dash": 20, "quiet": true,
           "flurry": {"every": 7, "speed": 30, "spots": [[40, 0], [-42, 0], [38, 0], [-40, -34], [40, 0], [-44, 0]], "parts": ["arm", "leg", "torso", "head", "leg", "arm"], "last": [-46, 0], "cut": {"dmg": 2.5, "kb": 0.4}, "end": {"dmg": 14, "kb": 12.5, "angle": 38, "part": "arm", "sever": "any", "impact": 7}}}
       }},
-    "yunta": {"name": "Yunta", "title": "The Borrowed Edge", "main": "warrior", "sub": "", "sub_moves": [], "look": "disciple", "color": "8f9be0", "run": 5.4, "jump": 10.8, "air_jump": 10.3, "weight": 0.92, "air_speed": 4.8, "fast_fall": false, "note": "S+L calls the Phantom. Its bite copies K.",
+    "yunta": {"name": "Yunta", "title": "The Borrowed Edge", "main": "warrior", "sub": "mage", "sub_moves": [], "look": "disciple", "color": "8f9be0", "run": 5.4, "jump": 10.8, "air_jump": 10.3, "weight": 0.92, "air_speed": 4.8, "fast_fall": false, "note": "S+L calls the Phantom. Its bite copies K.",
       "mend": {"name": "QUIET BREATH", "kind": "focus", "needs": "none", "start": 28, "rate": 0.15, "max": 320, "cooldown": 950, "regrow": 0},
       "guard": {"guard_needs": "arm", "guard_max": 70, "guard_drain": 1.8},
       "energy": {"max": 150, "regen": 0.07, "hit": 5},
