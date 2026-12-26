@@ -46,6 +46,16 @@ godot --path .
 
 Pick Practice in the CPU level row. Nobody loses a life there. Keys 1 to 5, or a click: with or without my upgrade, what the rival does (stands, blocks, jumps, fights), specials without waiting and a full bar, break the rival's limbs, reset. The bar at the bottom counts the damage of the last hit, the combo and the best combo. The rival heals after 3 seconds of rest (15 if the limbs were broken with 4).
 
+## Domains
+
+Gozo, Sukana and Yunta open one with a tap on L at full meter. It stays where it was opened, and its owner fights on inside it.
+
+- **Sure hits:** blocking or rolling does not stop them. A roll or an armour shell as it opens only avoids the hold and the first hit.
+- **Black wall:** nobody walks in or out, not even the owner, and blows and shots do not cross it. Only the drop below the stage stays open.
+- **Breaking it:** anyone but the owner can wear the wall down from either side. Blows from outside count 1.5 times. A broken wall ends the domain and stuns its owner.
+- **It also ends** when its time runs out, when its owner loses a life, or when a second domain opens against it.
+- **Tojill** walks through the wall. No domain holds, slows or hurts him, and neither do the moves from Yunta's swords.
+
 ## Combos after taking the power light
 
 ### Gozo
@@ -62,7 +72,7 @@ Two arcs orbit Gozo when he has enough Focus to intercept two attacks. Each inte
 | S+K | Consume the anchor, warp past it and strike both sides. With no anchor, step up to 190 pixels toward the rival. |
 | W+K | Blink upward and launch nearby targets. Hold a direction to move sideways too. |
 | Hold L | Release early for a contact blast. Release at the white ring to pierce and detonate at the end. Holding for 80 charge frames causes a backfire. |
-| Tap L at full meter | The domain locks foes in place and wounds the head. A full cast leaves 42 frames of stun. Closing the domain empties Focus and puts K, side+K, S+K and held L on cooldown for at least 3 seconds. |
+| Tap L at full meter | Silent Horizon, 8 seconds: foes are held for the first second, then slowed, and a sure hit wounds the head every second. Whoever is still inside at the end is stunned for 24 frames. When it ends, Focus is emptied, and K, side+K, S+K and held L go on cooldown for at least 3 seconds. |
 | S+H while injured | Restore limbs and heal wounds. Completing the surge restores 60 Focus. It leaves cooldowns in place. |
 
 ### Sukana
@@ -76,7 +86,7 @@ Land two different cuts to ignite White Fire. The timer starts at eight seconds 
 | W+K or air J | Gain Rend with a rising cut or an aerial slash. |
 | A/D+J, S+J | Rush and strike twice, or sweep a broken leg. |
 | Hold L | Normal fire charges for 56 frames and deals 21. Both seals change the next blast to White Fire, which charges for 38 frames and deals 39 at up to 470 pixels. Releasing early keeps the seals. |
-| Tap L at full meter | The fourth successful domain cut lights both seals. |
+| Tap L at full meter | Scarlet Court, 8 seconds: a sure cut on a random limb every half second. The fourth one lights both seals. |
 | S+K | Spread a web on both sides. A grounded hit roots the rival for 54 frames and grants Rend. |
 | S+L | Call Maho and Arito together once per match, even across respawns. Maho adapts to repeated attacks and uses a blade. Arito heals itself, grabs and calls lightning. A successful summon marks the command USED. |
 | A/D+L | World Split needs both arms. After 43 frames the cut travels 730 pixels in the chosen direction, bypasses guard and takes one life. Interrupt the windup, jump or roll through it. Cooldown is 20 seconds. |
@@ -100,6 +110,20 @@ No magic at all: steel, speed and timing. He runs fastest, dashes 30% longer and
 | Hold L | Apex Predator: 6 seconds of more speed, longer dashes, faster blows and 50% more on hurt limbs. Any J or K can be broken off into a dash. Cooldown 21 seconds. |
 
 A special that lands can run straight into another one that is ready. Try S+K, then A/D+K, then K.
+
+### Yunta
+
+A calm swordsman with 150 energy, more than anyone. It refills by itself and by 5 with every hit. His K moves spend it. He has no specials until he takes the power light.
+
+| Input | Effect |
+|---|---|
+| J, J, J | Level cut, slanting cut, thrust. The thrust pushes back a little. |
+| K | Phantom Manifest (30 energy): a phantom floats behind him for 7 seconds and strikes after every J that hits. |
+| K again | Pure Beam: half a second of charge, then a wide beam that hits many times and throws far. It ends the phantom. |
+| A/D+K | Cursed Dash Slash (15 energy): cuts through everyone in the way, and cuts them again 0.4 seconds later. |
+| W+K | Rising Dash Slash: the same upward, and his way back to the stage. |
+| S+K | Reverse Heal (75 energy): closes 15 plus 35% of all wounds and removes slows and roots. Lost limbs stay lost. |
+| Tap L at full meter | Field of Boundless Blades, 9 seconds: a sure hit every 1.25 seconds and six swords in the ground. Walk into one, or press L near it, for a free copied move: Cursed Speech (stun), Sky Slash (long range) or Impact Burst (close). |
 
 ### Sylos
 

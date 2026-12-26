@@ -13,6 +13,7 @@ uniform float radius = 0.5;          // of the circle, in screen heights
 uniform vec2 cut_at = vec2(0.5);     // a second space presses on this one along a line through here,
 uniform vec2 cut_way = vec2(0.0);    // on this side; zero = there is none
 uniform float grow = 24.0;           // frames until it has its full size, as in World.grown()
+uniform vec3 tone = vec3(1.0);        // another space of the same make, in another light
 uniform float strain = 0.0;          // 0..1, how close both are to breaking
 
 const float ASPECT = 16.0 / 9.0;
@@ -110,6 +111,7 @@ void fragment() {
 	float vein = min(abs(noise(along + 4.0) - 0.5), abs(noise(along * 1.9 + 9.0) - 0.5) * 1.4);
 	col = mix(col, vec3(0.01, 0.0, 0.02), (1.0 - smoothstep(0.03, 0.06, vein)) * step(0.001, strain) * smoothstep(0.75 * strain + 0.02, 0.75 * strain - 0.08, front));
 	col += PALE * exp(-inside * 38.0) * 0.6;
+	col *= tone;
 	col = mix(vec3(1.0), col, smoothstep(0.0, 0.007, inside));
 	COLOR = vec4(col, smoothstep(0.0, 0.003, inside) * left);
 }

@@ -94,6 +94,7 @@ var edge := 1.0            ## what the blow out of that gains
 var reign := 0             ## frames left of the strength a great night gives
 var boon := {}             ## what that strength is
 var quarry := -1           ## whoever a rush is about to go past; -1 = nobody
+var phantom := 0           ## frames left of the helper behind him
 var flurry := {}           ## a chain of cuts on someone it caught: {foe, row, t, dir}
 var tug := {}              ## someone, or a limb, drawn to the open hand: {foe or item, left}
 var tripped := false       ## cut from under: goes down once the hit wears off
@@ -156,7 +157,7 @@ func _build() -> void:
 				cfg[g] = t.bare[g]
 	else:
 		cfg.merge(me.get("guard", {}), true)
-	for m in ["k", "kf", "kd", "super", "kp", "lf", "ld"]:
+	for m in ["k", "kr", "kf", "kd", "super", "kp", "lf", "ld"]:
 		if cfg.moves.has(m):
 			cfg.moves[m].level = 1
 	if me.has("instinct"):
@@ -185,6 +186,8 @@ func wants(kind: String) -> bool:
 func gain(kind: String) -> void:
 	if kind == "might":
 		might = 1
+		if me.has("energy"):
+			umbra = float(me.energy.max)
 	else:
 		armor = 1
 		shell_cd = 0
@@ -253,6 +256,7 @@ func heal() -> void:
 	veil = 0
 	edge = 1.0
 	reign = 0
+	phantom = 0
 	flurry = {}
 	tug = {}
 	tripped = false
@@ -402,6 +406,16 @@ func dash_time() -> int:
 	return int(t.global.dash_frames * me.get("instinct", {}).get("dash", 1.0) * (boon.get("dash", 1.0) if reign > 0 else 1.0))
 
 
+## A pool of energy that fills by itself, and faster with every blow that lands.
+func vigorous() -> bool:
+	return me.has("energy") and might > 0
+
+
+func charge_up(amount: float) -> void:
+	if vigorous():
+		umbra = minf(me.energy.max, umbra + amount)
+
+
 func shady() -> bool:
 	return me.has("shade") and might > 0
 
@@ -541,6 +555,8 @@ func step(inp: Dictionary, world) -> void:
 	revel = maxi(0, revel - 1)
 	veil = maxi(0, veil - 1)
 	reign = maxi(0, reign - 1)
+	phantom = maxi(0, phantom - 1)
+	charge_up(me.get("energy", {}).get("regen", 0.0))
 	again = maxi(0, again - 1)
 	stolen_left = maxi(0, stolen_left - 1)
 	if stolen_left == 0 and not stolen.is_empty():
@@ -801,6 +817,10 @@ func _wants_l() -> bool:
 func _try_l(inp: Dictionary, world) -> bool:
 	if not l_choice.is_empty():
 		return start(l_choice, inp.merged({"x": l_face}, true), world)
+	if world.draw_blade(self, false):  # a sword of his own space stands near: that one, at once
+		buf.l = 0
+		l_t = 0
+		return true
 	var m := "kp" if l_t > t.global.tap_frames or not stolen.is_empty() else "super"
 	if m == "super" and can_use(m) and meter < 100.0:
 		buf.l = 0
@@ -825,6 +845,8 @@ func _try_attack(inp: Dictionary, world) -> bool:
 		var m := "ku" if inp.up else "kd" if inp.down else "kf" if inp.x != 0 else "k"
 		if (m == "ku" or not grounded) and again > 0 and cfg.moves.ku.has("again") and can_use(cfg.moves.ku.again):
 			m = cfg.moves.ku.again
+		if m == "k" and phantom > 0:
+			m = cfg.moves.k.phantom.turns
 		if not grounded and ((m == "ku" and used_up) or (m == "kf" and used_side)):
 			buf.k = 0
 			return false
@@ -848,6 +870,8 @@ func start(m: String, inp: Dictionary, world) -> bool:
 			world.event("locked", {"pos": pos, "id": id})
 			return false
 	var left: int = cool.get(m, 0)
+	if (stolen if m == "kp" and not stolen.is_empty() else cfg.moves[m]).has("realm") and world.realms.any(func(r): return r.owner == id):
+		left = 99  # one space at a time
 	if m == "ku" and not grounded and absf(pos.x) > t.stage.half_width:  # the way back is never closed
 		left = 0
 	if left > 0:  # a press just before it is ready is kept
@@ -991,6 +1015,13 @@ func _attack(inp: Dictionary, world) -> void:
 			world.rule(self)
 		if move.has("night"):
 			world.open_night(self)
+		if move.has("phantom"):
+			phantom = int(move.phantom["for"])
+			world.event("phantom", {"pos": pos, "id": id})
+		elif phantom > 0 and move_id == cfg.moves.k.phantom.turns:
+			phantom = 0  # it goes out with the beam
+		if move.has("mend_now"):
+			_mend_now(world)
 		if move.has("frenzy"):
 			boon = move.frenzy
 			reign = int(boon["for"])
@@ -1117,6 +1148,18 @@ func _pass(world) -> void:
 		face = 1 if d.pos.x >= pos.x else -1
 	else:
 		vel.x = face * minf(r.speed, left)
+
+
+## Reversed energy: wounds close, and what slows or pins him falls off. Lost limbs stay lost.
+func _mend_now(world) -> void:
+	var sum := 0.0
+	for l in LIMBS:
+		sum += 0.0 if lost[l] else wounds[l]
+	restore(move.mend_now.least + move.mend_now.share * sum)
+	slowed = 0
+	rooted = 0
+	tripped = false
+	world.event("renew", {"pos": pos, "id": id})
 
 
 ## Life back at once, the worst part first.
@@ -1334,7 +1377,7 @@ func _hit_stage_body(was: Vector2, s: Dictionary) -> void:
 # ---- being hit ------------------------------------------------------------
 ## Returns "none", "parry", "block", "break" or "hit". at_y = the height it lands at, if that matters.
 func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world, at_y := INF) -> String:
-	if invuln > 0 or gone():
+	if invuln > 0 or gone() or m.has("born") and me.has("unbound"):  # nothing out of a space touches him
 		return "none"
 	var g: Dictionary = t.global
 	var w: Dictionary = t.wounds

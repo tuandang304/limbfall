@@ -221,6 +221,7 @@ func _initialize() -> void:
 	await click("resume")
 	check(main.screen == "fight", "the Resume button resumes, screen " + main.screen)
 	for i in 3:
+		main.world.realms.clear()  # its wall would hold the rival in
 		main.world.fighters[1].pos = Vector2(2000, 0)
 		main.world.fighters[1].grounded = false
 		await wait(3)

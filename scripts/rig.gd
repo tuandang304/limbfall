@@ -28,6 +28,8 @@ const LOOK := 2.6      ## how far the face turns to where the fighter looks
 ## What each person looks like. The main colour is the fighter's own.
 const LOOKS := {
 	"stalker": {"head": "undercut", "skin": "d9a883", "dark": "17171b", "trim": "8f96a0", "weapon": "arsenal", "stalker": true, "wide": 10.0},
+	"disciple": {"head": "hunter", "skin": "f0cdb0", "dark": "1b1b23", "trim": "c9b06a", "weapon": "katana", "coat": true, "coat_color": "e9e7ee", "accent": "bdbacb", "trousers": "23222b", "collar": true, "ring": true, "glow": "a9b4ff", "wide": 7.4,
+		"ease": {"lean": 9.0, "nod": 5.0, "ur": -16.0, "fr": 6.0, "wp": 24.0, "ul": 14.0, "fl": 26.0}},
 	"convict": {"head": "outlaw", "skin": "dcb49a", "dark": "2b2a33", "trim": "c8a050", "weapon": "", "chains": true, "outcast": true, "wide": 9.0},
 	"ronin": {"head": "cursed", "skin": "eab38c", "dark": "17141c", "trim": "17141c", "weapon": "", "gi": true, "wide": 8.6},
 	"monk": {"head": "blindfold", "skin": "f2cdb0", "dark": "1f1d30", "trim": "65dfff", "weapon": "", "coat": true, "gozo": true, "wide": 8.2},
@@ -148,6 +150,7 @@ func stand(clock: float, p_flip: float) -> void:
 		"hunter": now.merge({"ur": -44.0, "fr": -30.0, "wp": 8.0, "ul": 16.0, "fl": 24.0, "lean": 0.0, "nod": 3.0}, true)
 		"undercut": now.merge({"ur": -20.0, "fr": -4.0, "wp": 14.0, "ul": 18.0, "fl": 26.0, "lean": -2.0, "nod": 6.0}, true)
 		"outlaw": now.merge({"ur": -30.0, "fr": 0.0, "ul": 30.0, "fl": 6.0, "nod": 6.0}, true)
+	now.merge(look.get("ease", {}), true)
 	stage_y = true
 	_breathe(now, clock, 0.0)
 	_c.queue_redraw()
@@ -223,6 +226,7 @@ func follow(f, clock: float, delta: float, spin: float, kick: float) -> void:
 			elif f.aura > 0:
 				_aura(p, clock)
 			else:
+				p.merge(look.get("ease", {}), true)
 				if look.has("stalker"):  # at ease, hands low: he sees no need for a guard
 					p.merge({"ur": -20.0, "fr": -4.0, "wp": 14.0, "ul": 16.0, "fl": 30.0, "lean": 5.0, "nod": 4.0}, true)
 				_breathe(p, clock, weak)
@@ -688,7 +692,7 @@ func _leg(s: String, hip: Vector2, far: bool) -> void:
 		_fur(knee.lerp(foot, 0.36), 5.2, Color("8d8a92").darkened(0.25 if far else 0.0))
 	if look.has("coat"):  # a crease down the trousers, a polished ankle boot
 		var out := 1.0 if flip >= 0 else -1.0
-		var violet := Color("8066ad").darkened(0.32 if far else 0.0)
+		var violet := Color(look.get("accent", "8066ad")).darkened(0.32 if far else 0.0)
 		var u := (knee - hip).normalized().orthogonal() * out
 		var v := (foot - knee).normalized().orthogonal() * out
 		_bone(hip, knee, 7.4, cloth)
@@ -707,6 +711,8 @@ func _leg(s: String, hip: Vector2, far: bool) -> void:
 
 ## The long coat's colour: the fighter's own, taken down almost to night.
 func _navy() -> Color:
+	if look.has("coat_color"):  # another cloth; a mirror match still tints it
+		return Color(look.coat_color).lerp(tint, 0.05 if tint.b > tint.r else 0.35)
 	return Color("25212e").lerp(tint, 0.06 if tint.b > tint.r else 0.28)
 
 
@@ -860,6 +866,8 @@ func _short_sleeve(shoulder: Vector2, elbow: Vector2, far: bool) -> void:
 func _cloth(lower: bool) -> Color:
 	if look.has("gi") or look.has("tee"):
 		return _linen()
+	if look.has("trousers"):
+		return Color(look.trousers).lightened(0.05 if lower else 0.0)
 	if look.has("coat"):
 		return _navy().darkened(0.22 if lower else 0.16)
 	if look.has("stalker"):
@@ -959,6 +967,9 @@ func _arm(s: String, shoulder: Vector2, far: bool) -> void:
 		_c.draw_circle(hand + d, 5.2, INK)
 		_c.draw_circle(hand + d, 3.8, skin)
 		_c.draw_line(hand + d * 2.4 - d.orthogonal() * 2.4, hand + d * 2.4 + d.orthogonal() * 2.4, skin.darkened(0.35), 0.9)
+	if look.has("ring") and s == "l":
+		var along := (hand - elbow).normalized()
+		_c.draw_line(hand + along * 2.0 - along.orthogonal() * 2.0, hand + along * 2.0 + along.orthogonal() * 2.0, Color(look.trim), 1.6)
 	hands[s] = _spun() * hand - FEET
 	if look.has("gi"):
 		_marked_arm(s, shoulder, elbow, hand)
@@ -1033,7 +1044,7 @@ func _coat_sleeve(s: String, shoulder: Vector2, elbow: Vector2, hand: Vector2, s
 	var wrist: Vector2 = elbow.lerp(hand, 0.78)
 	var n := (hand - elbow).orthogonal().normalized()
 	var u := (elbow - shoulder).normalized().orthogonal()
-	var violet := Color("8469ad").darkened(0.35 if far else 0.0)
+	var violet := Color(look.get("accent", "8469ad")).darkened(0.35 if far else 0.0)
 	_c.draw_circle(shoulder, 5.7, INK)
 	_c.draw_circle(shoulder, 4.6, sleeve)
 	_fill([shoulder - u * 4, shoulder - u, elbow - u * 3.6], violet, 0.0)
@@ -1298,7 +1309,7 @@ func _coat(root: Vector2, chest: Vector2, up: Vector2, n: Vector2, w: float) -> 
 	_fill([chest - n * out * w - up * 2, chest - n * out * w * 0.62, hem - n * out * w * 0.58, hem - n * out * w * 0.98, root - n * out * w * 0.82 + up * 3], c.darkened(0.28), 0.0)
 	var across := n * out
 	var front := across * 2
-	var violet := Color("856bb2")
+	var violet := Color(look.get("accent", "856bb2"))
 	for side in [-1.0, 1.0]:
 		var edge: Vector2 = across * side
 		_fill([chest + edge * w - up * 2, chest + edge * 5, chest + front - up * 5, chest + front - up * 7], violet, 0.0)
@@ -1399,7 +1410,7 @@ func _head(neck: Vector2, up: Vector2) -> void:
 		return
 	var tilt := deg_to_rad(now.lean * 0.45 + now.nod) * flip
 	var at: Vector2 = neck + up * 3 + Vector2(sin(tilt), -cos(tilt)) * 9.0
-	var scale_head := 0.73 if look.has("gozo") else 0.76 if look.has("stalker") else 0.82 if look.has("hunter") else 1.0
+	var scale_head := 0.73 if look.has("gozo") else 0.76 if look.has("stalker") else 0.82 if look.head == "hunter" else 1.0
 	if look.has("gozo"):
 		at += up * -1.6
 	var put := func(x: float, y: float) -> Vector2: return at + Vector2(x * flip, y).rotated(tilt) * scale_head
@@ -1457,6 +1468,8 @@ func _head(neck: Vector2, up: Vector2) -> void:
 				front.call(5.0, -2.2), front.call(4.2, -5.4), front.call(1.8, -1.6), front.call(0.6, -5.4), front.call(-2.2, -1.8), front.call(-3.4, -5.2), front.call(-6.0, -2.4), flat.call(-8.4, -3.4)], black, 1.0)
 			_c.draw_polyline(PackedVector2Array([put.call(6.4, -10.6), put.call(2.8, -12.2), put.call(-1.0, -11.4)]), Color("4a5070"), 1.4)
 			_c.draw_line(front.call(2.4, -9.0), front.call(3.6, -5.4), Color("3a3e58"), 1.0)
+			if look.has("collar"):  # stands up round the chin
+				_fill([neck + Vector2(-7.4, 3), neck + Vector2(-7, -5.6), neck + Vector2(-2.6 + 2.0 * flip, -2.4), neck + Vector2(2.6 + 2.0 * flip, -2.4), neck + Vector2(7, -5.6), neck + Vector2(7.4, 3)], _navy().darkened(0.06), 1.2)
 		"blindfold":  # white hair standing up, a black cloth over the eyes, the chin down in a high collar
 			_blindfold(put, front)
 		"cursed":  # short black hair on end, black marks over the brow, cheeks, nose and jaw
@@ -1544,7 +1557,7 @@ func _weapon(hand: Vector2, deg: float) -> void:
 		_from_arsenal(hand, d)
 		return
 	if shine > 0.0:
-		_c.draw_line(_at(hand, d, -16), _at(hand, d, 44), Color(1.0, 0.8, 0.25, shine), 16.0)
+		_c.draw_line(_at(hand, d, -16), _at(hand, d, 44), Color(Color(look.get("glow", "ffcc40")), shine), 16.0)
 	match look.weapon:
 		"sword":
 			_fill([_at(hand, d, 4, -3), _at(hand, d, 36, -3), _at(hand, d, 43), _at(hand, d, 36, 3), _at(hand, d, 4, 3)], metal)
@@ -1552,6 +1565,13 @@ func _weapon(hand: Vector2, deg: float) -> void:
 			_c.draw_line(_at(hand, d, 4, -8), _at(hand, d, 4, 8), INK, 6.0)
 			_c.draw_line(_at(hand, d, 4, -7), _at(hand, d, 4, 7), Color(look.trim), 3.0)
 			_c.draw_line(_at(hand, d, -7), _at(hand, d, 2), INK, 5.0)
+		"katana":  # long, slim and slightly bent, a small round guard, a dark grip
+			var bend := 1.0 if flip >= 0 else -1.0
+			_fill([_at(hand, d, 4, -1.8), _at(hand, d, 26, -1.8 - bend * 0.8), _at(hand, d, 48, bend * 3.0), _at(hand, d, 26, 1.8 - bend * 0.8), _at(hand, d, 4, 1.8)], metal)
+			_c.draw_line(_at(hand, d, 4, -4.5), _at(hand, d, 4, 4.5), INK, 5.0)
+			_c.draw_line(_at(hand, d, 4, -3.5), _at(hand, d, 4, 3.5), Color(look.trim), 2.4)
+			_c.draw_line(_at(hand, d, -10), _at(hand, d, 2), INK, 5.0)
+			_c.draw_line(_at(hand, d, -9), _at(hand, d, 1), Color("4a4660"), 2.0)
 		"staff":
 			_c.draw_line(_at(hand, d, -26), _at(hand, d, 32), INK, 6.0)
 			_c.draw_line(_at(hand, d, -25), _at(hand, d, 32), Color("a87048"), 3.0)

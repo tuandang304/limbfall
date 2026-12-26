@@ -85,7 +85,7 @@ func _process(_delta: float) -> void:
 			f.stolen.get("name"), f.stolen.get("cls"), ceili(f.stolen_left / 60.0),
 			f.cool.get("super", 0) == 0, f.wounds.duplicate(), lost])
 		_refresh(i + 2, [owner, lost, f.might, f.pair_called, f.cool.get("lf"), f.brands, f.can_pin(w), f.again > 0, f.stolen.is_empty(),
-			f.mend_cd, f.cool.get("k"), f.cool.get("ku"), f.cool.get("kf"), f.cool.get("kd"), f.cool.get("kp"), int(f.umbra) if f.shady() else 0, f.recruit.get("kind"), f.recruit.get("price")])
+			f.mend_cd, f.cool.get("k"), f.cool.get("ku"), f.cool.get("kf"), f.cool.get("kd"), f.cool.get("kp"), int(f.umbra) if f.shady() or f.vigorous() else 0, f.phantom / 6, f.recruit.get("kind"), f.recruit.get("price")])
 
 
 func _refresh(slot: int, state: Array) -> void:
@@ -281,7 +281,7 @@ func _plate(ci: Node2D, side: int) -> void:
 	ci.draw_rect(Rect2(x + 5, 116, 420, 34), CARD)
 	var marks: bool = f.me.has("passive") and f.might > 0
 	var kiln: bool = f.me.has("kiln") and f.might > 0
-	var values := [f.speed_mult(), f.power(), f.charges / float(f.me.passive.max) if marks else f.umbra / 100.0 if f.shady() else f.focus / 100.0 if f.focused() else float(f.might)]
+	var values := [f.speed_mult(), f.power(), f.charges / float(f.me.passive.max) if marks else f.umbra / 100.0 if f.shady() else f.umbra / f.me.energy.max if f.vigorous() else f.focus / 100.0 if f.focused() else float(f.might)]
 	if kiln:
 		values[2] = f.heat_left / float(f.me.kiln.window)
 	for i in 3:
@@ -299,7 +299,7 @@ func _plate(ci: Node2D, side: int) -> void:
 	Text.put(ci, "BALANCE  %d%%" % roundi(balance * 100), Vector2(tx + 63, 58), 15, Color.WHITE, 0.5, true)
 	Text.put(ci, "SUPER READY   L" if full else "SUPER   %d%%" % int(f.meter), Vector2(tx + 124, 89), 15, BASE if full else Color.WHITE, 0.5, true)
 	var stats := ["SPEED  %d%%" % roundi(values[0] * 100), "POWER  %d%%" % roundi(values[1] * 100),
-		"MARKS  %d / %d" % [f.charges, f.me.passive.max] if marks else "SHADOW  %d" % int(f.umbra) if f.shady() else "FOCUS  %d" % int(f.focus) if f.focused() else "UPGRADED" if f.might else "NO UPGRADE"]
+		"MARKS  %d / %d" % [f.charges, f.me.passive.max] if marks else "SHADOW  %d" % int(f.umbra) if f.shady() else "ENERGY  %d" % int(f.umbra) if f.vigorous() else "FOCUS  %d" % int(f.focus) if f.focused() else "UPGRADED" if f.might else "NO UPGRADE"]
 	if kiln:
 		stats[2] = ["KILN  0 / 2", "SPLIT   1 / 2", "REND   1 / 2", "WHITE FIRE"][f.brands]
 	elif marks and f.charges == f.me.passive.max:
@@ -349,6 +349,12 @@ func _cooling(ci: Node2D, side: int) -> void:
 			continue
 		if k[1] == "ku" and f.again > 0 and f.cfg.moves.ku.has("again") and f.can_use(f.cfg.moves.ku.again):
 			all.append(["W+K", 0, 1.0, Color("38c8a0"), true, "AGAIN"])
+			continue
+		if k[1] == "k" and f.phantom > 0:
+			all.append(["K", 0, 1.0, Color("7f8cf0"), true, "BEAM %d" % ceili(f.phantom / 60.0)])
+			continue
+		if f.vigorous() and f.can_use(k[1]) and f.cool.get(k[1], 0) == 0 and f.price(k[1]) > f.umbra:
+			all.append([k[0], 0, 1.0, Color("3a3f5c"), true, "NEEDS %d" % f.price(k[1])])
 			continue
 		all.append([k[0], f.cool.get(k[1], 0), maxf(wait, 1.0), Color("6f8cff"), f.can_use(k[1])])
 		if k[1] == "ld" and f.pair_called:
@@ -559,6 +565,8 @@ func _moves(f, r: Rect2) -> void:
 	if f.cfg.moves.has("ld"):
 		rows.append(["S+L", "ld"])
 		rows.append(["A/D+L", "lf"])
+	if f.cfg.moves.k.has("phantom"):
+		rows.insert(rows.find(["K", "k"]) + 1, ["K AGAIN", f.cfg.moves.k.phantom.turns])
 	if f.me.has("passive"):
 		rows.push_front(["S+J, FULL", f.me.passive.finisher])
 		rows.push_front(["J, MARKED", f.me.passive.move])
@@ -578,11 +586,19 @@ func _moves(f, r: Rect2) -> void:
 		var info: String = "beats block" if rows[i][1] == "throw" else "hits the " + {"torso": "body"}.get(m.part, m.part)
 		var c := DIM
 		if m.get("realm", {}).get("style") == "shrine":
-			info = "4 cuts light both seals"
+			info = "8 s of cuts, 4 light both seals"
 		elif m.has("split"):
 			info = "bisect along the line"
 		elif m.has("web"):
 			info = "root both sides, gain rend"
+		elif m.has("phantom"):
+			info = "%d s: every J strikes twice" % (m.phantom["for"] / 60)
+		elif m.get("shot", {}).has("every"):
+			info = "burns through, throws far, ends it"
+		elif m.has("after"):
+			info = "a second cut 0.4 s later"
+		elif m.has("mend_now"):
+			info = "closes a third of all wounds"
 		elif m.has("dispel"):
 			info = "pierces magic guards, stops specials %.1f s" % (m.mute / 60.0)
 		elif m.has("pass"):
@@ -612,9 +628,9 @@ func _moves(f, r: Rect2) -> void:
 		elif m.get("shot", {}).get("kind") == "blue":
 			info = "K to pin, then side+K or S+K"
 		elif m.get("realm", {}).has("aftershock"):
-			info = "stuns, drains all focus"
+			info = "8 s: slows, wounds the head, drains focus"
 		elif m.has("realm"):
-			info = "bursts a weak head, breaks a rival's circle" if m.realm.has("weak_head") else "cuts every part, breaks a rival's circle"
+			info = "9 s: sure hits; touch a sword, or L near it" if m.realm.has("blades") else "sure hits inside a black wall"
 		elif m.has("cone"):
 			info = "hold L to draw, one great blast"
 		elif m.has("beasts"):
@@ -648,6 +664,8 @@ func _moves(f, r: Rect2) -> void:
 		elif m.has("sever"):
 			info = "cuts a broken " + ("limb" if m.sever == "any" else m.sever)
 			c = LEVEL_COLOR[2].lightened(0.25)
+		if f.vigorous() and m.has("cost"):
+			info += "  ·  %d energy" % m.cost
 		if m.has("cooldown"):
 			info += "  ·  %.1f s" % (m.cooldown / 60.0)
 		Text.put(self, info, Vector2(r.end.x - 18, y + 3), 14, c, 1.0)

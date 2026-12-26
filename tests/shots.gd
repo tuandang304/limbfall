@@ -3,7 +3,7 @@
 # Date: 2026-12-25
 extends SceneTree
 ## Pictures of every screen. Run (needs a window):
-## godot --path . -s tests/shots.gd -- <folder> [select|feedback|limbs|guards|moves|states|menus|gozo|saku|duo|pact_moves|play|fps|demo|reel|sylos|jino|tojill|take|angle <fighter>]
+## godot --path . -s tests/shots.gd -- <folder> [select|feedback|limbs|guards|moves|states|menus|gozo|saku|duo|pact_moves|play|fps|demo|reel|sylos|jino|tojill|yunta|take|angle <fighter>]
 ## demo plays Saku's moves one after another ("demo gozo": Gozo's, "demo sylos": Sylos); record it with --write-movie <file.avi> --fixed-fps 60 before -s
 
 const Cpu := preload("res://scripts/cpu.gd")
@@ -128,7 +128,7 @@ func _limbs() -> void:
 
 ## Every class's block, on a body drawn for it and on one that is not.
 func _guards() -> void:
-	for who in ["gozo", "saku", "tojill", "sylos", "jino"]:
+	for who in ["gozo", "saku", "tojill", "yunta", "sylos", "jino"]:
 		begin(who, "saku")
 		run(140)
 		var w = main.world
@@ -145,7 +145,7 @@ func _guards() -> void:
 
 func _moves() -> void:
 	var keys := {"j1": {"j": true}, "jf": {"j": true, "x": 1}, "k": {"k": true}, "kf": {"k": true, "x": 1}}
-	for who in ["gozo", "saku", "tojill", "sylos", "jino"]:
+	for who in ["gozo", "saku", "tojill", "yunta", "sylos", "jino"]:
 		for m in keys:
 			begin(who, "gozo")
 			run(140)
@@ -539,7 +539,7 @@ func _play() -> void:
 ## One picture for each body state, zoomed in.
 func _states() -> void:
 	var list := ["idle", "run", "turn1", "turn2", "turn3", "jump", "fall", "arm-broken", "leg-broken-run", "arm-lost", "arms-lost", "leg-lost", "crawl", "dash", "stumble", "lift", "hurl", "limb-held", "ledge", "reach", "grip", "heave", "limb-throw", "mend", "mend-late", "blast1", "blast2", "cleave1", "cleave2"]
-	for who in ["gozo", "saku", "tojill", "sylos", "jino"]:
+	for who in ["gozo", "saku", "tojill", "yunta", "sylos", "jino"]:
 		for what in list:
 			begin(who, "gozo")
 			run(70)
@@ -989,3 +989,51 @@ func _tojill() -> void:
 				main.view.zoom = 1.8
 				main.view.zoom_was = 1.8
 				await snap("%s-%d" % [part[0], i])
+
+
+## Yunta's blows, the Phantom, the beam, and the wall round each space from both sides.
+func _yunta() -> void:
+	main.picks = ["yunta", "gozo"]
+	await snap("select")
+	for part in [["idle", 90.0, [5], {}], ["j1", 60.0, [5], {"j": true}], ["j2", 60.0, [19], {"j": true}], ["j3", 60.0, [36], {"j": true}], ["k", 150.0, [30], {"k": true}], ["follow", 60.0, [18], {"j": true}], ["beam", 260.0, [20, 38, 52], {"k": true}],
+			["kf", 110.0, [14, 48], {"k": true, "x": 1}], ["ku", 50.0, [14], {"k": true, "up": true}], ["kd", 200.0, [26], {"k": true, "down": true}], ["super", 220.0, [14, 34, 60, 130], {"l": true}], ["b1", 90.0, [12], {}], ["b2", 160.0, [18], {}], ["b3", 60.0, [11], {}]]:
+		begin("yunta", "saku")
+		run(140)
+		var w = main.world
+		w.next_light = 100000
+		var f = w.fighters[0]
+		var d = w.fighters[1]
+		for x in w.fighters:
+			x.gain("might")
+		f.pos.x = -part[1] / 2.0
+		d.pos.x = part[1] / 2.0
+		f.meter = 100.0
+		if part[0] in ["follow", "beam"]:
+			f.phantom = 400
+		run(2)
+		if part[0].begins_with("b") and part[0] != "beam":
+			f.start(part[0], Cpu.blank(), w)
+		for i in range(1, part[2][-1] + 1):
+			run(1, part[3] if i == 1 or part[0] in ["j2", "j3"] and i in [10, 24] else {})
+			if i in part[2]:
+				if part[0] != "super":
+					main.view.cam = (f.pos + d.pos) / 2.0 + Vector2(0, -50)
+					main.view.cam_was = main.view.cam
+					main.view.zoom = 1.6
+					main.view.zoom_was = 1.6
+				await snap("%s-%d" % [part[0], i])
+	for part in [["gozo", 700.0, "outside"], ["saku", 200.0, "inside"], ["yunta", 700.0, "tojill"]]:
+		begin(part[0], "tojill" if part[2] == "tojill" else "yunta")
+		run(140)
+		var w = main.world
+		w.next_light = 100000
+		for x in w.fighters:
+			x.gain("might")
+		w.fighters[0].pos.x = -part[1] / 2.0
+		w.fighters[1].pos.x = part[1] / 2.0
+		w.fighters[0].meter = 100.0
+		run(1, {"l": true})
+		run(60)  # let the wall close first
+		run(110, {}, {"x": -1 if part[2] != "inside" else 1})
+		run(20, {}, {"j": true, "x": -1 if part[2] != "inside" else 1})
+		await snap("wall-" + part[2])

@@ -141,6 +141,12 @@ func think(world) -> Dictionary:
 			_press("j", 1 if off >= 0.0 else -1, way == "ju", way == "jd")
 			_rest()
 			return out
+	if foe.held_by < 0 and world.apart(f, foe):  # a black wall between them: break it
+		out.x = side
+		if wait <= 0 and f.state == "free" and world.at_wall(f):
+			_press("j", side, false, false)
+			_rest()
+		return out
 	if wait <= 0 and f.state == "free" and _attack(world, f, s, gap, side):
 		_rest()
 		return out
@@ -151,7 +157,7 @@ func think(world) -> Dictionary:
 		like = 44.0
 	elif not f.ready("k"):  # nothing to shoot yet: come closer
 		like -= 50.0 if f.cls != "warrior" else 0.0
-	elif f.me.has("own") and not f.me.has("arsenal"):  # fists first, orbs in between
+	elif f.me.has("own") and f.cfg.moves.has("kp") and not f.me.has("arsenal"):  # fists first, orbs in between
 		like = 70.0 if f.cfg.moves.kp.has("echo") else 95.0
 	if clock % 40 == 0:
 		drift = rng.randi_range(-1, 1)
@@ -245,7 +251,10 @@ func _defend(world, f, s: Dictionary, gap: Vector2, side: int, out: Dictionary) 
 func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 	var dist := absf(gap.x)
 	var takes: bool = f.cfg.moves.super.has("steal")
-	if f.meter >= 100.0 and not (takes and not f.stolen.is_empty()) and dist < (330 if takes or f.cfg.moves.super.has("realm") else 420 if f.cfg.moves.super.has("night") and world_nights == 0 else 170) and absf(gap.y) < 60 and smart and f.can_use("super"):
+	if dist < 200 and absf(gap.y) < 60 and smart and world.blade_near(f):
+		_press("l", 0, false, false)
+		return true
+	if f.meter >= 100.0 and not (takes and not f.stolen.is_empty()) and not world.realms.any(func(r): return r.owner == f.id) and dist < (330 if takes or f.cfg.moves.super.has("realm") else 420 if f.cfg.moves.super.has("night") and world_nights == 0 else 170) and absf(gap.y) < 60 and smart and f.can_use("super"):
 		holding = 0
 		_press("l", 0 if f.me.has("kiln") else side, false, false)
 		return true
@@ -344,6 +353,27 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 	if dist < 110 and rng.randf() < 0.55:
 		_press("j", side, false, false)
 		return true
+	if f.vigorous():
+		var even: bool = absf(gap.y) < 45
+		var hurt := 0.0
+		for l in f.LIMBS:
+			hurt += 0.0 if f.lost[l] else f.wounds[l]
+		if f.ready("kd") and hurt > 130.0 and dist > 140 and rng.randf() < 0.1 + d.smart * 0.3:
+			_press("k", 0, false, true)
+			return true
+		if f.phantom > 0:
+			if even and dist > 70 and dist < 430 and (dist > 190 or f.phantom < 110) and rng.randf() < 0.15 + d.smart * 0.35:
+				f.face = side
+				_press("k", 0, false, false)
+				return true
+		elif f.ready("k") and dist > 120 and rng.randf() < 0.2 + d.smart * 0.3:
+			f.face = side
+			_press("k", 0, false, false)
+			return true
+		if f.ready("kf") and even and dist > 60 and dist < 190 and rng.randf() < 0.2 + d.smart * 0.4:
+			_press("k", side, false, false)
+			return true
+		return false
 	if f.me.has("arsenal"):
 		var level: bool = absf(gap.y) < 45
 		if f.ready("kp") and f.reign == 0 and dist > 150 and rng.randf() < 0.15 + d.smart * 0.3:
