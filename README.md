@@ -5,7 +5,7 @@
 
 **Hypothesis:** hurting and cutting off limbs makes a platform fighter more interesting than knockback alone, and fighters who mix one or two classes feel different enough to pick between.
 
-**Status:** in progress. Built and tested by machine; twenty-first build.
+**Status:** in progress. Built and tested by machine; twenty-second build.
 
 ## Run
 
@@ -46,7 +46,7 @@ Pick Practice in the CPU level row. Nobody loses a life there. Keys 1 to 5, or a
 
 ## Tune
 
-Every number is in `tuning.json`: `fighters` says who carries which classes, `classes` holds the moves, `wounds` what an injury does; `carry` is lifting and throwing, `shared` the kick and the thrown limb; `cooldown` on a move, `mend` on a fighter (healing), `stray` and `toughness` for where blows land and how much a part takes; `lights`, `bare`, `peak` and `own` for the upgrades and for Gozo, Saku and Sylos. `_help` at its top explains the fields. Save, then press F5 in the game. A broken file is reported on screen and the old numbers stay.
+Every number is in `tuning.json`: `fighters` says who carries which classes, `classes` holds the moves, `wounds` what an injury does; `carry` is lifting and throwing, `shared` the kick and the thrown limb; `cooldown` on a move, `mend` on a fighter (healing), `stray` and `toughness` for where blows land and how much a part takes; `lights`, `bare`, `peak` and `own` for the upgrades and for Gozo, Saku, Sylos and Sun Jino; `army` for the soldiers. `_help` at its top explains the fields. Save, then press F5 in the game. A broken file is reported on screen and the old numbers stay.
 
 ## Check
 
@@ -117,5 +117,7 @@ Nineteenth build (2026-12-26), by machine only: a lifted rival is slung over the
 Twentieth build (2026-12-26), by machine only: Maho hunts by himself instead of guarding; when he falls his wheel flies to Sukana, who then adapts as he did, until the next call or his own death. The held K is one blast (30 damage, 40 with the second light) that runs out from the hand and burns away, drawn by `scripts/canvas_vfx_flame.gdshader`; no bow and arrow any more, only fire on both hands. Sylos in the air, after W+K: any of 8 directions + K throws the chain, and J+K is aimed the same way. Both pick a rival within 45 degrees to either side and do not follow, so they can miss.
 
 Twenty-first build (2026-12-26), by machine only: a clearer fight panel (bigger text; every move says READY, LOCKED or its seconds), tidier menus, a deeper stage. The panels are redrawn only when something in them changes; over 49,525 unchanged frames of CPU fights none showed an old value. One picture takes 4.6 ms instead of 5.4 (99th percentile 10.7 instead of 13.2) with 484 draw calls instead of 655. Bodies nobody sees are no longer drawn, and a damaged settings file no longer stops the game. Rules untouched.
+
+Twenty-second build (2026-12-26), by machine only: Sun Jino added after the owner's design in 19 parts: two daggers, a bar of shadow energy won by fighting, four kinds of soldier with their own life and mind (`scripts/army.gd`), shadows left where limbs and beasts fall, a swap with a soldier, a pull, a dance of nine cuts, and a super of three waves and one marked blow. Drawn by `scripts/shade.gd`. His body is a plain stand-in (look `plain` in `scripts/rig.gd`): his looks are not decided. The first numbers won every CPU match against Valen, Gozo and Sylos; now he takes 17 of 24 when listed first and 15 of 24 when listed second. Without soldiers he won 7 of 18. Pictures of every move: `-s tests/shots.gd -- <folder> jino`.
 
 Measure it: `godot --path . -s tests/bench.gd`. A fight with sound as a video: as above, with `reel` in place of `demo`.

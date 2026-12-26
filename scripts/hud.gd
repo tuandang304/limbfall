@@ -9,6 +9,7 @@ const Text := preload("res://scripts/text.gd")
 const Rig := preload("res://scripts/rig.gd")
 const Gear := preload("res://scripts/gear.gd")
 const View := preload("res://scripts/view.gd")
+const Shade := preload("res://scripts/shade.gd")
 const Orbs := preload("res://scripts/orbs.gd")
 const BASE := Color("090f20")
 const CARD := Color("141e34")
@@ -80,11 +81,11 @@ func _process(_delta: float) -> void:
 		var owner: int = f.get_instance_id()
 		var lost: Dictionary = f.lost.duplicate()
 		_refresh(i, [owner, main.view.looks[i], main.view.skins[i], main.view.tint(i),
-			f.lives, f.might, f.armor, f.charges, f.meter, f.speed_mult(), f.power(),
+			f.lives, f.might, f.armor, f.charges, int(f.umbra), f.meter, f.speed_mult(), f.power(),
 			f.stolen.get("name"), f.stolen.get("cls"), ceili(f.stolen_left / 60.0),
 			f.cool.get("super", 0) == 0, f.wounds.duplicate(), lost])
 		_refresh(i + 2, [owner, lost, f.might, f.again > 0, f.stolen.is_empty(),
-			f.mend_cd, f.cool.get("k"), f.cool.get("ku"), f.cool.get("kf"), f.cool.get("kd"), f.cool.get("kp")])
+			f.mend_cd, f.cool.get("k"), f.cool.get("ku"), f.cool.get("kf"), f.cool.get("kd"), f.cool.get("kp"), int(f.umbra) if f.shady() else 0, f.recruit.get("kind"), f.recruit.get("price")])
 
 
 func _refresh(slot: int, state: Array) -> void:
@@ -279,10 +280,10 @@ func _plate(ci: Node2D, side: int) -> void:
 	_doll(ci, f, Vector2(x + (38 if right else 392), 21))
 	ci.draw_rect(Rect2(x + 5, 116, 420, 34), CARD)
 	var marks: bool = f.me.has("passive")
-	var values := [f.speed_mult(), f.power(), f.charges / float(f.me.passive.max) if marks else f.might / 2.0]
+	var values := [f.speed_mult(), f.power(), f.charges / float(f.me.passive.max) if marks else f.umbra / 100.0 if f.shady() else f.might / 2.0]
 	for i in 3:
 		var value := clampf(values[i], 0, 1)
-		var tint: Color = GOLD if i == 2 else LEVEL_COLOR[0] if value >= 0.95 else LEVEL_COLOR[1] if value >= 0.7 else LEVEL_COLOR[2]
+		var tint: Color = Shade.VIOLET if i == 2 and f.shady() else GOLD if i == 2 else LEVEL_COLOR[0] if value >= 0.95 else LEVEL_COLOR[1] if value >= 0.7 else LEVEL_COLOR[2]
 		ci.draw_rect(Rect2(x + 16 + 140 * i, 146, roundf(118 * value), 2), tint)
 	for i in [1, 2]:
 		ci.draw_rect(Rect2(x + 5 + i * 140, 122, 2, 22), LIFT)
@@ -292,9 +293,9 @@ func _plate(ci: Node2D, side: int) -> void:
 	Text.put(ci, "BALANCE  %d%%" % roundi(balance * 100), Vector2(tx + 63, 58), 15, Color.WHITE, 0.5, true)
 	Text.put(ci, "SUPER READY   J+K" if full else "SUPER   %d%%" % int(f.meter), Vector2(tx + 124, 89), 15, BASE if full else Color.WHITE, 0.5, true)
 	var stats := ["SPEED  %d%%" % roundi(values[0] * 100), "POWER  %d%%" % roundi(values[1] * 100),
-		"MARKS  %d / %d" % [f.charges, f.me.passive.max] if marks else "LIGHT  %d / 2" % f.might]
+		"MARKS  %d / %d" % [f.charges, f.me.passive.max] if marks else "SHADOW  %d" % int(f.umbra) if f.shady() else "LIGHT  %d / 2" % f.might]
 	for i in 3:
-		Text.put(ci, stats[i], Vector2(x + 75 + 140 * i, 124), 15, DIM if i < 2 else GOLD, 0.5, true)
+		Text.put(ci, stats[i], Vector2(x + 75 + 140 * i, 124), 15, DIM if i < 2 else Shade.PALE if f.shady() else GOLD, 0.5, true)
 	var said := {}
 	for l in f.LIMBS:
 		var lv: int = f.level(l)
@@ -337,6 +338,13 @@ func _cooling(ci: Node2D, side: int) -> void:
 			all.append(["W+K", 0, 1.0, Color("38c8a0"), true, "AGAIN"])
 			continue
 		all.append([k[0], f.cool.get(k[1], 0), maxf(wait, 1.0), Color("6f8cff"), f.can_use(k[1])])
+		if f.shady() and f.can_use(k[1]):  # what it takes, or what it would raise
+			if k[1] == "kd":
+				all[-1].append("FULL" if f.recruit.is_empty() else "%s %d" % [f.recruit.kind.to_upper(), ceili(f.recruit.price)])
+			elif f.price(k[1]) > f.umbra:
+				all[-1].append("NEEDS %d" % f.price(k[1]))
+			if f.price(k[1]) > f.umbra:
+				all[-1][3] = Color("3a3f5c")
 	all.append(["S+L HEAL", f.mend_cd, f.mender.cooldown, LEVEL_COLOR[0], f.able(f.mender.needs)])
 	var w := 420.0 / all.size()
 	for i in all.size():
@@ -356,7 +364,7 @@ func _cooling(ci: Node2D, side: int) -> void:
 		elif not a[4]:
 			status = "LOCKED"
 		Text.put(ci, a[0], Vector2(mid, 157), 13, Color.WHITE, 0.5, true)
-		Text.put(ci, status, Vector2(mid, 177), 13, Color("ffaf99") if not a[4] else GOLD if a[1] else Color.WHITE, 0.5, true)
+		Text.put(ci, status, Vector2(mid, 177), 13 if Text.width(status, 13, true) < w - 6 else 11, Color("ffaf99") if not a[4] else GOLD if a[1] else Color.WHITE, 0.5, true)
 
 
 const PARTS := {"head": Rect2(-9, 0, 18, 18), "torso": Rect2(-12, 21, 24, 32), "arm_l": Rect2(-22, 21, 8, 31), "arm_r": Rect2(14, 21, 8, 31), "leg_l": Rect2(-12, 56, 11, 36), "leg_r": Rect2(1, 56, 11, 36)}
@@ -567,6 +575,16 @@ func _moves(f, r: Rect2) -> void:
 			info = "slows, then blows up"
 		elif m.has("boom") and m.boom.has("self"):
 			info = "blast hits you too"
+		elif m.has("flurry"):
+			info = "%d cuts if the first one lands%s" % [m.flurry.spots.size() + 2, ", %d shadow" % m.cost if m.has("cost") else ""]
+		elif m.has("swap"):
+			info = "swaps with a soldier that way, or a short step"
+		elif m.has("rule"):
+			info = "pulls a rival or a limb; in the air lifts you"
+		elif m.has("muster"):
+			info = "a soldier for 15 to 35 shadow, half on a remnant"
+		elif m.has("night"):
+			info = "three waves, a marked blow, 10 s of strength"
 		elif m.has("sever"):
 			info = "cuts a broken " + ("limb" if m.sever == "any" else m.sever)
 			c = LEVEL_COLOR[2].lightened(0.25)

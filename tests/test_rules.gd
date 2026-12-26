@@ -83,6 +83,7 @@ func _init() -> void:
 		_saku()
 		_beasts()
 		_sylos()
+		_jino()
 		_taking()
 		_practice()
 		t.global.stray = stray
@@ -924,6 +925,239 @@ func _beasts() -> void:
 	check(w.beasts.has(hound) and hound.pos.y <= 0.5, "Arito stays on the stage when his prey hangs over the edge")
 
 
+func _jino() -> void:
+	# energy: won by fighting, spent on soldiers
+	var w = _versus("jino", "warrior", 1, 1, 60.0)
+	var f = w.fighters[0]
+	var d = w.fighters[1]
+	var a: Dictionary = t.army
+	play(w, 12, {"j": true})
+	check(d.damage > 0.0 and f.umbra == f.me.shade.hit, "a hit wins shadow energy: %.0f" % f.umbra)
+	d.wounds.arm_r = 95.0
+	d.lost.arm_r = false
+	var before: float = f.umbra
+	d.cut_now = true
+	w._landed(f, d, f.cfg.moves.j1, 1.0, "hit")
+	check(f.umbra == before + f.me.shade.hit + f.me.shade.cut, "cutting a limb wins more")
+	f.umbra = 95.0
+	w.lose_life(d, "blast", 1)
+	check(f.umbra == 100.0, "never more than 100")
+	w = _versus("jino", "warrior", 0, 1, 60.0)
+	play(w, 20, {"j": true})
+	check(w.fighters[0].umbra == 0.0 and not w.fighters[0].can_use("k") and not w.fighters[0].can_use("kd"), "bare hands win no energy")
+
+	# soldiers: one press, one soldier; two at power 1, four at power 2
+	for might in [1, 2]:
+		w = _versus("jino", "warrior", might, 1, 700.0)
+		f = w.fighters[0]
+		d = w.fighters[1]
+		for i in 5:
+			d.invuln = 9999
+			f.umbra = 100.0
+			f.cool.clear()
+			play(w, 60, {"k": true, "down": true})
+			f.set_state("free")
+		check(w.beasts.size() == might * 2, "%d soldiers at power %d" % [w.beasts.size(), might])
+	check(w.beasts.map(func(b): return b.kind) == ["knight", "hound", "giant", "wyvern"], "each of the four once")
+	w._hurt_beast(w.beasts[2], 999.0, 1)
+	check(w.beasts.size() == 3 and w.echoes.size() == 1, "one can be killed, and leaves an echo")
+	f.umbra = 100.0
+	f.cool.clear()
+	f.pos = w.echoes[0].pos
+	play(w, 45, {"k": true, "down": true})
+	check(w.beasts.size() == 4 and w.echoes.is_empty() and absf(100.0 - f.umbra - a.giant.price * a.echo_share) < 0.1, "raised from an echo for half: %.1f" % f.umbra)
+	w.lose_life(f, "blast", 1)
+	check(w.beasts.is_empty(), "they go when he does")
+	w = _versus("jino", "warrior", 1, 1, 700.0)
+	play(w, 60, {"k": true, "down": true})
+	check(w.beasts.is_empty() and w.fighters[0].cool.get("kd", 0) == 0, "no energy, no soldier and no wait")
+	w = _versus("jino", "warrior", 2, 1, 700.0)
+	w.fighters[0].umbra = 100.0
+	play(w, 90, {"k": true, "down": true, "k_held": true})
+	check(w.beasts.size() >= 3, "keys kept down raise one after another: %d" % w.beasts.size())
+
+	# they fight, each in its way, and never without a pause
+	for kind in ["knight", "hound", "giant", "wyvern"]:
+		w = _versus("jino", "warrior", 2, 1, 200.0)
+		f = w.fighters[0]
+		d = w.fighters[1]
+		f.pos.x = -420.0
+		w.Army.raise(w, f, kind, Vector2(20, -2), false)
+		var reeling := 0
+		var longest := 0
+		for i in 500:
+			play(w, 1)
+			reeling = reeling + 1 if d.state in ["hitstun", "daze"] else 0
+			longest = maxi(longest, reeling)
+		check(d.damage > 0.0, "%s does harm: %.1f" % [kind, d.damage])
+		check(longest < 90, "%s leaves a way out: %d frames" % [kind, longest])
+		check(w.beasts.size() == 1 and w.beasts[0].pos.is_finite() and absf(w.beasts[0].pos.x) < 700.0 and w.beasts[0].pos.y < 5.0, "%s stays on the stage" % kind)
+	w = _versus("jino", "warrior", 1, 1, 400.0)
+	w.Army.raise(w, w.fighters[0], "knight", Vector2(0, -2), false)
+	var b: Dictionary = w.beasts[0]
+	b.act = "guard"
+	b.face = 1
+	w._hurt_beast(b, 10.0, -1)
+	check(b.hp == b.full and b.act == "counter", "a guarding knight answers a blow from the front")
+	b.act = "guard"
+	w._hurt_beast(b, 10.0, 1)
+	check(b.hp < b.full, "but not one from behind")
+
+	# K: through them, two cuts, and one from the other side
+	for gap in [150.0, 420.0]:
+		w = _versus("jino", "warrior", 1, 1, gap)
+		f = w.fighters[0]
+		d = w.fighters[1]
+		play(w, 12, {"k": true})
+		var side: float = f.pos.x
+		play(w, 34 if gap < 200.0 else 20)
+		if gap < 200.0:
+			check(f.pos.x > d.pos.x - 200.0 and w.events.filter(func(e): return e.kind == "gash").size() == 2 and w.events.any(func(e): return e.kind == "gash" and e.last), "K: a hit and two more cuts")
+			check(d.damage > 10.0 and f.flurry.is_empty(), "K adds up: %.1f" % d.damage)
+		else:
+			check(d.damage == 0.0 and f.pos.x - side > 100.0, "K out of reach: all the way, for nothing")
+			check(f.state == "attack", "and he is open for a moment after")
+	# hold K: nine cuts, only at power 2, only for energy, only if the first one lands
+	w = _versus("jino", "warrior", 2, 1, 200.0)
+	f = w.fighters[0]
+	d = w.fighters[1]
+	f.umbra = 50.0
+	play(w, 40, {"k": true, "k_held": true})
+	check(d.damage == 0.0 and f.move_id == "kp", "the dance waits for K to come up")
+	play(w, 110)
+	check(w.events.filter(func(e): return e.kind == "gash").size() == 8, "one and eight more cuts: %d" % w.events.filter(func(e): return e.kind == "gash").size())
+	check(d.damage > 22.0 and f.umbra < 50.0, "the dance hurts, %.1f, and costs" % d.damage)
+	w = _versus("jino", "warrior", 2, 1, 200.0)
+	play(w, 40, {"k": true, "k_held": true})
+	play(w, 60, {}, {"block": true})
+	check(w.fighters[0].move_id != "kp", "no energy, no dance")
+	w = _versus("jino", "warrior", 2, 1, 160.0)
+	w.fighters[0].umbra = 50.0
+	w.fighters[1].face = -1
+	play(w, 40, {"k": true, "k_held": true}, {"block": true})
+	play(w, 60, {}, {"block": true})
+	check(w.events.filter(func(e): return e.kind == "gash").is_empty(), "blocked at the start, the dance is off")
+
+	# A/D+K: a step, or a soldier's place
+	w = _versus("jino", "warrior", 1, 1, 600.0)
+	f = w.fighters[0]
+	var from: Vector2 = f.pos
+	play(w, 14, {"k": true, "x": 1})
+	check(absf(f.pos.x - from.x - 150.0) < 40.0, "alone: a short step, %.0f" % (f.pos.x - from.x))
+	w = _versus("jino", "warrior", 1, 1, 600.0)
+	f = w.fighters[0]
+	f.umbra = 30.0
+	from = f.pos
+	w.Army.raise(w, f, "giant", from + Vector2(260, 0), false)
+	w.beasts[0].act = "run"
+	play(w, 9, {"k": true, "x": 1})
+	check(f.pos.x - from.x > 200.0 and w.beasts[0].pos.x < f.pos.x - 200.0 and f.umbra == 20.0, "changes places with a soldier for 10")
+
+	# W+K: draws them in, throws a limb, lifts him in the air
+	w = _versus("jino", "warrior", 1, 1, 260.0)
+	f = w.fighters[0]
+	d = w.fighters[1]
+	play(w, 34, {"k": true, "up": true})
+	check(d.pos.x - f.pos.x < 90.0 and d.pos.x > f.pos.x, "pulled within reach: %.0f" % (d.pos.x - f.pos.x))
+	w = _versus("jino", "warrior", 1, 1, 520.0)
+	f = w.fighters[0]
+	d = w.fighters[1]
+	d.lost.arm_l = true
+	w.shed(d, "arm_l", -1)
+	w.items[0].pos = f.pos + Vector2(140, -10)
+	play(w, 90, {"k": true, "up": true})
+	check(d.damage > 0.0, "a limb on the floor is thrown at them")
+	w = _versus("jino", "warrior", 1, 1, 520.0)
+	f = w.fighters[0]
+	f.pos = Vector2(-w.t.stage.half_width - 80.0, 60.0)
+	f.grounded = false
+	f.vel = Vector2(0, 5)
+	play(w, 12, {"k": true, "up": true})
+	check(f.vel.y < -6.0 and f.umbra == 0.0, "in the air it lifts him, for nothing")
+
+	# down from the air
+	w = _versus("jino", "warrior", 1, 1, 400.0)
+	f = w.fighters[0]
+	d = w.fighters[1]
+	f.pos = Vector2(d.pos.x - 50.0, -260.0)
+	f.grounded = false
+	play(w, 40, {"j": true, "down": true})
+	check(f.grounded and d.damage > 0.0 and w.events.any(func(e): return e.kind == "crash"), "the dive ends in a shock on the floor")
+	w = _versus("jino", "warrior", 1, 1, 400.0)
+	f = w.fighters[0]
+	f.pos = Vector2(-w.t.stage.half_width - 120.0, -200.0)
+	f.grounded = false
+	play(w, 90, {"j": true, "down": true})
+	check(f.state != "attack" or f.lives < 3 or f.gone(), "off the stage the dive ends too")
+
+	# legs
+	var hurt := []
+	for part in ["jd", "jf"]:
+		w = _versus("jino", "warrior", 1, 1, 400.0)
+		d = w.fighters[1]
+		var m: Dictionary = w.fighters[0].cfg.moves.jd.duplicate()
+		if part == "jf":
+			m.erase("keen")
+		d.take_hit(m, "jd", 1, 1.0, w, d.pos.y - 8.0)
+		hurt.append(d.wounds.leg_l + d.wounds.leg_r)
+	check(absf(hurt[0] / hurt[1] - 1.5) < 0.05, "legs take half as much again: %s" % [hurt])
+
+	hurt.clear()
+	for who in ["jino", "gozo"]:
+		w = _versus("warrior", who, 1, 1, 400.0)
+		w.fighters[1].take_hit(w.fighters[0].cfg.moves.j1, "j1", 1, 1.0, w)
+		hurt.append(w.fighters[1].damage)
+	check(absf(hurt[0] / hurt[1] - t.fighters.jino.tender) < 0.01, "blows hurt him more: %s" % [hurt])
+
+	# unseen
+	w = _versus("jino", "warrior", 1, 1, 400.0)
+	f = w.fighters[0]
+	play(w, 4, {"dash": true, "x": 1})
+	check(f.veil > 0 and f.invuln > 0, "a dash hides him and is safe")
+	play(w, 30)
+	check(f.veil > 0, "for a moment after it too")
+	play(w, 3, {"j": true})
+	check(f.veil == 0 and f.edge > 1.0, "the first blow out of it is stronger")
+
+	# S+L grows limbs back only for energy
+	for much in [0.0, 80.0]:
+		w = _versus("jino", "warrior", 2, 1, 700.0)
+		f = w.fighters[0]
+		f.umbra = much
+		f.lost.arm_l = true
+		f.lost.leg_r = true
+		play(w, 240, {"block": true, "down": true})
+		check(f.lost.arm_l == (much == 0.0) and f.lost.leg_r == (much == 0.0), "limbs grow back with %d energy: %s" % [much, f.lost])
+	check(f.umbra < 20.0, "and it is paid for each")
+
+	# the great night
+	w = _versus("jino", "warrior", 2, 1, 500.0)
+	f = w.fighters[0]
+	d = w.fighters[1]
+	f.meter = 100.0
+	w.Army.raise(w, f, "knight", Vector2(-200, -2), false)
+	play(w, 45, {"j": true, "k": true})
+	check(w.nights.size() == 1 and f.reign > 0 and f.umbra >= 30.0, "the night begins")
+	var most := 0
+	for i in 700:
+		play(w, 1)
+		most = maxi(most, w.beasts.filter(func(x): return x.temp).size())
+	check(most >= 5, "an army of lent soldiers: %d" % most)
+	check(w.nights.is_empty() and w.beasts.all(func(x): return not x.temp), "morning takes them away")
+	w = _versus("jino", "warrior", 2, 1, 300.0)
+	f = w.fighters[0]
+	d = w.fighters[1]
+	f.move = f.cfg.moves.super
+	w.open_night(f)
+	w.nights[0].age = int(w.nights[0].row["for"]) - 1
+	play(w, 2)
+	var spot: Vector2 = w.nights[0].mark
+	d.invuln = 0
+	d.pos.x = spot.x + 200.0
+	play(w, 60)
+	check(d.damage == 0.0, "whoever leaves the mark is not hit")
+
+
 func _sylos() -> void:
 	# passive: specials leave marks, a J spends one
 	var w = _versus("sylos", "warrior", 1, 1, 400.0)
@@ -1056,7 +1290,7 @@ func _sylos() -> void:
 		d.pos = Vector2(55, 0)
 		f.face = 1
 		f.cool.clear()
-		play(w, 200, {"k": true, "k_held": true})
+		play(w, 460 if who == "jino" else 200, {"k": true, "k_held": true})  # a great night takes its time
 		check(d.damage > 10.0 or d.lives < 3 or d.state == "burst", "a held K lets %s's go: %.1f" % [who, d.damage])
 		check(f.stolen.is_empty() and not f.can_use("kp") and f.state != "attack", "once, and then it is gone")
 	w = _versus("sylos", "valen", 1, 1, 180.0)

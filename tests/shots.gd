@@ -3,7 +3,7 @@
 # Date: 2026-12-25
 extends SceneTree
 ## Pictures of every screen. Run (needs a window):
-## godot --path . -s tests/shots.gd -- <folder> [select|feedback|limbs|guards|moves|states|menus|gozo|saku|play|fps|demo|reel|sylos|take|angle <fighter>]
+## godot --path . -s tests/shots.gd -- <folder> [select|feedback|limbs|guards|moves|states|menus|gozo|saku|play|fps|demo|reel|sylos|jino|take|angle <fighter>]
 ## demo plays Saku's moves one after another ("demo gozo": Gozo's, "demo sylos": Sylos); record it with --write-movie <file.avi> --fixed-fps 60 before -s
 
 const Cpu := preload("res://scripts/cpu.gd")
@@ -128,7 +128,7 @@ func _limbs() -> void:
 
 ## Every class's block, on a body drawn for it and on one that is not.
 func _guards() -> void:
-	for who in ["valen", "gozo", "saku", "sylos"]:
+	for who in ["valen", "gozo", "saku", "sylos", "jino"]:
 		begin(who, "valen")
 		run(140)
 		var w = main.world
@@ -145,7 +145,7 @@ func _guards() -> void:
 
 func _moves() -> void:
 	var keys := {"j1": {"j": true}, "jf": {"j": true, "x": 1}, "k": {"k": true}, "kf": {"k": true, "x": 1}}
-	for who in ["valen", "gozo", "saku", "sylos"]:
+	for who in ["valen", "gozo", "saku", "sylos", "jino"]:
 		for m in keys:
 			begin(who, "gozo")
 			run(140)
@@ -498,7 +498,7 @@ func _play() -> void:
 ## One picture for each body state, zoomed in.
 func _states() -> void:
 	var list := ["idle", "run", "turn1", "turn2", "turn3", "jump", "fall", "arm-broken", "leg-broken-run", "arm-lost", "arms-lost", "leg-lost", "crawl", "dash", "stumble", "lift", "hurl", "limb-held", "ledge", "reach", "grip", "heave", "limb-throw", "mend", "mend-late", "blast1", "blast2", "cleave1", "cleave2"]
-	for who in ["valen", "gozo", "saku", "sylos"]:
+	for who in ["valen", "gozo", "saku", "sylos", "jino"]:
 		for what in list:
 			begin(who, "gozo")
 			run(70)
@@ -838,3 +838,53 @@ func _fps() -> void:
 		last = now
 		frames += 1
 	print("frames per second without vsync: %d, slowest frame %.1f ms" % [frames / 6, worst])
+
+
+## Every move of Sun Jino, one picture or a few along the way.
+func _jino() -> void:
+	var up := {"k": true, "up": true}
+	var call_one := {"k": true, "down": true}
+	# [name, gap, [frames to look at], input, what to prepare]
+	for part in [["j3", 60.0, [30], {"j": true}, "combo"], ["thrust", 130.0, [12], {"j": true, "x": 1}, ""], ["rise", 40.0, [9], {"j": true, "up": true}, ""], ["sever", 90.0, [10], {"j": true, "down": true}, ""],
+			["air", 60.0, [8], {"j": true}, "sky"], ["dive", 70.0, [16, 26], {"j": true, "down": true}, "sky"], ["assault", 180.0, [13, 19, 25], {"k": true}, ""], ["dance", 200.0, [30, 58, 80, 116], {"k": true, "k_held": true}, "hold"],
+			["step", 400.0, [14], {"k": true, "x": 1}, ""], ["swap", 500.0, [14], {"k": true, "x": 1}, "soldier"], ["pull", 260.0, [14], up, ""], ["push", 70.0, [13], up, "sky"], ["limb", 420.0, [16], up, "limb"],
+			["call", 500.0, [32], call_one, "echo"], ["army", 260.0, [70, 130, 190, 250], {}, "army"], ["veil", 500.0, [6, 22], {"dash": true, "x": 1}, ""], ["regrow", 260.0, [70], {"block": true, "down": true}, "torn"],
+			["night", 420.0, [30, 75, 215, 385, 640, 676, 690], {"j": true, "k": true}, "night"]]:
+		begin("jino", "valen")
+		run(140)
+		var w = main.world
+		w.next_light = 100000
+		var f = w.fighters[0]
+		for x in w.fighters:
+			x.gain("might")
+			x.gain("might")
+		run(70)
+		f.pos.x = -part[1] / 2
+		w.fighters[1].pos.x = part[1] / 2
+		f.umbra = 100.0
+		f.meter = 100.0
+		main.view.fx.clear()
+		match part[4]:
+			"sky":
+				f.pos.y = -150.0
+				f.grounded = false
+			"soldier": w.Army.raise(w, f, "knight", Vector2(120, -2), false)
+			"limb":
+				w.fighters[1].lost.arm_l = true
+				w.shed(w.fighters[1], "arm_l", -1)
+				w.items[0].pos = f.pos + Vector2(150, -8)
+			"echo": w.echo(f.pos + Vector2(110, 0))
+			"army":
+				for k in ["knight", "hound", "giant", "wyvern"]:
+					w.Army.raise(w, f, k, f.pos + Vector2(w.beasts.size() * 60.0, -2), false)
+			"torn":
+				f.lost.arm_l = true
+				f.lost.leg_r = true
+		for i in 700:
+			main.view.zoom = lerpf(main.view.zoom, 0.9 if part[4] == "night" else 1.5, 0.3)
+			var p: Dictionary = part[3] if i == 0 else {"k_held": true} if part[4] == "hold" and i < 42 else {"j": i % 6 == 0} if part[4] == "combo" else {"block": true, "down": true} if part[4] == "torn" else {}
+			run(1, p)
+			if i in part[2]:
+				await snap("%s-%d" % [part[0], i])
+			if i >= part[2][-1]:
+				break

@@ -5,6 +5,7 @@ extends RefCounted
 ## The fight: any number of fighters, their shots, hits, falls and the winner.
 
 const Fighter := preload("res://scripts/fighter.gd")
+const Army := preload("res://scripts/army.gd")
 
 var t: Dictionary
 var fighters: Array = []
@@ -17,6 +18,8 @@ var next_light := 0
 var beasts: Array = []     ## Sukana's pair: {n, owner, kind arito|maho, pos, vel, face, hp, age, cd, act, st, flash, grounded}
 var crowns := []           ## a fallen Maho's wheel on its way to Sukana: {owner, pos, vel, seen, turn, wheel}
 var realms := []           ## the round spaces a super opens, oldest first: {owner, id, age, pos, r, caught, spared}
+var echoes := []           ## shadows left where a limb or a beast fell: {pos, age}
+var nights := []           ## Sun Jino's super while it lasts: {owner, age, row, mark}
 var strain := 0.0          ## two of them pressing on each other: 1 = about to shatter
 var shot_count := 0
 var rng := RandomNumberGenerator.new()
@@ -49,11 +52,20 @@ func event(kind: String, data: Dictionary) -> void:
 
 func step(inputs: Array) -> void:
 	frame += 1
+	for f in fighters:
+		f.drum = maxi(0, f.drum - 1)
+		f.recruit = Army.recruit(self, f) if f.shady() else {}
 	for i in fighters.size():
 		fighters[i].step(inputs[i], self)
 	_holding()
 	_step_realms()
 	_leashes()
+	_flurries()
+	_tugs()
+	_step_nights()
+	for e in echoes:
+		e.age += 1
+	echoes = echoes.filter(func(e): return e.age < t.army.echo_stay)
 	_clashes()
 	_melee()
 	_cones()
@@ -82,7 +94,8 @@ func _melee() -> void:
 			for d in fighters:
 				if d.id != a.id and not a.hit_ids.has(d.id) and box.intersects(d.hurtbox()):
 					a.hit_ids.append(d.id)
-					hits.append([a, d, a.move, a.move_id, a.power() * a.clash, box.get_center().y])
+					var behind: bool = a.edge > 1.0 and (a.pos.x - d.pos.x) * d.face < 0.0  # unseen, and from the back
+					hits.append([a, d, a.move, a.move_id, a.power() * a.clash * a.edge * (a.me.stealth.back if behind else 1.0), box.get_center().y, behind])
 	for h in hits:
 		var a = h[0]
 		var d = h[1]
@@ -95,6 +108,8 @@ func _melee() -> void:
 			d.meter = minf(100.0, d.meter + 15.0)
 		elif res != "none":
 			_landed(a, d, h[2], h[4], res)
+			if res == "hit" and h[6]:
+				event("crit", {"pos": d.pos, "id": a.id})
 			if res == "block" and d.state == "block" and d.me.get("untouched", false):
 				a.shove = Vector2(-dir * 5.0, 0)
 
@@ -159,6 +174,8 @@ func call_beasts(f) -> void:
 
 
 func _beast_box(b: Dictionary) -> Rect2:
+	if b.has("rank"):
+		return Army.box(b)
 	return Rect2(b.pos + Vector2(-24, -64), Vector2(48, 64)) if b.kind == "arito" else Rect2(b.pos + Vector2(-22, -84), Vector2(44, 84))
 
 
@@ -184,14 +201,23 @@ func _hurt_beast(b: Dictionary, dmg: float, dir: int, kb := 3.0, by := "", learn
 		dmg *= share
 		if share == 0.0:
 			kb = 0.0
+	if b.has("rank"):
+		if Army.parries(b, dir):
+			event("beast_guard", {"pos": b.pos + Vector2(b.face * 20, -44)})
+			return
+		dmg *= fighters[b.owner].boon.soldier_taken if fighters[b.owner].reign > 0 else 1.0
 	b.hp -= dmg
 	b.flash = 8
-	if b.kind == "arito" or kb >= 6.0:  # only a heavy blow moves the guard
+	if b.kind in ["arito", "hound", "knight", "wyvern"] or kb >= (6.0 if b.kind == "maho" else 8.0):  # only a heavy blow moves the guard
 		b.vel = Vector2(dir * (2.0 + kb * (0.8 if b.kind == "arito" else 0.4)), -3.0)
 		b.act = "reel"
 		b.st = 0
 	event("beast_hit", {"pos": b.pos + Vector2(0, -26), "dir": dir, "dmg": dmg})
-	if b.hp <= 0.0:
+	if b.hp <= 0.0 and beasts.has(b):
+		echo(b.pos)
+		for a in fighters:
+			if a.id != b.owner:
+				a.absorb("beast", b.pos + Vector2(0, -30), self)
 		_end_beast(b)
 
 
@@ -202,7 +228,7 @@ func _end_beast(b: Dictionary) -> void:
 		from.y = minf(from.y, 120.0)  # thrown into the void, it still finds its way
 		crowns.append({"owner": b.owner, "pos": from, "vel": Vector2(0, -7.0), "age": 0, "adapt": b.adapt, "seen": b.seen, "turn": b.turn, "wheel": b.wheel})
 	beasts.erase(b)
-	event("beast_gone", {"pos": b.pos})
+	event("beast_gone", {"pos": b.pos, "shadow": b.has("rank")})
 
 
 ## The wheel of a fallen Maho rises, then flies to his master, who wears it from then on.
@@ -248,6 +274,9 @@ func _step_beasts() -> void:
 			_loosen(b)
 		if f.gone() or b.pos.y > t.stage.blast_bottom:
 			_end_beast(b)
+			continue
+		if b.has("rank"):
+			Army.step(self, b)
 			continue
 		var foe = null
 		for d in fighters:
@@ -396,7 +425,7 @@ func _into_beasts(s: Dictionary, box: Rect2) -> bool:
 			return true
 		s.hits.append(-b.n)
 		_hurt_beast(b, s.move.dmg * s.power, s.face, s.move.kb, s.id)
-		if s.kind != "boom" and not _stays(s) and (b.kind == "maho" or not s.pierce):
+		if s.kind != "boom" and not _stays(s) and (b.kind in ["maho", "giant"] or not s.pierce):
 			return true
 	return false
 
@@ -560,6 +589,252 @@ func _leashes() -> void:
 			f.set_state("free")
 			if res != "none":
 				_landed(f, d, m, f.power(), res)
+
+
+# ---- shadows ---------------------------------------------------------------
+## The nearest one who can be fought.
+func rival(id: int, from: Vector2):
+	var best = null
+	for d in fighters:
+		if d.id != id and not d.gone() and (best == null or d.pos.distance_to(from) < best.pos.distance_to(from)):
+			best = d
+	return best
+
+
+## A shadow stays where something fell, if there is anyone here to use it.
+func echo(at: Vector2) -> void:
+	if absf(at.x) < t.stage.half_width and at.y < 4.0 and fighters.any(func(f): return f.shady()):
+		echoes.append({"pos": at, "age": 0})
+
+
+## One blow to everyone in a box, beasts too. Those already hit by the running move are left out.
+func blow(f, area: Rect2, row: Dictionary, id: String) -> void:
+	var m: Dictionary = row.merged({"shot": {}, "needs": "none", "cls": "mage"})
+	for b in beasts.duplicate():
+		if b.owner != f.id and not f.hit_ids.has(-b.n) and area.intersects(_beast_box(b)):
+			_hurt_beast(b, m.dmg * f.power(), 1 if b.pos.x >= area.get_center().x else -1, m.kb, id)
+	for d in fighters:
+		if d.id == f.id or f.hit_ids.has(d.id) or d.gone() or not area.intersects(d.hurtbox()):
+			continue
+		var dir := 1 if d.pos.x >= area.get_center().x else -1
+		var res: String = d.take_hit(m, id, dir, f.power(), self)
+		if res != "none" and res != "parry":
+			_landed(f, d, m, f.power(), res)
+
+
+## The first cut caught someone: the rest follow from every side, quicker than they can turn.
+func _flurries() -> void:
+	for f in fighters:
+		if f.flurry.is_empty():
+			continue
+		var c: Dictionary = f.flurry
+		var d = fighters[c.foe]
+		if f.state != "attack" or d.state != "hitstun":
+			f.flurry = {}
+			continue
+		if f.freeze > 0:
+			continue
+		var r: Dictionary = c.row.flurry
+		c.t += 1
+		var cuts: int = r.spots.size() if f.able("both") else ceili(r.spots.size() / 2.0)
+		var n := ceili(c.t / float(r.every))
+		var last: bool = n > cuts
+		var spot: Array = r.last if last else r.spots[n - 1]
+		f.pos = f.pos.move_toward(d.pos + Vector2(spot[0] * c.dir, spot[1]), r.speed)
+		f.vel = Vector2(0, -t.global.gravity - 0.01)
+		f.grounded = false
+		f.st = int(f.move.windup)
+		d.st = 0
+		d.freeze = 0
+		d.vel = Vector2(0, 0.0 if d.grounded else -t.global.gravity)
+		if absf(d.pos.x - f.pos.x) > 4.0:
+			f.face = 1 if d.pos.x > f.pos.x else -1
+		if c.t % int(r.every) != 0:
+			continue
+		var m: Dictionary = c.row.duplicate()
+		m.erase("flurry")
+		m.merge(r.end if last else r.cut, true)
+		if not last:
+			m.quiet = true
+		var dir: int = f.face if last and absf(spot[0]) > 4.0 else c.dir
+		event("gash", {"pos": d.pos + Vector2(0, -38), "id": f.id, "n": n, "last": last})
+		var res: String = d.take_hit(m, f.move_id, dir, f.power(), self)
+		_landed(f, d, m, f.power(), res)
+		if last:
+			f.flurry = {}
+			f.vel = Vector2.ZERO
+			f.st = int(f.move.windup + f.move.active)
+			f.air_jumps = 1
+			f.used_up = false
+			f.used_side = false
+		else:
+			f.freeze = 0
+
+
+## A/D+K: change places with a soldier on that side, else a short step through the dark.
+func exchange(f) -> void:
+	var r: Dictionary = f.move.swap
+	var from: Vector2 = f.pos
+	var best := {}
+	for b in Army.kept(self, f.id) + beasts.filter(func(x): return x.owner == f.id and x.get("temp", false)):
+		var gap: Vector2 = b.pos - f.pos
+		if gap.x * f.face > 20.0 and gap.length() <= r.range and b.act != "rise" and (best.is_empty() or gap.length() < f.pos.distance_to(best.pos)):
+			best = b
+	if not best.is_empty() and f.umbra >= r.cost:
+		f.umbra -= r.cost
+		f.pos = best.pos
+		best.pos = from
+		best.vel = Vector2.ZERO
+		if best.act != "reel":
+			best.act = "run"
+		var foe = rival(f.id, f.pos)
+		if foe != null:
+			f.face = 1 if foe.pos.x >= f.pos.x else -1
+		f.grounded = false
+	else:
+		f.pos.x += f.face * r.step
+		if f.grounded:
+			f.pos.x = clampf(f.pos.x, f.plat[0] - f.plat[2], f.plat[0] + f.plat[2])
+	f.vel = Vector2.ZERO
+	f.shove = Vector2.ZERO
+	f.invuln = maxi(f.invuln, int(r.safe))
+	event("swap", {"pos": from, "to": f.pos, "id": f.id, "soldier": not best.is_empty() and best.pos == from})
+
+
+## W+K: on the floor an open hand draws in a rival, or a limb to throw; in the air it pushes him up and others off.
+func rule(f) -> void:
+	var r: Dictionary = f.move.rule
+	if not f.grounded:
+		f.vel.y = -r.rise
+		event("force", {"pos": f.pos + Vector2(0, -8), "id": f.id, "push": true})
+		blow(f, Rect2(f.pos - Vector2(r.push_reach, r.push_reach), Vector2(r.push_reach * 2.0, r.push_reach * 2.0)), r.push, "push")
+		return
+	event("force", {"pos": f.pos + Vector2(f.face * 26, -46), "id": f.id, "push": false})
+	var ahead := func(p: Vector2) -> bool:
+		var gap: Vector2 = p - f.pos
+		return gap.x * f.face > -6.0 and gap.length() <= r.range and absf(gap.y) < 150.0
+	for d in fighters:
+		if d.id == f.id or d.gone() or d.invuln > 0 or d.state in ["held", "ledge", "climb"] or not ahead.call(d.pos):
+			continue
+		var m: Dictionary = f.move.merged({"shot": {}})
+		var res: String = d.take_hit(m, "ku", -f.face, f.power(), self)
+		if res == "hit":
+			d.face = -f.face
+			f.tug = {"foe": d.id, "left": 30}
+			_landed(f, d, m, f.power(), res)
+			d.freeze = 0
+		return
+	var near := {}
+	for i in items:
+		if ahead.call(i.pos) and (near.is_empty() or i.pos.distance_to(f.pos) < near.pos.distance_to(f.pos)):
+			near = i
+	if not near.is_empty():
+		near.still = true
+		f.tug = {"item": near, "left": 40}
+
+
+func _tugs() -> void:
+	for f in fighters:
+		if f.tug.is_empty():
+			continue
+		f.tug.left -= 1
+		var lame: bool = f.gone() or f.state in ["hitstun", "daze", "held"] or f.tug.left < 0
+		if f.tug.has("item"):
+			var i: Dictionary = f.tug.item
+			if lame or not items.has(i):
+				i.still = false
+				f.tug = {}
+				continue
+			var hand: Vector2 = f.pos + Vector2(f.face * 26.0, -46)
+			i.pos = i.pos.move_toward(hand, 20.0)
+			i.turn += 0.3
+			if i.pos.distance_to(hand) < 2.0:  # and away with it
+				items.erase(i)
+				var was: Array = [f.move, f.move_id]
+				f.move = f.cfg.moves.limb
+				f.move_id = "limb"
+				spawn_shot(f)
+				shots[-1].item = i
+				f.move = was[0]
+				f.move_id = was[1]
+				f.tug = {}
+			continue
+		var d = fighters[f.tug.foe]
+		if lame or d.state != "hitstun":
+			f.tug = {}
+			continue
+		var goal: Vector2 = f.pos + Vector2(f.face * 50.0, -12.0)
+		d.pos = d.pos.move_toward(goal, 22.0)
+		d.vel = Vector2(0, -t.global.gravity)
+		d.grounded = false
+		d.st = 0
+		if d.pos.distance_to(goal) < 2.0:  # lands within reach, still reeling
+			d.vel = Vector2(0, -2.0)
+			d.stun = 24
+			f.tug = {}
+
+
+func open_night(f) -> void:
+	for n in nights.duplicate():
+		if n.owner == f.id:
+			_end_night(n)
+	f.boon = f.move.night
+	f.reign = int(f.boon["for"])
+	if f.shady():
+		f.umbra = minf(100.0, f.umbra + f.boon.energy)
+	nights.append({"owner": f.id, "age": 0, "row": f.move.night, "mark": null})
+	event("night", {"pos": f.pos, "id": f.id})
+
+
+## Where the last blow will fall, once it is known.
+func mark_of(id: int) -> Variant:
+	for n in nights:
+		if n.owner == id:
+			return n.mark
+	return null
+
+
+func _end_night(n: Dictionary) -> void:
+	nights.erase(n)
+	for b in beasts.duplicate():
+		if b.owner == n.owner and b.get("temp", false):
+			_end_beast(b)
+	event("dawn", {"id": n.owner})
+
+
+## Three waves, each announced by what rises from the floor, then one marked blow. All of it can be walked out of.
+func _step_nights() -> void:
+	for n in nights.duplicate():
+		n.age += 1
+		var f = fighters[n.owner]
+		var row: Dictionary = n.row
+		var foe = rival(f.id, f.pos)
+		var at: Vector2 = foe.pos if foe != null else f.pos
+		at.x = clampf(at.x, 40.0 - t.stage.half_width, t.stage.half_width - 40.0)
+		for v in row.waves:
+			if n.age != int(v.at):
+				continue
+			for i in v.units.size():
+				Army.raise(self, f, v.units[i], Vector2(at.x + (250.0 + i / 2 * 60.0) * (1 if i % 2 == 0 else -1), -180.0 if v.units[i] == "wyvern" else -2.0), true)
+			for i in int(v.get("pillars", 0)):
+				_pillar(f, row.pillar, clampf(at.x + (i - (v.pillars - 1) / 2.0) * row.pillar.apart, 20.0 - t.stage.half_width, t.stage.half_width - 20.0))
+		var left: int = n.age - int(row["for"])
+		if left == 0:
+			n.mark = Vector2(at.x, minf(at.y, 0.0))
+			event("mark", {"pos": n.mark, "id": f.id})
+		elif left == int(row.verdict.warn):
+			event("verdict", {"pos": n.mark, "id": f.id})
+			f.hit_ids = []
+			blow(f, Rect2(n.mark - Vector2(row.verdict.radius, 150), Vector2(row.verdict.radius * 2.0, 170)), row.verdict.merged({"quiet": true}), "verdict")
+		elif left > int(row.verdict.warn) + 18:
+			_end_night(n)
+
+
+func _pillar(f, row: Dictionary, x: float) -> void:
+	shot_count += 1
+	event("umbra", {"pos": Vector2(x, 0)})
+	shots.append({"n": shot_count, "kind": "umbra", "cls": "mage", "pos": Vector2(x, -75), "vel": Vector2.ZERO, "face": 1, "owner": f.id, "move": row.merged({"shot": {}, "needs": "none", "cls": "mage", "quiet": true}),
+		"id": "pillar", "life": int(row.arm) + 22, "age": 0, "arm": int(row.arm), "size": Vector2(row.wide, 150), "power": f.power(), "tier": -1, "pierce": true, "hits": []})
 
 
 # ---- specials meeting ------------------------------------------------------
@@ -742,6 +1017,12 @@ func lose_life(f, how: String, dir := 0) -> void:
 		if b.owner == f.id:
 			_end_beast(b)
 	crowns = crowns.filter(func(c): return c.owner != f.id)  # the wheel is lost with him
+	nights = nights.filter(func(n): return n.owner != f.id)
+	f.reign = 0
+	f.flurry = {}
+	for a in fighters:
+		if a.id != f.id:
+			a.absorb("life", f.pos + Vector2(0, -40), self)
 	f.wheel = {}
 	event("ko", {"pos": f.pos, "id": f.id, "lives": f.lives, "how": how, "dir": dir})
 	if how == "cleave":
@@ -816,8 +1097,16 @@ func _landed(a, d, m: Dictionary, power: float, res: String) -> void:
 		a.freeze = pause
 		a.connected = true
 	if res == "hit":
-		a.meter = minf(100.0, a.meter + m.dmg * power * t.global.meter_per_damage_dealt * (0.0 if m.get("sever", "") == "any" else 1.0))
+		a.meter = minf(100.0, a.meter + m.dmg * power * t.global.meter_per_damage_dealt * (0.0 if m.get("sever", "") == "any" or m.has("quiet") else 1.0))
 		a.stats.dealt += m.dmg * power
+		if not m.has("quiet"):
+			a.absorb("hit", d.pos + Vector2(0, -40), self)
+			if a.state == "attack" and a.move_id == "j3" and not m.has("shot"):
+				a.absorb("combo", d.pos + Vector2(0, -40), self)
+			if d.broke_now or d.cut_now:
+				a.absorb("cut" if d.cut_now else "broken", d.pos + Vector2(0, -40), self)
+		if m.has("flurry") and a.flurry.is_empty() and a.state == "attack" and not d.gone():
+			a.flurry = {"foe": d.id, "row": m, "t": 0, "dir": a.face, "from": a.pos}
 		if m.has("steal") and a.cfg.moves.super.has("steal"):  # not whoever threw the chain back
 			a.steal(d, int(m.steal), self)
 		if m.has("zip") and a.move == m and not d.gone():

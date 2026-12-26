@@ -4,6 +4,7 @@
 extends RefCounted
 ## One fighter's rules: movement, moves, block, wounds, lifting. No drawing, no engine input.
 
+const Army := preload("res://scripts/army.gd")
 const LIMBS := ["head", "torso", "arm_l", "arm_r", "leg_l", "leg_r"]
 ## Where a blow that strays may land instead.
 const NEAR := {"head": ["torso", "arm"], "torso": ["arm", "head", "leg"], "arm": ["torso", "head"], "leg": ["torso", "arm"]}
@@ -78,6 +79,16 @@ var slow_share := 1.0
 var taking := 0            ## frames an arm still reaches for a light; looks only
 var light_at := Vector2.ZERO
 var flip_t := 0            ## frames left of the somersault of a second jump; looks only
+var umbra := 0.0           ## Shadow Energy, 0..100: won by fighting, spent on soldiers, swaps and limbs
+var recruit := {}          ## the soldier S+K raises next: {kind, price, echo}
+var drum := 0              ## frames until another of its soldiers may start a blow
+var veil := 0              ## frames left half unseen after a dash
+var edge := 1.0            ## what the blow out of that gains
+var reign := 0             ## frames left of the strength a great night gives
+var boon := {}             ## what that strength is
+var flurry := {}           ## a chain of cuts on someone it caught: {foe, row, t, dir}
+var tug := {}              ## someone, or a limb, drawn to the open hand: {foe or item, left}
+var tripped := false       ## cut from under: goes down once the hit wears off
 var hold_t := 0            ## frames a charged move has been held past ready
 var ledge_cd := 0
 var shield := 0.0
@@ -135,6 +146,8 @@ func _build() -> void:
 		for g in t.bare:
 			if g != "moves":
 				cfg[g] = t.bare[g]
+	else:
+		cfg.merge(me.get("guard", {}), true)
 	for m in ["k", "kf", "kd", "super", "kp"]:
 		if cfg.moves.has(m):
 			cfg.moves[m].level = cfg.moves[m].get("level", 2 if m == "kp" else 1)
@@ -197,6 +210,12 @@ func heal() -> void:
 	stolen = {}
 	charges = 0
 	haste = 0
+	veil = 0
+	edge = 1.0
+	reign = 0
+	flurry = {}
+	tug = {}
+	tripped = false
 	again = 0
 	slowed = 0
 	shove = Vector2.ZERO
@@ -240,7 +259,7 @@ func frail() -> float:
 
 func power() -> float:
 	var copy: float = move.echo if state == "attack" and move.has("from") else 1.0
-	return maxf(t.wounds.min_power, 1.0 - _loss("arm", t.wounds.arm_power_loss)) * copy
+	return maxf(t.wounds.min_power, 1.0 - _loss("arm", t.wounds.arm_power_loss)) * copy * (boon.power if reign > 0 else 1.0)
 
 
 func attack_speed() -> float:
@@ -248,7 +267,7 @@ func attack_speed() -> float:
 
 
 func speed_mult() -> float:
-	var held_back: float = slow_share if slowed > 0 else 1.0
+	var held_back: float = (slow_share if slowed > 0 else 1.0) * (boon.speed if reign > 0 else 1.0)
 	if downed():
 		return t.wounds.downed_speed * held_back
 	return maxf(t.wounds.min_speed, 1.0 - _loss("leg", t.wounds.leg_speed_loss) - t.wounds.torso_speed_loss[level("torso")]) * held_back
@@ -326,7 +345,30 @@ func gone() -> bool:
 
 ## Has the body for it, and it is not cooling down.
 func ready(m: String) -> bool:
-	return can_use(m) and cool.get(m, 0) == 0
+	return can_use(m) and cool.get(m, 0) == 0 and price(m) <= umbra
+
+
+## Shadow Energy a move takes. More than there can ever be = nobody left to raise.
+func price(m: String) -> float:
+	if cfg.moves[m].has("muster"):
+		return recruit.get("price", 999.0)
+	return cfg.moves[m].get("cost", 0.0)
+
+
+func shady() -> bool:
+	return me.has("shade") and might > 0
+
+
+## Shadow Energy won. from = where it drifts over from.
+func absorb(what: String, from: Vector2, world) -> void:
+	if shady():
+		umbra = minf(100.0, umbra + me.shade[what])
+		world.event("absorb", {"pos": from, "id": id, "much": me.shade[what]})
+
+
+## Can a lost limb come back now?
+func regrows() -> bool:
+	return mender.regrow > 0 and umbra >= mender.get("cost", 0.0)
 
 
 ## Frames until whoever is held comes loose by themselves.
@@ -339,7 +381,7 @@ func can_mend() -> bool:
 
 
 func _hurt() -> bool:
-	return LIMBS.any(func(l): return mender.regrow > 0 if lost[l] else wounds[l] > 0.0 and _mends(l))
+	return LIMBS.any(func(l): return regrows() if lost[l] else wounds[l] > 0.0 and _mends(l))
 
 
 ## Whoever grows limbs back at once pays with a head that never heals.
@@ -436,6 +478,8 @@ func step(inp: Dictionary, world) -> void:
 	slowed = maxi(0, slowed - 1)
 	haste = maxi(0, haste - 1)
 	revel = maxi(0, revel - 1)
+	veil = maxi(0, veil - 1)
+	reign = maxi(0, reign - 1)
 	again = maxi(0, again - 1)
 	stolen_left = maxi(0, stolen_left - 1)
 	if stolen_left == 0 and not stolen.is_empty():
@@ -505,7 +549,7 @@ func step(inp: Dictionary, world) -> void:
 			if grounded:
 				vel.x *= 0.80 if state == "daze" else 0.93
 			if st >= stun:
-				if state == "hitstun" and grounded and wobbly():
+				if state == "hitstun" and grounded and (wobbly() or tripped):
 					_stumble(push, world)
 				else:
 					set_state("free")
@@ -522,6 +566,8 @@ func step(inp: Dictionary, world) -> void:
 				set_state("free")
 		"dash":
 			var ease_out: float = 1.0 - 0.45 * st / g.dash_frames
+			if veil > 0:
+				ease_out *= me.stealth.speed
 			vel = Vector2(face * g.dash_speed * speed_mult() * ease_out, 0.0 if not grounded else vel.y)
 			if buf.j > 0 or buf.k > 0 or buf.jump > 0 or st >= g.dash_frames:
 				if st >= g.dash_frames and grounded and bad_leg():
@@ -595,6 +641,9 @@ func _free(inp: Dictionary, world) -> void:
 			face = inp.x
 		dash_cd = int(g.dash_cooldown + g.dash_frames)
 		set_state("dash")
+		if me.has("stealth") and might > 0:
+			veil = int(g.dash_frames + me.stealth["for"])
+			invuln = maxi(invuln, int(me.stealth.safe))
 		world.event("dash", {"pos": pos, "face": face, "id": id})
 		return
 	_walk(inp, 1.0)
@@ -699,8 +748,12 @@ func start(m: String, inp: Dictionary, world) -> bool:
 			buf.k = 0
 			world.event("cooling", {"pos": pos, "id": id})
 		return false
+	if not brewing and price(m) > umbra:
+		buf.k = 0
+		world.event("starved", {"pos": pos, "id": id, "full": cfg.moves[m].has("muster") and recruit.is_empty()})
+		return false
 	if not brewing:
-		cool[m] = int(cfg.moves[m].get("cooldown", 0))
+		cool[m] = int(cfg.moves[m].get("cooldown", 0) * (boon.get("cooldown", {}).get(m, 1.0) if reign > 0 else 1.0))
 	if m == "super":
 		meter = 0.0
 		buf.j = 0
@@ -718,6 +771,14 @@ func start(m: String, inp: Dictionary, world) -> bool:
 		move = move.duplicate()
 		for k in ["windup", "recover"]:
 			move[k] = maxi(2, roundi(move[k] * me.passive.haste_share))
+	if reign > 0 and m.begins_with("j"):
+		move = move.duplicate()
+		for k in ["windup", "recover"]:
+			move[k] = maxi(2, roundi(move[k] / boon.attack_speed))
+	edge = me.stealth.edge if veil > 0 else 1.0
+	veil = 0
+	hold_t = 0
+	flurry = {}
 	if m == me.get("passive", {}).get("move", ""):
 		charges -= 1
 		haste = int(me.passive.haste)
@@ -764,6 +825,11 @@ func _attack(inp: Dictionary, world) -> void:
 		brewing = false
 		set_state("free")
 		world.event("cooling", {"pos": pos, "id": id})
+		return
+	if move.has("lurk") and st == int(move.windup) and inp.get("k_held", false) and hold_t < move.lurk:
+		hold_t += 1  # drawn, and waiting for K to come up
+		vel.x *= 0.8
+		st -= 1
 		return
 	if st == int(move.windup) and inp.get("k_held", false):
 		if move.has("fuse") and ready(move.fuse):  # K still down: blue and red become one
@@ -816,6 +882,15 @@ func _attack(inp: Dictionary, world) -> void:
 			world.open_realm(self)
 		if move.has("beasts"):
 			world.call_beasts(self)
+		umbra = maxf(0.0, umbra - move.get("cost", 0.0))
+		if move.has("muster"):
+			Army.call_one(world, self)
+		if move.has("swap"):
+			world.exchange(self)
+		if move.has("rule"):
+			world.rule(self)
+		if move.has("night"):
+			world.open_night(self)
 		if move.has("blink"):
 			world.event("blink", {"pos": pos, "id": id})
 			pos += Vector2(inp.x * 70.0, -move.blink)
@@ -837,6 +912,20 @@ func _attack(inp: Dictionary, world) -> void:
 		vel.x = move_toward(vel.x, inp.x * me.air_speed * speed_mult(), g.air_accel * 0.7)
 	if fast and move.has("seek"):
 		_seek(world)
+	if fast and move.has("hover"):
+		vel.y = minf(vel.y, move.hover)
+	if fast and move.has("dive") and not grounded:  # straight down until there is a floor
+		vel = Vector2(face * 2.0, move.dive)
+		if st == int(done) - 1 and hold_t < 40:
+			hold_t += 1
+			st -= 1
+	if move.has("twice") and st == int(move.windup) + int(move.twice.at) and able("both"):
+		move = move.duplicate()
+		move.merge(move.twice, true)
+		move.erase("twice")
+		hit_ids = []
+	if move.has("muster") and st == int(done) and inp.get("k_held", false) and inp.down and price("kd") <= umbra:
+		st = int(move.windup) - int(move.muster.next)  # keys still down: another one
 	if connected and move_id.begins_with("j") and buf.k > 0 and _try_attack(inp, world):
 		return
 	if st >= done:
@@ -930,11 +1019,12 @@ func _mend(inp: Dictionary, world) -> void:
 		if not lost[l] and _mends(l) and (worst == "" or wounds[l] > wounds[worst]):
 			worst = l
 	wounds[worst] = maxf(0.0, wounds[worst] - m.rate)
-	if m.regrow > 0 and (st - int(m.start)) % int(m.regrow) == 0:
+	if regrows() and (st - int(m.start)) % int(m.regrow) == 0:
 		for l in LIMBS:
 			if lost[l]:
+				umbra -= m.get("cost", 0.0)
 				lost[l] = false
-				wounds[l] = 50.0  # back, but still tender
+				wounds[l] = m.get("wound", 50.0)  # back, but still tender
 				world.event("regrow", {"pos": pos, "id": id, "limb": l})
 				break
 
@@ -1002,7 +1092,7 @@ func _physics(inp: Dictionary, world) -> void:
 			vel.y *= 0.82
 		if fast and vel.y > -1.0:
 			vel.y = maxf(vel.y, g.fast_fall * 0.8)
-	if state != "hitstun":
+	if state != "hitstun" and not (state == "attack" and move.has("dive")):
 		vel.y = minf(vel.y, g.fast_fall if fast else g.max_fall)
 	if not grounded and state in ["hitstun", "free"]:
 		vel.x *= g.air_drag if state == "hitstun" else 0.995
@@ -1040,7 +1130,12 @@ func _physics(inp: Dictionary, world) -> void:
 		return
 	if not grounded:
 		world.event("land", {"pos": pos, "id": id})
-		if state == "attack" and move_id in ["ja", "jad"]:
+		if state == "attack" and move.has("dive") and st >= move.windup:
+			st = int(move.windup + move.active)
+			vel = Vector2.ZERO
+			world.event("crash", {"pos": Vector2(pos.x, under[1]), "id": id})
+			world.blow(self, Rect2(pos.x - move.quake.wide, under[1] - 34.0, move.quake.wide * 2.0, 36.0), move.quake, "quake")
+		elif state == "attack" and move_id in ["ja", "jad"]:
 			st = maxi(st, int(move.windup + move.active + move.recover) - 6)
 		elif state == "free" and vel.y >= g.max_fall - 0.5 and bad_leg():  # a hard landing on a broken leg
 			_stumble(signi(int(vel.x * 10.0)) if absf(vel.x) > 0.3 else face, world)
@@ -1108,6 +1203,7 @@ func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world, at_
 			world.event("immune", {"pos": pos, "id": id})
 			return "block"
 		dmg *= share
+	dmg *= me.get("tender", 1.0)
 	if armor > 0:
 		dmg *= t.lights.dmg_taken
 	if m.has("root"):
@@ -1118,6 +1214,7 @@ func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world, at_
 		slow_share = m.slow.share
 		world.event("slowed", {"pos": pos, "id": id})
 
+	veil = 0
 	damage += dmg
 	meter = minf(100.0, meter + dmg * g.meter_per_damage_taken)
 	var high: bool = pos.y - at_y > hurtbox().size.y * g.head_zone and not m.has("sever") and m_id != "throw"
@@ -1135,9 +1232,15 @@ func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world, at_
 				cut = true
 	cut_now = cut
 	broke_now = false
+	tripped = false
+	if m.has("keen") and limb.begins_with(m.keen):  # made for this part
+		damage += dmg * 0.5
+		dmg *= 1.5
+		tripped = level(limb) >= 1
 	if cut:
 		lost[limb] = true
 		world.shed(self, limb, dir)
+		world.echo(pos)
 		world.event("sever", {"pos": pos, "id": id, "limb": limb, "dir": dir})
 	else:
 		var before := level(limb)
@@ -1171,12 +1274,13 @@ func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world, at_
 
 ## Inside a realm: a wound past any guard. weak = that part gives way at once. Returns true if a limb came off.
 func sear(dmg: float, weak: bool, world, limb := "head", may_cut := false) -> bool:
-	dmg *= t.lights.dmg_taken if armor > 0 else 1.0
+	dmg *= me.get("tender", 1.0) * (t.lights.dmg_taken if armor > 0 else 1.0)
 	damage += dmg
 	var kind: String = limb.get_slice("_", 0)
 	world.event("sear", {"pos": pos + Vector2(0, {"head": -66, "torso": -42, "arm": -44}.get(kind, -16)), "id": id})
 	if may_cut and _can_cut(limb, "any"):
 		lost[limb] = true
+		world.echo(pos)
 		world.shed(self, limb, push)
 		world.event("sever", {"pos": pos, "id": id, "limb": limb, "dir": push})
 		return true

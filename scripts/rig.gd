@@ -10,6 +10,7 @@ extends SubViewport
 
 const Shape := preload("res://scripts/shape.gd")
 const Chains := preload("res://scripts/chains.gd")
+const Shade := preload("res://scripts/shade.gd")
 const SIZE := Vector2i(260, 230)
 const FEET := Vector2(130, 160)
 const INK := Color("20141c")
@@ -30,6 +31,7 @@ const LOOKS := {
 	"convict": {"head": "outlaw", "skin": "dcb49a", "dark": "2b2a33", "trim": "c8a050", "weapon": "", "chains": true, "outcast": true, "wide": 9.0},
 	"ronin": {"head": "cursed", "skin": "eab38c", "dark": "17141c", "trim": "17141c", "weapon": "", "gi": true, "wide": 8.6},
 	"monk": {"head": "blindfold", "skin": "f2cdb0", "dark": "1f1d30", "trim": "65dfff", "weapon": "", "coat": true, "gozo": true, "wide": 8.2},
+	"plain": {"head": "plain", "skin": "aeb4c4", "dark": "3a4054", "trim": "7c86a0", "weapon": "daggers", "wide": 7.6},  # stands in until Sun Jino's own look is settled
 	"freed": {"head": "blindfold", "skin": "f2cdb0", "dark": "17161d", "trim": "65dfff", "weapon": "", "tee": true, "gozo": true, "wide": 8.4},
 }
 
@@ -65,6 +67,16 @@ const BLOWS := {
 	"slip": [{"lean": 20, "tr": -20, "sr": -60, "tl": 50, "sl": -20}, {"lean": 52, "nod": 14, "ur": -70, "fr": -54, "ul": -50, "fl": -30, "tr": -64, "sr": -84, "tl": 64, "sl": -8}],
 	"seal": [{"lean": -3, "nod": 6, "tr": -62, "sr": -4, "tl": 62, "sl": 4, "ur": 74, "fr": 172, "ul": -42, "fl": 58}, {"lean": -3, "nod": 6, "tr": -62, "sr": -4, "tl": 62, "sl": 4, "ur": 74, "fr": 172, "ul": -42, "fl": 58}],
 	"pray": [{"lean": -2, "nod": 8, "tr": -24, "sr": -10, "tl": 24, "sl": 4, "ur": -40, "fr": 80, "ul": 56, "fl": -40}, {"lean": 0, "nod": 10, "tr": -24, "sr": -10, "tl": 24, "sl": 4, "ur": -46, "fr": 124, "ul": 74, "fl": -80}],
+	"offhand": [{"lean": 14, "ul": -30, "fl": -10, "ur": -30, "fr": 20, "wp": 60, "tl": 40, "sl": -14}, {"lean": -2, "ul": 128, "fl": 146, "ur": -56, "fr": -20, "wp": 20, "tr": -36, "sr": -48, "tl": 34, "sl": 2}],
+	"scissor": [{"lean": 26, "ur": -60, "fr": -90, "ul": -40, "fl": -70, "wp": -100, "tl": 62, "sl": -30, "tr": -14, "sr": -70}, {"lean": 26, "ur": 76, "fr": 112, "ul": 88, "fl": 56, "wp": 118, "tr": -54, "sr": -62, "tl": 58, "sl": -6}],
+	"lance": [{"lean": 30, "ur": -70, "fr": -50, "ul": 30, "fl": 70, "wp": 80, "tl": 66, "sl": -34, "tr": -20, "sr": -80}, {"lean": 46, "nod": -20, "ur": 88, "fr": 90, "wp": 90, "ul": -64, "fl": -74, "tr": -62, "sr": -76, "tl": 60, "sl": -4}],
+	"reap": [{"lean": 26, "ur": -20, "fr": 10, "ul": 10, "fl": 30, "wp": 30, "tl": 62, "sl": -40, "tr": -4, "sr": -70}, {"lean": -14, "ur": 168, "fr": 178, "ul": 150, "fl": 162, "wp": 176, "tr": -20, "sr": -30, "tl": 20, "sl": -8}],
+	"descent": [{"lean": 4, "ur": 170, "fr": 200, "ul": 160, "fl": 196, "wp": 30, "tl": 70, "sl": -60, "tr": 40, "sr": -70}, {"lean": 30, "ur": 26, "fr": 6, "ul": 34, "fl": 12, "wp": 4, "tl": 40, "sl": -76, "tr": -10, "sr": -84}],
+	"sink": [{"lean": 20, "ur": 20, "fr": 60, "ul": 20, "fl": 60, "tl": 70, "sl": -40, "tr": 10, "sr": -76}, {"lean": 8, "ur": -40, "fr": -20, "ul": 60, "fl": 90, "tl": 50, "sl": -30, "tr": -20, "sr": -60}],
+	"grasp": [{"lean": -8, "ul": 40, "fl": 130, "ur": -30, "fr": 20}, {"lean": 12, "ul": 92, "fl": 96, "ur": -44, "fr": 0, "tr": -36, "sr": -46, "tl": 36, "sl": 4}],
+	"summon": [{"lean": 22, "nod": 8, "ul": 40, "fl": 24, "ur": -30, "fr": 0, "tl": 60, "sl": -30, "tr": -10, "sr": -66}, {"lean": -8, "nod": -10, "ul": 96, "fl": 150, "ur": -40, "fr": 0, "tr": -22, "sr": -26, "tl": 24, "sl": 4}],
+	"lurk": [{"lean": 42, "nod": -26, "ur": -76, "fr": -40, "ul": 50, "fl": 20, "wp": 60, "tl": 80, "sl": -20, "tr": -24, "sr": -84}, {"lean": 50, "nod": -20, "ur": 88, "fr": 90, "wp": 90, "ul": 70, "fl": 80, "tr": -66, "sr": -80, "tl": 62, "sl": -4}],
+	"raise": [{"lean": -6, "nod": 16, "ur": -26, "fr": -10, "ul": 30, "fl": 14, "tr": -20, "sr": -16, "tl": 22, "sl": 4}, {"lean": -12, "nod": -16, "ur": -100, "fr": -130, "ul": 110, "fl": 140, "tr": -28, "sr": -24, "tl": 30, "sl": 6}],
 	"butt": [{"lean": -20}, {"lean": 50, "nod": 20}],
 }
 const ANIM := {
@@ -491,6 +503,11 @@ func _strike(p: Dictionary, f) -> void:
 	elif m.cls == "mage" and f.able("off") and not f.me.has("own"):
 		var pal := Color("ffc83c")
 		glow = Color(pal, clampf(f.st / float(m.windup), 0.2, 1.0)) if f.st < m.windup + m.active else Color.TRANSPARENT
+	if not f.flurry.is_empty():  # another cut each time, from a new side
+		var cut := int(f.flurry.t / f.flurry.row.flurry.every)
+		kind = ["slash", "offhand", "scissor", "reap"][cut % 4]
+		_mix(p, BLOWS[kind][int(f.flurry.t % int(f.flurry.row.flurry.every) > 1)], 1.0)
+		return
 	var pair: Array = BLOWS[kind]
 	if kind == "bow" and f.st < m.windup:  # both hands out to the bow, then one draws the string
 		var u: float = f.st / float(m.windup)
@@ -813,6 +830,8 @@ func _arm(s: String, shoulder: Vector2, far: bool) -> void:
 		_c.draw_circle(hand, 9.0, Color(Chains.SOUL[1] if look.has("chains") else Color("ff4050") if s == "r" else Color("4080ff"), shine))
 	if s == "r" and not hands_full and not bare:
 		_weapon(hand, now.wp)
+	elif s == "l" and look.weapon == "daggers" and not hands_full and not bare:
+		Shade.dagger(_c, hand, _dir(now.fl + 34.0), shine * 0.6)
 	_bone(shoulder, elbow, 7.6 if look.has("gozo") else 6.0, sleeve)
 	if look.has("coat"):
 		_coat_sleeve(s, shoulder, elbow, hand, sleeve, far)
@@ -1259,6 +1278,8 @@ func _head(neck: Vector2, up: Vector2) -> void:
 				_c.draw_circle(front.call(x * 3.9, 0.2), 1.2, Color("ff5040"))
 			_c.draw_line(front.call(0, 0.4), front.call(0.7 * flip, 3.4), skin.darkened(0.4), 1.2)
 			_c.draw_line(front.call(-3.4, 5.8), front.call(3.4, 5.8), INK, 1.4)
+		"plain":  # no face yet: only where it looks
+			_c.draw_line(front.call(-5, -1), front.call(5, -1), Color(look.dark), 2.0)
 		"blindfold":  # white hair standing up, a black cloth over the eyes, the chin down in a high collar
 			_blindfold(put, front)
 		"cursed":  # short black hair on end, black marks over the brow, cheeks, nose and jaw
@@ -1339,6 +1360,9 @@ func _weapon(hand: Vector2, deg: float) -> void:
 	if d.length() < 0.2:
 		d = Vector2(0, -1)
 	var metal := Color("dff4f0")
+	if look.weapon == "daggers":
+		Shade.dagger(_c, hand, d, shine * 0.6)
+		return
 	if shine > 0.0:
 		_c.draw_line(_at(hand, d, -16), _at(hand, d, 44), Color(1.0, 0.8, 0.25, shine), 16.0)
 	match look.weapon:

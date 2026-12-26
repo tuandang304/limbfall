@@ -11,6 +11,7 @@ var rng := RandomNumberGenerator.new()
 var seen: Array = []
 var wait := 40
 var called := 0      ## how many of its own beasts are out
+var world_nights := 0      ## great nights already running
 var queue: Array = []      ## presses still to make: {at, press, x, up, down}
 var clock := 0
 var guard := 0
@@ -130,6 +131,7 @@ func think(world) -> Dictionary:
 			out.grab = true
 			return out
 	called = world.beasts.filter(func(b): return b.owner == me).size()
+	world_nights = world.nights.size()
 	for b in world.beasts:  # something of theirs in the way: beat it down
 		var off: float = b.pos.x - f.pos.x
 		if b.owner != me and wait <= 0 and f.state == "free" and f.grounded and absf(off) < 72.0 and absf(b.pos.y - f.pos.y) < 40.0 and absf(off) < absf(gap.x) and rng.randf() < 0.3 + d.smart * 0.5:
@@ -247,7 +249,7 @@ func _defend(world, f, s: Dictionary, gap: Vector2, side: int, out: Dictionary) 
 func _attack(f, s: Dictionary, gap: Vector2, side: int) -> bool:
 	var dist := absf(gap.x)
 	var takes: bool = f.cfg.moves.super.has("steal")
-	if f.meter >= 100.0 and not (takes and not f.stolen.is_empty()) and dist < (330 if takes or f.cfg.moves.super.has("realm") else 170) and absf(gap.y) < 60 and smart and f.can_use("super"):
+	if f.meter >= 100.0 and not (takes and not f.stolen.is_empty()) and dist < (330 if takes or f.cfg.moves.super.has("realm") else 420 if f.cfg.moves.super.has("night") and world_nights == 0 else 170) and absf(gap.y) < 60 and smart and f.can_use("super"):
 		_press("j", side, false, false, 1, "k")
 		return true
 	if gap.y < -50:
@@ -308,6 +310,28 @@ func _attack(f, s: Dictionary, gap: Vector2, side: int) -> bool:
 	if dist < 110 and rng.randf() < 0.55:
 		_press("j", side, false, false)
 		return true
+	if f.shady():
+		if f.ready("kd") and dist > 110 and rng.randf() < 0.35 + d.smart * 0.5:
+			_press("k", 0, false, true)
+			return true
+		if f.ready("kp") and f.ready("k") and dist < 190 and dist > 60 and absf(gap.y) < 40 and rng.randf() < 0.2 + d.smart * 0.4:
+			f.face = side
+			holding = 45 + rng.randi_range(0, 14)
+			_press("k", 0, false, false)
+			return true
+		if f.ready("k") and dist < 215 and absf(gap.y) < 40 and rng.randf() < 0.5:
+			f.face = side
+			_press("k", 0, false, false)
+			return true
+		if f.ready("ku") and dist > 90 and dist < 280 and absf(gap.y) < 90 and rng.randf() < 0.4:
+			f.face = side
+			_press("k", 0, true, false)
+			_press("j", side, false, false, 26)
+			return true
+		if f.ready("kf") and dist > 230 and rng.randf() < 0.3 + d.smart * 0.3:
+			_press("k", side, false, false)
+			return true
+		return false
 	if f.again > 0 and not f.grounded and gap.length() > 60.0 and gap.length() < 330.0:  # in the air it goes any way
 		_press("k", side if dist > absf(gap.y) * 0.4 else 0, gap.y < -dist * 0.4, gap.y > dist * 0.4)
 		return true
@@ -384,7 +408,7 @@ func _fetch(world, f, foe, out: Dictionary) -> bool:
 
 ## Hurt enough to stop and heal?
 func _bad(f) -> bool:
-	return f.LIMBS.any(func(l): return f.mender.regrow > 0 if f.lost[l] else f.wounds[l] >= 55.0 and f._mends(l))
+	return f.LIMBS.any(func(l): return f.regrows() if f.lost[l] else f.wounds[l] >= 55.0 and f._mends(l))
 
 
 func _red(s: Dictionary, part: String) -> bool:

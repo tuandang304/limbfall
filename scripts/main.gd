@@ -140,7 +140,7 @@ func _drill_reset() -> void:
 		f.vel = Vector2.ZERO
 		f.face = 1 if f.id == 0 else -1
 		f.set_state("free")
-	for list in [world.shots, world.beasts, world.crowns, world.items]:
+	for list in [world.shots, world.beasts, world.crowns, world.items, world.echoes, world.nights]:
 		list.clear()
 	drill.merge({"last": 0.0, "sum": 0.0, "hits": 0, "best": 0.0, "seen": 0.0, "calm": 0, "broken": false}, true)
 
@@ -170,6 +170,7 @@ func _drill_step() -> Dictionary:
 		f.cool.clear()
 		f.mend_cd = 0
 		f.meter = 100.0
+		f.umbra = 100.0
 	var more: float = foe.damage - drill.seen
 	if more > 0.0:
 		if drill.calm > 45:  # they had come to rest: a new combo
