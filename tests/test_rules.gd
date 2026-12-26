@@ -946,7 +946,7 @@ func _jino() -> void:
 	play(w, 20, {"j": true})
 	check(w.fighters[0].umbra == 0.0 and not w.fighters[0].can_use("k") and not w.fighters[0].can_use("kd"), "bare hands win no energy")
 
-	# soldiers: one press, one soldier; two at power 1, four at power 2
+	# soldiers: one press, one soldier; two at power 1, three at power 2
 	for might in [1, 2]:
 		w = _versus("jino", "warrior", might, 1, 700.0)
 		f = w.fighters[0]
@@ -957,15 +957,15 @@ func _jino() -> void:
 			f.cool.clear()
 			play(w, 60, {"k": true, "down": true})
 			f.set_state("free")
-		check(w.beasts.size() == might * 2, "%d soldiers at power %d" % [w.beasts.size(), might])
-	check(w.beasts.map(func(b): return b.kind) == ["knight", "hound", "giant", "wyvern"], "each of the four once")
+		check(w.beasts.size() == might + 1, "%d soldiers at power %d" % [w.beasts.size(), might])
+	check(w.beasts.map(func(b): return b.kind) == ["iris", "ant", "lion"], "each of the three once")
 	w._hurt_beast(w.beasts[2], 999.0, 1)
-	check(w.beasts.size() == 3 and w.echoes.size() == 1, "one can be killed, and leaves an echo")
+	check(w.beasts.size() == 2 and w.echoes.size() == 1, "one can be killed, and leaves an echo")
 	f.umbra = 100.0
 	f.cool.clear()
 	f.pos = w.echoes[0].pos
 	play(w, 45, {"k": true, "down": true})
-	check(w.beasts.size() == 4 and w.echoes.is_empty() and absf(100.0 - f.umbra - a.giant.price * a.echo_share) < 0.1, "raised from an echo for half: %.1f" % f.umbra)
+	check(w.beasts.size() == 3 and w.echoes.is_empty() and absf(100.0 - f.umbra - a.lion.price * a.echo_share) < 0.1, "raised from an echo for half: %.1f" % f.umbra)
 	w.lose_life(f, "blast", 1)
 	check(w.beasts.is_empty(), "they go when he does")
 	w = _versus("jino", "warrior", 1, 1, 700.0)
@@ -977,7 +977,7 @@ func _jino() -> void:
 	check(w.beasts.size() >= 3, "keys kept down raise one after another: %d" % w.beasts.size())
 
 	# they fight, each in its way, and never without a pause
-	for kind in ["knight", "hound", "giant", "wyvern"]:
+	for kind in ["iris", "ant", "lion"]:
 		w = _versus("jino", "warrior", 2, 1, 200.0)
 		f = w.fighters[0]
 		d = w.fighters[1]
@@ -993,15 +993,29 @@ func _jino() -> void:
 		check(longest < 90, "%s leaves a way out: %d frames" % [kind, longest])
 		check(w.beasts.size() == 1 and w.beasts[0].pos.is_finite() and absf(w.beasts[0].pos.x) < 700.0 and w.beasts[0].pos.y < 5.0, "%s stays on the stage" % kind)
 	w = _versus("jino", "warrior", 1, 1, 400.0)
-	w.Army.raise(w, w.fighters[0], "knight", Vector2(0, -2), false)
+	w.Army.raise(w, w.fighters[0], "iris", Vector2(0, -2), false)
 	var b: Dictionary = w.beasts[0]
 	b.act = "guard"
 	b.face = 1
 	w._hurt_beast(b, 10.0, -1)
-	check(b.hp == b.full and b.act == "counter", "a guarding knight answers a blow from the front")
+	check(b.hp == b.full and b.act == "counter", "a guarding Iris answers a blow from the front")
 	b.act = "guard"
 	w._hurt_beast(b, 10.0, 1)
 	check(b.hp < b.full, "but not one from behind")
+
+	w = _versus("jino", "warrior", 2, 1, 600.0)
+	f = w.fighters[0]
+	d = w.fighters[1]
+	w.Army.raise(w, f, "lion", Vector2(d.pos.x - 170.0, -2), false)
+	b = w.beasts[0]
+	b.act = "run"
+	b.cd = 0
+	var far: float = d.pos.x - b.pos.x
+	var pinned := 0
+	for i in 70:
+		play(w, 1)
+		pinned = maxi(pinned, d.rooted)
+	check(pinned > 20 and d.slowed > 0 and d.pos.x - b.pos.x < far - 40.0, "Big Lion's whip hauls them in and pins them: %.0f to %.0f" % [far, d.pos.x - b.pos.x])
 
 	# K: through them, two cuts, and one from the other side
 	for gap in [150.0, 420.0]:
@@ -1048,7 +1062,7 @@ func _jino() -> void:
 	f = w.fighters[0]
 	f.umbra = 30.0
 	from = f.pos
-	w.Army.raise(w, f, "giant", from + Vector2(260, 0), false)
+	w.Army.raise(w, f, "lion", from + Vector2(260, 0), false)
 	w.beasts[0].act = "run"
 	play(w, 9, {"k": true, "x": 1})
 	check(f.pos.x - from.x > 200.0 and w.beasts[0].pos.x < f.pos.x - 200.0 and f.umbra == 20.0, "changes places with a soldier for 10")
@@ -1135,7 +1149,7 @@ func _jino() -> void:
 	f = w.fighters[0]
 	d = w.fighters[1]
 	f.meter = 100.0
-	w.Army.raise(w, f, "knight", Vector2(-200, -2), false)
+	w.Army.raise(w, f, "iris", Vector2(-200, -2), false)
 	play(w, 45, {"j": true, "k": true})
 	check(w.nights.size() == 1 and f.reign > 0 and f.umbra >= 30.0, "the night begins")
 	var most := 0

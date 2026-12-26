@@ -31,7 +31,7 @@ const LOOKS := {
 	"convict": {"head": "outlaw", "skin": "dcb49a", "dark": "2b2a33", "trim": "c8a050", "weapon": "", "chains": true, "outcast": true, "wide": 9.0},
 	"ronin": {"head": "cursed", "skin": "eab38c", "dark": "17141c", "trim": "17141c", "weapon": "", "gi": true, "wide": 8.6},
 	"monk": {"head": "blindfold", "skin": "f2cdb0", "dark": "1f1d30", "trim": "65dfff", "weapon": "", "coat": true, "gozo": true, "wide": 8.2},
-	"plain": {"head": "plain", "skin": "aeb4c4", "dark": "3a4054", "trim": "7c86a0", "weapon": "daggers", "wide": 7.6},  # stands in until Sun Jino's own look is settled
+	"hunter": {"head": "hunter", "skin": "f0c6a4", "dark": "1b1b23", "trim": "c89a48", "weapon": "daggers", "hunter": true, "wide": 7.8},
 	"freed": {"head": "blindfold", "skin": "f2cdb0", "dark": "17161d", "trim": "65dfff", "weapon": "", "tee": true, "gozo": true, "wide": 8.4},
 }
 
@@ -141,6 +141,7 @@ func stand(clock: float, p_flip: float) -> void:
 		"blindfold":  # one arm at his side, two fingers up
 			now.merge({"ul": 52.0, "fl": 158.0, "lean": -3.0}, true)
 		"cursed": now.merge({"ur": -28.0, "fr": 2.0, "ul": 84.0, "fl": 172.0, "lean": 0.0}, true)
+		"hunter": now.merge({"ur": -44.0, "fr": -30.0, "wp": 8.0, "ul": 16.0, "fl": 24.0, "lean": 0.0, "nod": 3.0}, true)
 		"outlaw": now.merge({"ur": -30.0, "fr": 0.0, "ul": 30.0, "fl": 6.0, "nod": 6.0}, true)
 	stage_y = true
 	_breathe(now, clock, 0.0)
@@ -594,7 +595,9 @@ func _paint() -> void:
 		_cape(neck, root)
 	if look.has("outcast"):
 		_tails(neck, root)
-	var in_front: bool = look.has("gozo") and now.ul > -12.0  # his chest faces us, so both arms hang before it
+	if look.has("hunter"):
+		_long_tails(neck, root)
+	var in_front: bool = (look.has("gozo") or look.has("hunter")) and now.ul > -12.0  # his chest faces us, so both arms hang before it
 	_leg("l", root + Vector2(HIP * flip, 0), true)
 	if not look.get("shield", false) and not praying and not in_front:
 		_arm("l", neck + _shoulder("l"), true)
@@ -642,8 +645,15 @@ func _leg(s: String, hip: Vector2, far: bool) -> void:
 	if not look.has("coat") and not look.has("gi") and not look.has("tee"):
 		var way := 1.0 if flip >= 0 else -1.0
 		var boot := Color(look.dark).darkened(0.35)
+		if look.has("hunter"):
+			boot = Color("2f3a5c").darkened(0.2 if far else 0.0)
 		_fill([foot + Vector2(-4 * way, -4), foot + Vector2(3.4 * way, -4), foot + Vector2(3.6 * way + 3 * toe, -1.4), foot + Vector2(3.4 * way + 6 * toe, 0.6), foot + Vector2(3.4 * way + 6 * toe, 3), foot + Vector2(-4 * way, 3)], boot, 1.4)
-		_c.draw_line(foot + Vector2(-3.4 * way, -3), foot + Vector2(3 * way, -3), boot.lightened(0.3), 1.2)
+		if look.has("hunter"):  # canvas shoes: grey toe, pale laces, white sole
+			_fill([foot + Vector2(3.2 * way + 2.4 * toe, -1.6), foot + Vector2(3.4 * way + 6 * toe, 0.6), foot + Vector2(3.4 * way + 6 * toe, 2), foot + Vector2(3 * way + 2 * toe, 2)], Color("8a90a0"), 0.0)
+			_c.draw_line(foot + Vector2(1.4 * way, -2.6), foot + Vector2(3.2 * way + 2 * toe, -0.8), Color("d4d8e2"), 1.4)
+			_c.draw_line(foot + Vector2(-4 * way, 2.6), foot + Vector2(3.4 * way + 6 * toe, 2.6), Color("f0f0ec"), 1.7)
+		else:
+			_c.draw_line(foot + Vector2(-3.4 * way, -3), foot + Vector2(3 * way, -3), boot.lightened(0.3), 1.2)
 	if look.has("gi") or look.has("tee"):
 		_wide_trousers(hip, knee, foot, toe, far)
 	if look.has("outcast"):  # fur round the top of the boot
@@ -816,6 +826,8 @@ func _arm(s: String, shoulder: Vector2, far: bool) -> void:
 	var sleeve := tint.darkened(0.3 if far else 0.05)
 	if look.has("coat"):
 		sleeve = _navy().darkened(0.25) if far else _navy().lightened(0.05)
+	if look.has("hunter"):
+		sleeve = _hood_blue().darkened(0.25 if far else 0.0)
 	if look.has("gi") or look.has("outcast") or look.has("tee"):  # bare arms
 		sleeve = Color(look.skin).darkened(0.18 if far else 0.0)
 	if lv == 3:
@@ -846,6 +858,11 @@ func _arm(s: String, shoulder: Vector2, far: bool) -> void:
 	else:
 		var skin := Color(look.skin).darkened(0.2 if far else 0.0)
 		_bone(elbow, hand, 5.0, skin)
+		if look.has("hunter"):  # the sleeve pushed up in folds
+			_bone(elbow, elbow.lerp(hand, 0.24), 6.4, sleeve)
+			var fold := (hand - elbow).orthogonal().normalized() * 3.4
+			for k in [0.06, 0.34]:
+				_c.draw_line(elbow.lerp(hand, k) - fold, elbow.lerp(hand, k) + fold, sleeve.darkened(0.4), 1.1)
 		var d := (hand - elbow).normalized()  # a fist, wider than the wrist
 		_c.draw_circle(hand + d, 5.2, INK)
 		_c.draw_circle(hand + d, 3.8, skin)
@@ -1035,13 +1052,15 @@ func _torso(root: Vector2, neck: Vector2, up: Vector2) -> void:
 		_gi(root, chest, up, n, w)
 	elif look.has("outcast"):
 		_bare_chest(root, chest, up, n, w)
+	elif look.has("hunter"):
+		_open_coat(root, chest, up, n, w)
 	elif look.get("robe", false):
 		var low: Vector2 = root - up * 13.0
 		_fill([chest - n * w, chest + n * w, root + n * w * 0.8, low + n * (w + 4) - Vector2(sway * 0.08 * flip, 0), low - n * (w + 4) - Vector2(sway * 0.12 * flip, 0), root - n * w * 0.8], tint)
 		_c.draw_line(low - n * (w + 2), low + n * (w + 2), Color(look.trim), 2.0)
 	else:
 		_fill([chest - n * w, chest + n * w, root + n * w * 0.7, root - up * 4 + n * w * 0.8, root - up * 4 - n * w * 0.8, root - n * w * 0.7], tint)
-	if not (look.has("coat") or look.has("gi") or look.has("outcast") or look.has("tee")):  # an open collar, a belt and a buckle
+	if not (look.has("coat") or look.has("gi") or look.has("outcast") or look.has("tee") or look.has("hunter")):  # an open collar, a belt and a buckle
 		_c.draw_line(chest + n * (w - 2) * signf(flip + 0.01) * -1.0, root - n * (w * 0.6) * signf(flip + 0.01), tint.darkened(0.25), 3.0)
 		_c.draw_line(root - n * w * 0.7, root + n * w * 0.7, Color(look.trim), 3.0)
 		var mid := Vector2(flip * 1.4, 0)
@@ -1121,6 +1140,38 @@ func _tails(neck: Vector2, root: Vector2) -> void:
 		var low: Vector2 = root + Vector2(side * 10.5 - blow * 0.28, 21.0 - absf(blow) * 0.12 + sin(tick_at * 0.09 + side) * 0.8)
 		_fill([neck + Vector2(side * 2.0, 2), neck + Vector2(side * 9.0, 2), root + Vector2(side * 10.0, 0), low + Vector2(side * 2.6, -2.0), low, low + Vector2(-side * 3.0, -3.0), low + Vector2(-side * 5.6, -0.6), root + Vector2(side * 2.0, 0)], c, 1.6)
 		_c.draw_line(root + Vector2(side * 8.0, 0), low + Vector2(side * 0.6, -3.0), c.darkened(0.3), 1.1)
+
+
+## Navy, or shifted by the fighter's own colour in a mirror match.
+func _hood_blue() -> Color:
+	return Color("2b3563").lerp(tint, 0.0 if tint.b > tint.r else 0.4)
+
+
+## The back of a coat down to the calves; one side always catches more wind.
+func _long_tails(neck: Vector2, root: Vector2) -> void:
+	var c := _hood_blue().darkened(0.38)
+	var blow := clampf(sway, -20.0, 60.0) * flip
+	var air := sin(tick_at * 0.08) * 1.2
+	var back := -signf(flip + 0.01)
+	var low := root + Vector2(-blow * 0.34, 21.0 - absf(blow) * 0.14)
+	_fill([neck + Vector2(-8, 2), neck + Vector2(8, 2), root + Vector2(9, 0), low + Vector2(9 + (7.0 + air if back > 0 else 0.0), -1), low + Vector2(4, 1.6), low + Vector2(0, -3), low + Vector2(-4, 1.6), low + Vector2(-9 - (7.0 + air if back < 0 else 0.0), -1), root + Vector2(-9, 0)], c, 1.6)
+
+
+## A white shirt under a long coat left open; the fronts hang past the hips.
+func _open_coat(root: Vector2, chest: Vector2, up: Vector2, n: Vector2, w: float) -> void:
+	var c := _hood_blue()
+	var white := Color("f2f3f7")
+	var mid := Vector2(flip * 1.4, 0)
+	_fill([root + n * w * 0.74 + up * 3, root + n * w * 0.78 - up * 4.4, root - n * w * 0.78 - up * 4.4, root - n * w * 0.74 + up * 3], Color(look.dark), 1.4)
+	_fill([chest - n * w * 0.8, chest + n * w * 0.8, root + n * w * 0.74 - up * 0.6, root - n * w * 0.74 - up * 0.6], white, 1.4)
+	_fill([chest - n * 3.4 + mid + up, chest + n * 3.4 + mid + up, chest - up * 2.6 + mid], Color(look.skin).darkened(0.12), 0.8)
+	for k in [[14.0, -3.0, 1.5], [8.5, 0.5, 4.0], [4.0, -4.0, 1.0]]:  # creases
+		_c.draw_line(root + up * k[0] + n * k[1], root + up * (k[0] - 1.6) + n * k[2], Color("b9bfd0"), 1.1)
+	var blow := Vector2(-clampf(sway, -30.0, 60.0) * 0.1 * flip, 0)
+	for side in [-1.0, 1.0]:
+		var edge := [chest + n * side * w * 0.42 + up * 1.4, chest + n * side * (w + 0.8), root + n * side * (w + 0.8), root + n * side * (w + 2.0) - up * 14.0 + blow, root + n * side * w * 0.66 - up * 13.0 + blow, root + n * side * w * 0.56 + up * 5.0]
+		_fill(edge, c if side * flip > 0.0 else c.darkened(0.16), 1.4)
+		_c.draw_line(edge[0] - up * 3.0 + n * side * 0.8, edge[4] + n * side * 0.8 + up * 2.0, c.lightened(0.2), 1.0)
 
 
 ## Bare and scarred under the open coat, a broad belt with a silver knot.
@@ -1254,7 +1305,7 @@ func _head(neck: Vector2, up: Vector2) -> void:
 		return
 	var tilt := deg_to_rad(now.lean * 0.45 + now.nod) * flip
 	var at: Vector2 = neck + up * 3 + Vector2(sin(tilt), -cos(tilt)) * 9.0
-	var scale_head := 0.73 if look.has("gozo") else 1.0
+	var scale_head := 0.73 if look.has("gozo") else 0.82 if look.has("hunter") else 1.0
 	if look.has("gozo"):
 		at += up * -1.6
 	var put := func(x: float, y: float) -> Vector2: return at + Vector2(x * flip, y).rotated(tilt) * scale_head
@@ -1264,7 +1315,12 @@ func _head(neck: Vector2, up: Vector2) -> void:
 	var trim := Color(look.trim)
 	if look.has("outcast"):  # fur over both shoulders, under the chin
 		_fill([neck + Vector2(-13, 4), neck + Vector2(-11.5, -1), neck + Vector2(-9, -2.6), neck + Vector2(-7, -5), neck + Vector2(7, -5), neck + Vector2(9, -2.6), neck + Vector2(11.5, -1), neck + Vector2(13, 4), neck + Vector2(9.6, 3), neck + Vector2(9, 6.4), neck + Vector2(6, 3.4), neck + Vector2(-6, 3.4), neck + Vector2(-9, 6.4), neck + Vector2(-9.6, 3)], Color("3a3742"), 1.3)
-	if look.head != "blindfold":
+	if look.has("hunter"):  # the hood lies folded round the neck
+		var blue := _hood_blue()
+		_fill([neck + Vector2(-9.6, 3), neck + Vector2(-9, -3), neck + Vector2(-5, -6.4), neck + Vector2(5, -6.4), neck + Vector2(9, -3), neck + Vector2(9.6, 3), neck + Vector2(4.6, 3.6), neck + Vector2(3.4, 0.6), neck + Vector2(-3.4, 0.6), neck + Vector2(-4.6, 3.6)], blue.darkened(0.1), 1.3)
+		_c.draw_polyline(PackedVector2Array([neck + Vector2(-7.6, 1.6), neck + Vector2(-6.4, -2.6), neck + Vector2(-3.4, -4.4)]), blue.lightened(0.18), 1.1)
+		_c.draw_line(neck + up * -1.0, at, skin.darkened(0.2), 5.0)
+	elif look.head != "blindfold":
 		_c.draw_circle(at, 11.0, INK)
 		_c.draw_circle(at, 9.0, skin)
 	match look.head:
@@ -1278,8 +1334,24 @@ func _head(neck: Vector2, up: Vector2) -> void:
 				_c.draw_circle(front.call(x * 3.9, 0.2), 1.2, Color("ff5040"))
 			_c.draw_line(front.call(0, 0.4), front.call(0.7 * flip, 3.4), skin.darkened(0.4), 1.2)
 			_c.draw_line(front.call(-3.4, 5.8), front.call(3.4, 5.8), INK, 1.4)
-		"plain":  # no face yet: only where it looks
-			_c.draw_line(front.call(-5, -1), front.call(5, -1), Color(look.dark), 2.0)
+		"hunter":  # short black hair falling over the brow, a calm narrow look
+			var black := Color("16161e")
+			for x in [-1.0, 1.0]:
+				_c.draw_circle(put.call(x * 8.6, 1.4), 2.5, INK)
+				_c.draw_circle(put.call(x * 8.6, 1.4), 1.6, skin.darkened(0.1))
+			_fill([flat.call(-8.4, -6), flat.call(8.4, -6), flat.call(8.0, 3), flat.call(5.0, 8.2), flat.call(0, 10.8), flat.call(-5.0, 8.2), flat.call(-8.0, 3)], skin, 1.0)
+			_fill([put.call(-8.0, -5), put.call(-5.4, -3), put.call(-4.0, 8.4), put.call(-7.6, 3)], skin.darkened(0.14), 0.0)
+			for x in [-1.0, 1.0]:
+				_c.draw_line(front.call(x * 1.6, -2.2), front.call(x * 5.8, -3.0), black, 1.5)
+				_c.draw_line(front.call(x * 1.8, 0.3), front.call(x * 5.4, -0.2), Color("fbf6f2"), 2.0)
+				_c.draw_line(front.call(x * 1.7, -0.7), front.call(x * 5.6, -1.2), black, 1.1)
+				_c.draw_circle(front.call(x * 3.6, 0.1), 1.25, Shade.VIOLET if shine > 0.0 else Color("3a2a26"))  # they light up at full power
+			_c.draw_line(front.call(0.2, 1.6), front.call(0.8 * flip, 3.8), skin.darkened(0.3), 1.0)
+			_c.draw_line(front.call(-2.0, 6.4), front.call(2.2, 6.2), Color("8a4a44"), 1.2)
+			_fill([flat.call(-9.4, 1.6), flat.call(-11.2, -4), flat.call(-9.8, -9), flat.call(-6.4, -12.6), flat.call(-5.6, -14.6), flat.call(-1.6, -13.8), flat.call(2.2, -15.4), flat.call(5.6, -13.0), flat.call(9.6, -10.6), flat.call(11.4, -5), flat.call(9.4, 1.6), flat.call(8.4, -3),
+				front.call(5.0, -2.2), front.call(4.2, -5.4), front.call(1.8, -1.6), front.call(0.6, -5.4), front.call(-2.2, -1.8), front.call(-3.4, -5.2), front.call(-6.0, -2.4), flat.call(-8.4, -3.4)], black, 1.0)
+			_c.draw_polyline(PackedVector2Array([put.call(6.4, -10.6), put.call(2.8, -12.2), put.call(-1.0, -11.4)]), Color("4a5070"), 1.4)
+			_c.draw_line(front.call(2.4, -9.0), front.call(3.6, -5.4), Color("3a3e58"), 1.0)
 		"blindfold":  # white hair standing up, a black cloth over the eyes, the chin down in a high collar
 			_blindfold(put, front)
 		"cursed":  # short black hair on end, black marks over the brow, cheeks, nose and jaw

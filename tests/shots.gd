@@ -868,14 +868,14 @@ func _jino() -> void:
 			"sky":
 				f.pos.y = -150.0
 				f.grounded = false
-			"soldier": w.Army.raise(w, f, "knight", Vector2(120, -2), false)
+			"soldier": w.Army.raise(w, f, "iris", Vector2(120, -2), false)
 			"limb":
 				w.fighters[1].lost.arm_l = true
 				w.shed(w.fighters[1], "arm_l", -1)
 				w.items[0].pos = f.pos + Vector2(150, -8)
 			"echo": w.echo(f.pos + Vector2(110, 0))
 			"army":
-				for k in ["knight", "hound", "giant", "wyvern"]:
+				for k in ["iris", "ant", "lion"]:
 					w.Army.raise(w, f, k, f.pos + Vector2(w.beasts.size() * 60.0, -2), false)
 			"torn":
 				f.lost.arm_l = true

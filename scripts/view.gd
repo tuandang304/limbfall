@@ -685,9 +685,9 @@ func _draw() -> void:
 	for p in fx:
 		if p.kind in BEHIND:
 			_effect(p)
-	for big in [true, false]:  # soldiers stand behind the fighters, the giant behind them all
+	for big in [true, false]:  # soldiers stand behind the fighters, Big Lion behind them all
 		for b in world.beasts:
-			if b.has("rank") and (b.kind == "giant") == big:
+			if b.has("rank") and (b.kind == "lion") == big:
 				Shade.soldier(self, b, b.pos + b.vel * (a - 1.0), tint(b.owner), clock + a)
 	var order: Array = world.fighters.duplicate()
 	order.sort_custom(func(d, c): return d.held_by >= 0 and c.held_by < 0)  # the carried lies behind the carrier's head
@@ -735,7 +735,7 @@ func _draw() -> void:
 	draw_texture_rect(shade, Rect2(0, 0, 1280, 720), false)
 	var to := _screen()
 	for b in world.beasts:  # each has its own life
-		var p: Vector2 = to * (b.pos + b.vel * (a - 1.0) + Vector2(0, {"arito": -100, "knight": -96, "hound": -62, "giant": -132, "wyvern": -72}.get(b.kind, -134)))
+		var p: Vector2 = to * (b.pos + b.vel * (a - 1.0) + Vector2(0, {"arito": -100, "iris": -112, "ant": -112, "lion": -134}.get(b.kind, -134)))
 		if b.has("rank"):  # many of them: a thin bar, and none for those only lent
 			if not b.temp:
 				draw_rect(Rect2(p.x - 22, p.y, 44, 6), INK)

@@ -208,7 +208,7 @@ func _hurt_beast(b: Dictionary, dmg: float, dir: int, kb := 3.0, by := "", learn
 		dmg *= fighters[b.owner].boon.soldier_taken if fighters[b.owner].reign > 0 else 1.0
 	b.hp -= dmg
 	b.flash = 8
-	if b.kind in ["arito", "hound", "knight", "wyvern"] or kb >= (6.0 if b.kind == "maho" else 8.0):  # only a heavy blow moves the guard
+	if b.kind in ["arito", "iris", "ant"] or kb >= (6.0 if b.kind == "maho" else 8.0):  # only a heavy blow moves the guard
 		b.vel = Vector2(dir * (2.0 + kb * (0.8 if b.kind == "arito" else 0.4)), -3.0)
 		b.act = "reel"
 		b.st = 0
@@ -425,7 +425,7 @@ func _into_beasts(s: Dictionary, box: Rect2) -> bool:
 			return true
 		s.hits.append(-b.n)
 		_hurt_beast(b, s.move.dmg * s.power, s.face, s.move.kb, s.id)
-		if s.kind != "boom" and not _stays(s) and (b.kind in ["maho", "giant"] or not s.pierce):
+		if s.kind != "boom" and not _stays(s) and (b.kind == "maho" or not s.pierce):
 			return true
 	return false
 
@@ -815,7 +815,7 @@ func _step_nights() -> void:
 			if n.age != int(v.at):
 				continue
 			for i in v.units.size():
-				Army.raise(self, f, v.units[i], Vector2(at.x + (250.0 + i / 2 * 60.0) * (1 if i % 2 == 0 else -1), -180.0 if v.units[i] == "wyvern" else -2.0), true)
+				Army.raise(self, f, v.units[i], Vector2(at.x + (250.0 + i / 2 * 60.0) * (1 if i % 2 == 0 else -1), -2.0), true)
 			for i in int(v.get("pillars", 0)):
 				_pillar(f, row.pillar, clampf(at.x + (i - (v.pillars - 1) / 2.0) * row.pillar.apart, 20.0 - t.stage.half_width, t.stage.half_width - 20.0))
 		var left: int = n.age - int(row["for"])

@@ -5,7 +5,7 @@
 
 **Hypothesis:** hurting and cutting off limbs makes a platform fighter more interesting than knockback alone, and fighters who mix one or two classes feel different enough to pick between.
 
-**Status:** in progress. Built and tested by machine; twenty-second build.
+**Status:** in progress. Built and tested by machine; twenty-third build.
 
 ## Run
 
@@ -119,5 +119,7 @@ Twentieth build (2026-12-26), by machine only: Maho hunts by himself instead of 
 Twenty-first build (2026-12-26), by machine only: a clearer fight panel (bigger text; every move says READY, LOCKED or its seconds), tidier menus, a deeper stage. The panels are redrawn only when something in them changes; over 49,525 unchanged frames of CPU fights none showed an old value. One picture takes 4.6 ms instead of 5.4 (99th percentile 10.7 instead of 13.2) with 484 draw calls instead of 655. Bodies nobody sees are no longer drawn, and a damaged settings file no longer stops the game. Rules untouched.
 
 Twenty-second build (2026-12-26), by machine only: Sun Jino added after the owner's design in 19 parts: two daggers, a bar of shadow energy won by fighting, four kinds of soldier with their own life and mind (`scripts/army.gd`), shadows left where limbs and beasts fall, a swap with a soldier, a pull, a dance of nine cuts, and a super of three waves and one marked blow. Drawn by `scripts/shade.gd`. His body is a plain stand-in (look `plain` in `scripts/rig.gd`): his looks are not decided. The first numbers won every CPU match against Valen, Gozo and Sylos; now he takes 17 of 24 when listed first and 15 of 24 when listed second. Without soldiers he won 7 of 18. Pictures of every move: `-s tests/shots.gd -- <folder> jino`.
+
+Twenty-third build (2026-12-26), by machine only: Sun Jino drawn after the owner's picture (look `hunter`: long navy hooded coat, white shirt, saw-toothed red daggers). His army is now three: Iris (quick swordsman who guards and answers), Ant (claws, leaps, three rakes) and Big Lion (slow; a whip that hauls in, pins and slows, and a wide sweep). Knight, hound, giant and wyvern are gone. Two soldiers at the first light, three at the second. CPU against CPU he takes 35 of 48 from Valen, Gozo and Sylos, and 0 of 16 from Sukana.
 
 Measure it: `godot --path . -s tests/bench.gd`. A fight with sound as a video: as above, with `reel` in place of `demo`.

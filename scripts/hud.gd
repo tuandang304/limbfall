@@ -582,7 +582,7 @@ func _moves(f, r: Rect2) -> void:
 		elif m.has("rule"):
 			info = "pulls a rival or a limb; in the air lifts you"
 		elif m.has("muster"):
-			info = "a soldier for 15 to 35 shadow, half on a remnant"
+			info = "Iris, Ant, Big Lion: 20 to 35 shadow"
 		elif m.has("night"):
 			info = "three waves, a marked blow, 10 s of strength"
 		elif m.has("sever"):

@@ -2,10 +2,10 @@
 # Question: is crippling limbs, then knocking someone off the stage, fun?
 # Date: 2026-12-26
 extends RefCounted
-## Sun Jino's soldiers: which one comes next, and how each of the four thinks. They live in world.beasts,
+## Sun Jino's soldiers: which one comes next, and how each of the three thinks. They live in world.beasts,
 ## so every blow, shot and space already reaches them. Rules only, no drawing.
 
-const SIZE := {"knight": Vector2(40, 74), "hound": Vector2(54, 38), "giant": Vector2(74, 106), "wyvern": Vector2(64, 36)}
+const SIZE := {"iris": Vector2(40, 84), "ant": Vector2(44, 88), "lion": Vector2(52, 98)}
 
 
 static func box(b: Dictionary) -> Rect2:
@@ -97,9 +97,9 @@ static func _front(b: Dictionary, wide: float, top: float, tall: float) -> Rect2
 	return Rect2(b.pos + Vector2(-8.0 if b.face > 0 else 8.0 - wide, top), Vector2(wide, tall))
 
 
-## A knight with the shield up takes a blow from the front and answers it. Returns true if it did.
+## Iris with his sword up takes a blow from the front and answers it. Returns true if it did.
 static func parries(b: Dictionary, dir: int) -> bool:
-	if b.kind != "knight" or b.act != "guard" or dir * b.face > 0:
+	if b.kind != "iris" or b.act != "guard" or dir * b.face > 0:
 		return false
 	b.act = "counter"
 	b.st = 0
@@ -128,8 +128,6 @@ static func step(w, b: Dictionary) -> void:
 			if mark == null:
 				b.act = "run"
 			else:
-				if b.kind == "wyvern":
-					b.vel = b.vel.lerp((mark + Vector2(0, -130) - b.pos).limit_length(10.0), 0.2)
 				want = clampf((mark.x - b.pos.x) * 0.2, -8.0, 8.0) if b.st > 12 else 0.0
 				if absf(want) > 0.5:
 					b.face = 1 if want > 0.0 else -1
@@ -137,16 +135,12 @@ static func step(w, b: Dictionary) -> void:
 			if foe == null:
 				b.act = "run"
 			else:
-				want = {"knight": _knight, "hound": _hound, "giant": _giant, "wyvern": _wyvern}[b.kind].call(w, b, f, foe)
-	if b.kind == "wyvern":
-		if b.act in ["reel", "rise"]:
-			b.vel = b.vel * 0.9 + Vector2(0, -0.12 if b.act == "rise" else 0.05)
-		b.pos += b.vel
-		return
+				want = {"iris": _iris, "ant": _ant, "lion": _lion}[b.kind].call(w, b, f, foe)
 	_walk(w, b, want, foe)
 
 
-static func _knight(w, b: Dictionary, f, foe) -> float:
+## The quick one: three cuts, a lunge, and a guard that answers.
+static func _iris(w, b: Dictionary, f, foe) -> float:
 	var to: Vector2 = foe.pos - b.pos
 	match b.act:
 		"slash":
@@ -190,7 +184,8 @@ static func _knight(w, b: Dictionary, f, foe) -> float:
 	return signf(to.x) * b.row.speed * (1.3 if close else 1.0) if absf(to.x) > 46.0 else 0.0
 
 
-static func _hound(w, b: Dictionary, _f, foe) -> float:
+## Claws: goes round to the back, leaps at whoever flies or runs, rakes three times.
+static func _ant(w, b: Dictionary, _f, foe) -> float:
 	var to: Vector2 = foe.pos - b.pos
 	match b.act:
 		"crouch":
@@ -211,9 +206,9 @@ static func _hound(w, b: Dictionary, _f, foe) -> float:
 					_rest(w, b)
 			return b.vel.x
 		"rake":
-			if b.st in [16, 26]:
-				_hit(w, b, foe, _front(b, 66, -44, 44), "claw")
-			if b.act == "rake" and b.st > 40:
+			if b.st in [16, 26, 36]:
+				_hit(w, b, foe, _front(b, 70, -76, 70), "claw")
+			if b.act == "rake" and b.st > 52:
 				_rest(w, b)
 			return b.face * 1.5
 	_look(b, to)
@@ -225,64 +220,32 @@ static func _hound(w, b: Dictionary, _f, foe) -> float:
 	return signf(goal - b.pos.x) * b.row.speed * (1.25 if fleeing else 1.0) if absf(goal - b.pos.x) > 14.0 else 0.0
 
 
-static func _giant(w, b: Dictionary, f, foe) -> float:
+## Big Lion: slow, and hard to get away from. The whip drags them in and pins them; what is close gets the sweep.
+static func _lion(w, b: Dictionary, f, foe) -> float:
 	var to: Vector2 = foe.pos - b.pos
-	if b.act == "slam":
-		if b.st == int(b.row.windup):
-			w.event("beast_slam", {"pos": b.pos + Vector2(b.face * 40, 0), "shadow": true})
-			_hit(w, b, foe, Rect2(b.pos + Vector2(-b.row.reach, -46), Vector2(b.row.reach * 2.0, 50)), "slam")
-		if b.act == "slam" and b.st > b.row.windup + 32:
-			_rest(w, b)
-		return 0.0
-	_look(b, to)
-	if b.grounded and _may(w, b, foe) and absf(to.x) < b.row.reach - 14.0 and absf(to.y) < 44.0:
-		_begin(w, b, "slam", foe)
-		return 0.0
-	var goal: float = foe.pos.x
-	if f.state == "mend" or foe.pos.distance_to(f.pos) < 300.0:  # stands between the two
-		goal = f.pos.x + clampf((foe.pos.x - f.pos.x) * 0.5, -90.0, 90.0)
-	return signf(goal - b.pos.x) * b.row.speed * (1.7 if f.state == "mend" else 1.0) if absf(goal - b.pos.x) > 10.0 else 0.0
-
-
-static func _wyvern(w, b: Dictionary, _f, foe) -> float:
-	var to: Vector2 = foe.pos + Vector2(0, -36) - b.pos
 	match b.act:
-		"dive":
-			if b.st < 18:
-				b.vel = b.vel.lerp(Vector2(-b.face * 1.5, -2.0), 0.2)
-				b.aim = to.normalized()
-			elif b.st < 46:
-				b.vel = b.aim * 11.5
-				if not b.bit:
-					b.bit = _hit(w, b, foe, box(b).grow(6), "dive")
-				if b.act == "dive" and (b.bit or b.pos.y > -8.0 and absf(b.pos.x) < w.t.stage.half_width):
-					_rest(w, b)
-			elif b.act == "dive":
+		"lash":
+			if b.st >= b.row.windup and b.st < b.row.windup + 5 and not b.bit:
+				b.bit = _hit(w, b, foe, _front(b, b.row.reach, -76, 62), "lash")
+				if b.bit and b.act == "lash" and foe.state == "hitstun":  # hauled in, not thrown away
+					foe.vel = Vector2(clampf(-to.x * 0.07, -11.0, 11.0), -3.0)
+			if b.act == "lash" and b.st > b.row.windup + 34:
 				_rest(w, b)
 			return 0.0
-		"breath":
-			b.vel *= 0.86
-			if b.st >= 26 and b.st < 62 and b.st % 12 == 2:
-				var from: Vector2 = b.pos + Vector2(b.face * 28, -16)
-				var way: Vector2 = breath_way(b)
-				var mid: Vector2 = foe.pos + Vector2(0, -30)
-				if Geometry2D.get_closest_point_to_segment(mid, from, from + way * b.row.length).distance_to(mid) < 36.0:
-					_hit(w, b, foe, foe.hurtbox(), "flame")
-			if b.act == "breath" and b.st > 76:
+		"sweep":
+			if b.st == 34:
+				_hit(w, b, foe, _front(b, 104, -84, 80), "sweep")
+			if b.act == "sweep" and b.st > 72:
 				_rest(w, b)
 			return 0.0
 	_look(b, to)
-	var side := -1.0 if to.x > 0.0 else 1.0
-	var perch := Vector2(foe.pos.x + side * 135.0, clampf(foe.pos.y - 165.0, -420.0, -130.0) + sin(b.age * 0.05) * 10.0)
-	b.vel = b.vel.lerp(((perch - b.pos) * 0.06).limit_length(b.row.speed), 0.12)
-	if b.pos.distance_to(perch) < 70.0 and _may(w, b, foe):
-		_begin(w, b, "dive" if not foe.grounded or b.turns % 2 == 0 else "breath", foe)
-	return 0.0
-
-
-## Slanting down to the ground in front.
-static func breath_way(b: Dictionary) -> Vector2:
-	return Vector2(b.face * 0.7, 0.72).normalized()
+	if b.grounded and _may(w, b, foe) and absf(to.y) < 60.0 and absf(to.x) < b.row.reach - 16.0:
+		_begin(w, b, "sweep" if absf(to.x) < 78.0 else "lash", foe)
+		return 0.0
+	var goal: float = foe.pos.x - signf(to.x) * 120.0
+	if f.state == "mend":  # stands between the two while his master heals
+		goal = f.pos.x + clampf((foe.pos.x - f.pos.x) * 0.5, -90.0, 90.0)
+	return signf(goal - b.pos.x) * b.row.speed if absf(goal - b.pos.x) > 14.0 else 0.0
 
 
 static func _look(b: Dictionary, to: Vector2) -> void:
@@ -305,7 +268,7 @@ static func _walk(w, b: Dictionary, want: float, foe) -> void:
 	if b.grounded:
 		for o in w.beasts:
 			var gap: float = b.pos.x - o.pos.x
-			if o.n != b.n and o.owner == b.owner and o.kind != "wyvern" and absf(gap) < 38.0 and absf(o.pos.y - b.pos.y) < 30.0:
+			if o.n != b.n and o.owner == b.owner and absf(gap) < 38.0 and absf(o.pos.y - b.pos.y) < 30.0:
 				b.pos.x += (1.3 if gap > 0.0 or gap == 0.0 and b.n > o.n else -1.3)
 	if inside and b.act != "reel":  # only a blow takes one over the edge
 		b.pos.x = clampf(b.pos.x, 10.0 - stage.half_width, stage.half_width - 10.0)

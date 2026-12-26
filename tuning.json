@@ -153,7 +153,7 @@
         "super": {"name": "HIJACK", "needs": "arm", "anim": "cast", "windup": 14, "active": 2, "recover": 14, "dmg": 10, "kb": 1, "angle": 10, "part": "torso", "steal": 720, "hold": 16, "shot": {"kind": "siphon", "aimed": 45, "speed": 19, "life": 21, "w": 40, "h": 44, "y": -46, "x": 30}}
       },
       "peak": {"k": {"boom": {"dmg": 10, "radius": 70}}, "kf": {"cooldown": 300}, "super": {"steal": 960}}},
-    "jino": {"name": "Sun Jino", "title": "The Night Muster", "main": "warrior", "sub": "mage", "sub_moves": [], "look": "plain", "color": "8b5cf6", "run": 5.7, "jump": 10.8, "air_jump": 10.3, "weight": 0.82, "tender": 1.15, "air_speed": 5.0, "fast_fall": false, "note": "Two daggers. Raises an army of shadows.",
+    "jino": {"name": "Sun Jino", "title": "The Night Muster", "main": "warrior", "sub": "mage", "sub_moves": [], "look": "hunter", "color": "8b5cf6", "run": 5.7, "jump": 10.8, "air_jump": 10.3, "weight": 0.82, "tender": 1.25, "air_speed": 5.0, "fast_fall": false, "note": "Two daggers. Raises an army of shadows.",
       "mend": {"name": "SECOND BREATH", "kind": "focus", "needs": "none", "start": 26, "rate": 0.15, "max": 320, "cooldown": 950, "regrow": 0},
       "guard": {"guard_needs": "arm", "guard_max": 62, "guard_drain": 2.0},
       "shade": {"hit": 3, "combo": 5, "broken": 10, "cut": 20, "beast": 15, "life": 30},
@@ -170,22 +170,21 @@
         "k": {"name": "SHADOW ASSAULT", "cooldown": 180, "needs": "arm", "anim": "lance", "windup": 9, "active": 13, "recover": 20, "dmg": 3, "kb": 0.6, "angle": 10, "box": [-14, -66, 62, 60], "part": "torso", "dash": 26, "fuse": "kp", "flurry": {"every": 5, "speed": 24, "spots": [[4, 0]], "last": [52, 0], "cut": {"dmg": 2.5, "kb": 0.4}, "end": {"dmg": 5, "kb": 5.6, "angle": 26, "part": "arm", "sever": "arm"}}},
         "kf": {"name": "SHADOW EXCHANGE", "cooldown": 240, "needs": "none", "anim": "sink", "windup": 6, "active": 2, "recover": 5, "dmg": 0, "kb": 0, "angle": 0, "part": "torso", "swap": {"range": 600, "step": 150, "cost": 10, "safe": 9}},
         "ku": {"name": "RULING FORCE", "cooldown": 360, "needs": "arm", "anim": "grasp", "windup": 9, "active": 4, "recover": 11, "dmg": 3, "kb": 0.5, "angle": 20, "part": "torso", "rule": {"range": 300, "rise": 12.4, "push_reach": 120, "push": {"dmg": 4, "kb": 7.5, "angle": 34, "part": "torso"}}},
-        "kd": {"name": "RISE FROM DARKNESS", "cooldown": 90, "needs": "arm", "anim": "summon", "windup": 20, "active": 4, "recover": 12, "dmg": 0, "kb": 0, "angle": 0, "part": "leg", "muster": {"next": 16, "kinds": ["knight", "hound"]}},
+        "kd": {"name": "RISE FROM DARKNESS", "cooldown": 90, "needs": "arm", "anim": "summon", "windup": 20, "active": 4, "recover": 12, "dmg": 0, "kb": 0, "angle": 0, "part": "leg", "muster": {"next": 16, "kinds": ["iris", "ant"]}},
         "kp": {"name": "DANCE OF DEATH", "cooldown": 540, "cost": 20, "needs": "arm", "anim": "lurk", "windup": 27, "active": 14, "recover": 26, "charge": true, "lurk": 90, "dmg": 3, "kb": 0.5, "angle": 10, "box": [-14, -70, 66, 66], "part": "torso", "dash": 24, "flurry": {"every": 8, "speed": 34, "spots": [[44, 0], [-44, 0], [0, -62], [40, -40], [-40, 0], [-38, -42], [44, -4]], "last": [0, -58], "cut": {"dmg": 1.8, "kb": 0.4}, "end": {"dmg": 8, "kb": 9.5, "angle": 38, "part": "torso", "sever": "any"}}},
         "super": {"name": "ETERNAL NIGHT", "needs": "arm", "anim": "raise", "windup": 36, "active": 2, "recover": 10, "dmg": 0, "kb": 0, "angle": 0, "part": "torso", "night": {"for": 360, "energy": 30, "speed": 1.2, "attack_speed": 1.15, "power": 1.15, "cooldown": {"kf": 0.5, "kd": 0.75}, "soldier_speed": 1.2, "soldier_taken": 0.85,
-          "waves": [{"at": 24, "units": ["knight", "knight"]}, {"at": 170, "units": ["hound"]}],
+          "waves": [{"at": 24, "units": ["iris", "iris"]}, {"at": 170, "units": ["ant"]}],
           "pillar": {"apart": 92, "arm": 50, "wide": 46, "dmg": 6, "kb": 6.4, "angle": 80, "part": "leg"},
           "verdict": {"warn": 50, "radius": 95, "dmg": 16, "kb": 12, "angle": 40, "part": "torso"}}}
       },
-      "peak": {"mend": {"name": "SHADOW REGENERATION", "regrow": 90, "cost": 35, "wound": 60}, "kd": {"muster": {"kinds": ["knight", "hound", "giant", "wyvern"]}},
-        "super": {"night": {"for": 600, "waves": [{"at": 24, "units": ["knight", "knight"]}, {"at": 170, "units": ["hound", "hound", "wyvern"]}, {"at": 330, "units": ["giant"], "pillars": 5}], "verdict": {"dmg": 22, "kb": 14}}}}}
+      "peak": {"mend": {"name": "SHADOW REGENERATION", "regrow": 90, "cost": 35, "wound": 60}, "kd": {"muster": {"kinds": ["iris", "ant", "lion"]}},
+        "super": {"night": {"for": 600, "waves": [{"at": 24, "units": ["iris", "iris"]}, {"at": 170, "units": ["ant", "ant", "ant"]}, {"at": 330, "units": ["lion"], "pillars": 5}], "verdict": {"dmg": 22, "kb": 14}}}}}
   },
   "army": {
-    "gap": 75, "echo_stay": 480, "echo_reach": 300, "echo_share": 0.5,
-    "knight": {"price": 20, "hp": 28, "speed": 3.3, "every": 115, "rise": 34, "guard_every": 170, "cut": {"dmg": 2, "kb": 1.4, "angle": 20, "part": "torso"}, "finish": {"dmg": 4, "kb": 5, "angle": 32, "part": "torso"}, "lunge": {"dmg": 4, "kb": 3.4, "angle": 24, "part": "arm"}, "counter": {"dmg": 4, "kb": 4.6, "angle": 30, "part": "arm"}},
-    "hound": {"price": 15, "hp": 15, "speed": 5.6, "every": 140, "rise": 24, "bite": {"dmg": 3, "kb": 2.4, "angle": 30, "part": "leg"}, "claw": {"dmg": 2, "kb": 1.6, "angle": 20, "part": "leg"}},
-    "giant": {"price": 35, "hp": 60, "speed": 1.6, "every": 230, "rise": 50, "windup": 40, "reach": 112, "slam": {"dmg": 6, "kb": 6.5, "angle": 58, "part": "leg"}},
-    "wyvern": {"price": 25, "hp": 16, "speed": 5.0, "every": 200, "rise": 34, "length": 200, "dive": {"dmg": 4, "kb": 3.6, "angle": 40, "part": "head"}, "flame": {"dmg": 1.5, "kb": 1.0, "angle": 15, "part": "torso"}}
+    "gap": 100, "echo_stay": 480, "echo_reach": 300, "echo_share": 0.5,
+    "iris": {"name": "IRIS", "price": 20, "hp": 28, "speed": 3.3, "every": 115, "rise": 34, "guard_every": 170, "cut": {"dmg": 2, "kb": 1.4, "angle": 20, "part": "torso"}, "finish": {"dmg": 4, "kb": 5, "angle": 32, "part": "torso"}, "lunge": {"dmg": 4, "kb": 3.4, "angle": 24, "part": "arm"}, "counter": {"dmg": 4, "kb": 4.6, "angle": 30, "part": "arm"}},
+    "ant": {"name": "ANT", "price": 20, "hp": 20, "speed": 5.2, "every": 150, "rise": 28, "bite": {"dmg": 3, "kb": 2.6, "angle": 34, "part": "torso"}, "claw": {"dmg": 2, "kb": 1.4, "angle": 20, "part": "arm"}},
+    "lion": {"name": "BIG LION", "price": 35, "hp": 52, "speed": 1.9, "every": 240, "rise": 46, "windup": 26, "reach": 205, "lash": {"dmg": 3, "kb": 2, "angle": 25, "part": "leg", "root": 32, "slow": {"for": 75, "share": 0.6}}, "sweep": {"dmg": 5, "kb": 5.5, "angle": 40, "part": "torso"}}
   },
   "classes": {
     "warrior": {

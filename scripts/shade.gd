@@ -2,7 +2,7 @@
 # Question: is crippling limbs, then knocking someone off the stage, fun?
 # Date: 2026-12-26
 extends RefCounted
-## Everything made of shadow: the four soldiers, blades, echoes, doors and the great night. Only draws.
+## Everything made of shadow: the three soldiers, blades, echoes, doors and the great night. Only draws.
 
 const Shape := preload("res://scripts/shape.gd")
 const Blades := preload("res://scripts/blades.gd")
@@ -14,6 +14,9 @@ const PALE := Color("b794ff")
 const BLUE := Color("2563eb")
 const CYAN := Color("67e8ff")
 const FLASH := Color("f3e8ff")
+const STEEL := Color("58c8ee")
+const PLUME := Color("c2402c")
+const ROSE := Color("f07cf0")
 const PAL := [DARK, VIOLET, FLASH]
 
 
@@ -44,10 +47,9 @@ static func soldier(ci: CanvasItem, b: Dictionary, p: Vector2, tint: Color, cloc
 		var t := fposmod(clock * 0.02 + i * 0.37 + b.n * 0.21, 1.0)
 		ci.draw_circle(p + Vector2(sin(i * 2.4 + b.n) * 18.0, -14.0 - t * 62.0 * up), 3.4 * (1.0 - t), Color(DARK, 0.8 * (1.0 - t)))
 	match b.kind:
-		"knight": _knight(ci, b, put, fill, edge, clock)
-		"hound": _hound(ci, b, put, fill, edge, clock)
-		"giant": _giant(ci, b, put, fill, edge, clock)
-		"wyvern": _wyvern(ci, b, put, fill, edge, clock)
+		"iris": _iris(ci, b, put, fill, STEEL.lerp(edge, 0.3), clock)
+		"ant": _ant(ci, b, put, fill, edge, clock)
+		"lion": _lion(ci, b, put, fill, ROSE.lerp(edge, 0.3), clock)
 
 
 static func pool(ci: CanvasItem, p: Vector2, r: float, clock: float) -> void:
@@ -60,144 +62,228 @@ static func pool(ci: CanvasItem, p: Vector2, r: float, clock: float) -> void:
 		ci.draw_colored_polygon(pts, Color(ring[1], 0.9))
 
 
-## A lean swordsman with a long narrow helm and half a cloak.
-static func _knight(ci: CanvasItem, b: Dictionary, put: Callable, fill: Color, edge: Color, clock: float) -> void:
-	var walk: float = sin(b.age * 0.26) * minf(1.0, absf(b.vel.x) / 2.0) * 9.0
-	var sword := 2.5   # angle of the blade: 0 = ahead, up is negative
-	var lean := 3.0
+static func _lines(ci: CanvasItem, put: Callable, rows: Array, c: Color, w := 1.6) -> void:
+	for r in rows:
+		ci.draw_polyline(PackedVector2Array(put.call(r)), c, w)
+
+
+## Black plate with ice-blue seams, a horned visor, a long red plume, a torn cloak and a sword as broad as his arm.
+static func _iris(ci: CanvasItem, b: Dictionary, put: Callable, fill: Color, edge: Color, clock: float) -> void:
+	var walk: float = sin(b.age * 0.26) * minf(1.0, absf(b.vel.x) / 2.0) * 10.0
+	var sword := 1.35   # angle of the blade: 0 = ahead, up is negative
+	var l := 0.0        # how far the body leans in
+	var hand := Vector2(15, -46)
 	match b.act:
 		"slash":
 			var n := 0 if b.st < 20 else 1 if b.st < 38 else 2
 			var u := smoothstep(0.0, 1.0, (b.st - [6, 24, 40][n]) / 9.0)
 			sword = [lerpf(-2.2, 0.7, u), lerpf(0.9, -1.2, u), lerpf(-2.6, 0.5, u)][n]
-			lean = 8.0 * u
+			l = 8.0 * u
+			hand = Vector2(20, -50)
 		"lunge":
 			sword = 0.0
-			lean = 14.0 if b.st > 15 else -6.0
-		"guard": sword = -1.45
+			l = 14.0 if b.st > 15 else -6.0
+			hand = Vector2(26 if b.st > 15 else 4, -48)
+		"guard":
+			sword = -1.5
+			hand = Vector2(22, -30)
 		"counter":
 			sword = lerpf(-1.6, 0.8, smoothstep(4.0, 10.0, b.st))
-			lean = 9.0
-		"reel": lean = -9.0
-	var hand := Vector2(16.0 + lean * 0.6, -42.0) if b.act != "run" else Vector2(12, -34)
-	var blow := sin(clock * 0.1 + b.n) * 3.0 - absf(b.vel.x) * 2.0
-	var tip := hand + Vector2.from_angle(sword) * (56.0 if b.act != "run" else 44.0)
+			l = 9.0
+			hand = Vector2(22, -50)
+		"reel": l = -9.0
+	var blow := sin(clock * 0.09 + b.n) * 3.0 - absf(b.vel.x) * 2.4
+	var h := l * 1.1
+	# cloak and plume behind him
+	_body(ci, [[put.call([[-8 + l, -66], [8 + l, -66], [6, -30], [1 + blow * 0.3, -8], [-5 + blow * 0.5, -14], [-9 + blow * 0.7, -4], [-14 + blow * 0.8, -13], [-21 + blow, -7], [-18 + blow * 0.6, -34]]), 0.0]], VOID, edge.darkened(0.6))
+	var hair := []
+	for side in [[[-1, -84], [-10, -97], [-22, -92], [-30, -76]], [[-33, -56], [-31, -42], [-27, -57], [-22, -74], [-14, -84], [-4, -80]]]:
+		for v in side:
+			var k := clampf((-v[0]) / 32.0, 0.0, 1.0)
+			hair.append([v[0] + h + blow * k, v[1] + sin(clock * 0.12 + k * 3.0) * 2.0 * k])
+	Shape.fill(ci, PackedVector2Array(put.call(hair)), PLUME if b.flash <= 4 else FLASH, 3.0, VOID)
+	_lines(ci, put, [[[-6 + h, -89], [-17 + h + blow * 0.5, -87], [-27 + h + blow * 0.8, -66]]], PLUME.lightened(0.3))
 	_body(ci, [
-		[put.call([[-3 + lean * 0.5, -58], [-20 + blow, -14], [-9 + blow * 0.5, -18], [2, -30]]), 0.0],
-		[put.call([[-3, -28], [-5 - walk * 0.6, -14], [-6 - walk, -2]]), 7.0],
-		[put.call([[4, -28], [7 + walk * 0.6, -15], [6 + walk, -2]]), 7.0],
-		[put.call([[-9 + lean, -56], [10 + lean, -57], [6, -26], [-6, -26]]), 0.0],
-		[put.call([[-6 + lean, -58], [-5 + lean, -74], [2 + lean, -82], [9 + lean, -73], [7 + lean, -58]]), 0.0],
-		[put.call([[6 + lean, -52], [hand.x, hand.y]]), 6.0]], fill, edge)
-	var line: Array = put.call([[hand.x, hand.y], [tip.x, tip.y]])
-	ci.draw_line(line[0], line[1], edge, 7.0)
-	ci.draw_line(line[0], line[1], VOID, 3.0)
-	var slit: Array = put.call([[1 + lean, -69], [8 + lean, -69]])
-	ci.draw_line(slit[0], slit[1], CYAN, 2.4)
-	var guard: bool = b.act == "guard"
-	if guard:
-		var wall: Array = put.call([[22, -74], [28, -44], [22, -12]])
-		ci.draw_polyline(PackedVector2Array(wall), Color(CYAN, 0.5 + 0.3 * sin(clock * 0.5)), 5.0)
-	if b.act == "slash" and b.st in range(12, 18) or b.act == "slash" and b.st in range(28, 34) or b.act == "slash" and b.st in range(46, 53) or b.act == "counter" and b.st in range(7, 14) or b.act == "lunge" and b.st in range(18, 32):
-		var from: Array = put.call([[10, -78], [84, -46]] if b.act != "lunge" else [[-20, -44], [80, -42]])
-		Blades.stroke(ci, from[0], from[1], 14.0, Color(VIOLET, 0.75), -16.0 * b.face)
+		[put.call([[-4, -32], [-6 - walk * 0.6, -17], [-7 - walk, -3]]), 6.5],
+		[put.call([[4, -32], [6 + walk * 0.6, -17], [6 + walk, -3]]), 6.5],
+		[put.call([[-10 + l, -65], [10 + l, -65], [7 + l * 0.4, -44], [8, -30], [-8, -30], [-6 + l * 0.4, -44]]), 0.0],
+		[put.call([[-9 + l, -61], [-14 + l * 0.6, -47], [-11 + l * 0.5, -35]]), 5.0],
+		[put.call([[-16 + l, -62], [-12 + l, -70], [-3 + l, -66], [-7 + l, -57]]), 0.0],
+		[put.call([[-5 + h, -67], [-7 + h, -78], [-6 + h, -91], [-2 + h, -84], [3 + h, -86], [6 + h, -93], [8 + h, -80], [8 + h, -72], [3 + h, -65]]), 0.0],
+		[put.call([[9 + l, -61], [(9 + l + hand.x) * 0.5 + 2, (-61 + hand.y) * 0.5 + 5], [hand.x, hand.y]]), 5.5],
+		[put.call([[4 + l, -66], [13 + l, -70], [18 + l, -61], [9 + l, -56]]), 0.0]], fill, edge)
+	# blue seams over breast, belly, hips and greaves
+	_lines(ci, put, [[[-5 + l * 0.8, -52], [0 + l * 0.8, -49], [6 + l * 0.8, -52]], [[-5 + l * 0.6, -46], [0 + l * 0.6, -43], [5 + l * 0.6, -46]], [[-8, -34], [-1, -31], [7, -34]],
+		[[-9 - walk * 0.8, -12], [-6 - walk * 0.8, -9], [-3 - walk * 0.8, -12]], [[3 + walk * 0.8, -12], [6 + walk * 0.8, -9], [9 + walk * 0.8, -12]]], STEEL, 1.8)
+	_lines(ci, put, [[[1 + h, -75], [4 + h, -73.5]], [[5.4 + h, -73.5], [8 + h, -75]]], FLASH, 2.4)
+	# the sword
+	var d := Vector2.from_angle(sword)
+	var n := d.orthogonal()
+	var on := func(along: float, off: float) -> Array:
+		var q := hand + d * along + n * off
+		return [q.x, q.y]
+	_lines(ci, put, [[on.call(-9, 0), on.call(6, 0)]], VOID, 5.0)
+	Shape.fill(ci, PackedVector2Array(put.call([on.call(5, -5), on.call(52, -5), on.call(62, 0), on.call(52, 5), on.call(5, 5)])), VOID, 3.4, edge)
+	Shape.fill(ci, PackedVector2Array(put.call([on.call(8, -1.8), on.call(50, -1.8), on.call(56, 0), on.call(50, 1.8), on.call(8, 1.8)])), STEEL)
+	if b.act == "guard":
+		_lines(ci, put, [[[30, -92], [35, -56], [30, -18]]], Color(STEEL, 0.5 + 0.3 * sin(clock * 0.5)), 4.0)
+	if b.act == "slash" and (b.st in range(12, 18) or b.st in range(28, 34) or b.st in range(46, 53)) or b.act == "counter" and b.st in range(7, 14) or b.act == "lunge" and b.st in range(18, 32):
+		var from: Array = put.call([[10, -86], [88, -46]] if b.act != "lunge" else [[-20, -48], [90, -46]])
+		Blades.stroke(ci, from[0], from[1], 15.0, Color(BLUE, 0.7), -16.0 * b.face)
 		Blades.stroke(ci, from[0], from[1], 5.0, FLASH, -18.0 * b.face)
 
 
-static func _hound(ci: CanvasItem, b: Dictionary, put: Callable, fill: Color, edge: Color, clock: float) -> void:
-	var run: float = b.age * 0.42
-	var k: float = minf(1.0, absf(b.vel.x) / 3.0)
-	var low := 7.0 if b.act == "crouch" else 0.0
-	var air: bool = not b.grounded
-	var legs := []
-	for i in 4:
-		var x: float = [-18.0, -13.0, 13.0, 18.0][i]
-		var swing: float = sin(run + [0.0, 0.7, PI, PI + 0.7][i]) * 11.0 * k if not air else [-16.0, -13.0, 14.0, 17.0][i]
-		if b.act == "rake" and i == 3:
-			swing = 22.0 if b.st in range(14, 20) or b.st in range(24, 30) else 4.0
-		legs.append([put.call([[x, -20 + low], [x + swing * 0.3 - 3, -11 + low * 0.5], [x + swing, -2.0 if not air else -6.0]]), 5.0])
-	var wag := sin(clock * 0.2) * 4.0
-	_body(ci, legs + [
-		[put.call([[-22, -26 + low], [-36, -34 + wag], [-46, -30 + wag * 1.6]]), 3.0],
-		[put.call([[-25, -24 + low], [-14, -33 + low], [4, -31 + low], [18, -38 + low], [23, -26 + low], [12, -16 + low], [-14, -18 + low]]), 0.0],
-		[put.call([[14, -34 + low], [17, -47 + low], [23, -41 + low], [42, -34 + low], [40, -29 + low], [22, -24 + low]]), 0.0]], fill, edge)
-	var jaw := 7.0 if b.act in ["leap", "rake"] else 2.0
-	var bite: Array = put.call([[26, -28 + low], [38, -28 + low + jaw]])
-	ci.draw_line(bite[0], bite[1], edge, 3.5)
-	ci.draw_circle(put.call([[27, -37 + low]])[0], 2.2, CYAN)
-	for i in 3:
-		var spike: Array = put.call([[-12 + i * 9, -32 + low], [-19 + i * 9, -41 + low - i]])
-		ci.draw_line(spike[0], spike[1], edge, 3.0)
-
-
-## A walking gate: a slab of a body with fists that reach the floor.
-static func _giant(ci: CanvasItem, b: Dictionary, put: Callable, fill: Color, edge: Color, clock: float) -> void:
-	var sway: float = sin(b.age * 0.1) * minf(1.0, absf(b.vel.x)) * 5.0
-	var fist := Vector2(36 + sway, -8)
-	var back := Vector2(-34 - sway, -8)
-	var bow := 0.0
-	if b.act == "slam":
-		var u := smoothstep(0.0, b.row.windup * 0.7, b.st)
-		var hit := smoothstep(b.row.windup - 6.0, float(b.row.windup), b.st) * (1.0 - smoothstep(b.row.windup + 14.0, b.row.windup + 32.0, b.st))
-		var raised := Vector2(12, -138)
-		fist = fist.lerp(raised, u if b.st < b.row.windup else 0.0).lerp(Vector2(42, -6), hit)
-		back = back.lerp(raised - Vector2(20, 0), u if b.st < b.row.windup else 0.0).lerp(Vector2(20, -6), hit)
-		bow = hit * 12.0 - u * 6.0 * (1.0 - hit)
+## Tall, thin and all horns: a hunched black shell, long arms that end in claws, and tendrils that never lie still.
+static func _ant(ci: CanvasItem, b: Dictionary, put: Callable, fill: Color, edge: Color, clock: float) -> void:
+	var walk: float = sin(b.age * 0.34) * minf(1.0, absf(b.vel.x) / 3.0) * 13.0
+	var low := 16.0 if b.act == "crouch" else 0.0   # knees bent
+	var l := 6.0 + low * 0.5
+	var near := Vector2(24 + walk * 0.4, -20 + low * 0.3)
+	var back := Vector2(-20 - walk * 0.4, -20 + low * 0.3)
+	var feet := [-8.0 - walk, 8.0 + walk]
+	match b.act:
+		"leap":
+			l = 16.0
+			near = Vector2(40, -58)
+			back = Vector2(34, -76)
+			feet = [-26.0, -16.0]
+		"rake":
+			l = 12.0
+			var beat: int = (b.st - 10) / 10
+			var u := smoothstep(0.0, 6.0, float((b.st - 10) % 10)) if b.st >= 10 and b.st < 42 else 0.0
+			var strike := Vector2(lerpf(6, 46, u), lerpf(-88, -34, u))
+			if beat % 2 == 0:
+				near = strike
+			else:
+				back = strike
+		"reel": l = -8.0
+	var y := low
+	var root := Vector2(0, -44 + y)
+	for i in 5:  # tendrils from the shoulders and elbows
+		var from: Vector2 = [Vector2(-12 + l, -78 + y), Vector2(12 + l, -80 + y), Vector2(-15 + l, -70 + y), Vector2(16 + l, -72 + y), Vector2(-20, -46 + y)][i]
+		var way: float = [-0.5, 0.35, -1.0, 0.8, -1.3][i]
+		var line := []
+		for k in 6:
+			line.append([from.x + way * k * 3.6 + sin(clock * 0.1 + i * 1.7 + k * 0.9) * k * 0.9, from.y - k * (6.0 if i < 4 else 2.6)])
+		_lines(ci, put, [line], VOID, 5.0 - i * 0.4)
+		_lines(ci, put, [line], Color(edge, 0.55), 1.4)
 	_body(ci, [
-		[put.call([[-28 + bow, -86], [-38, -48], [back.x, back.y]]), 14.0],
-		[put.call([[-12, -34], [-16 - sway, -4]]), 15.0],
-		[put.call([[12, -34], [16 + sway, -4]]), 15.0],
-		[put.call([[-32 + bow, -98], [28 + bow, -100], [36 + bow, -78], [20, -30], [-22, -30], [-38 + bow, -74]]), 0.0],
-		[put.call([[8 + bow, -98], [10 + bow, -114], [26 + bow, -112], [28 + bow, -96]]), 0.0],
-		[put.call([[28 + bow, -86], [40, -50], [fist.x, fist.y]]), 15.0]], fill, edge)
-	for seam in [[[-22, -88], [-10, -70], [-16, -52]], [[8, -92], [4, -66], [14, -44]]]:  # cracks with light in them
-		ci.draw_polyline(PackedVector2Array(put.call(seam)), Color(VIOLET, 0.6 + 0.3 * sin(clock * 0.08)), 2.0)
-	var eye: Array = put.call([[17 + bow, -105], [25 + bow, -105]])
-	ci.draw_line(eye[0], eye[1], CYAN, 3.0)
+		[put.call([[-10 + l, -76 + y], [-21 + l * 0.4, -54 + y * 0.7], [back.x, back.y]]), 6.0],
+		[put.call([[-4, root.y], [-10 + feet[0] * 0.4 - low * 0.3, -24 + y * 0.4], [feet[0], -3]]), 7.0],
+		[put.call([[4, root.y], [10 + feet[1] * 0.4 + low * 0.3, -24 + y * 0.4], [feet[1], -3]]), 7.0],
+		[put.call([[-13 + l, -80 + y], [-20 + l, -90 + y], [-9 + l, -85 + y], [9 + l, -85 + y], [20 + l, -92 + y], [15 + l, -78 + y], [7 + l * 0.4, -60 + y], [8, root.y], [-8, root.y], [-7 + l * 0.4, -60 + y]]), 0.0],
+		[put.call([[0 + l, -80 + y], [-3 + l, -90 + y], [4 + l, -97 + y], [6 + l, -92 + y], [13 + l, -90 + y], [15 + l, -80 + y], [10 + l, -73 + y], [4 + l, -74 + y]]), 0.0],
+		[put.call([[12 + l, -76 + y], [25 + l * 0.4, -54 + y * 0.7], [near.x, near.y]]), 6.5]], fill, edge)
+	for hand in [near, back]:  # three hooked claws each
+		for k in 3:
+			var out: float = (0.25 + k * 0.5) if hand.y > -40.0 else (-0.5 + k * 0.45)
+			var tip: Vector2 = hand + Vector2(cos(out), sin(out)) * 13.0
+			_lines(ci, put, [[[hand.x, hand.y], [tip.x, tip.y]]], edge, 4.6)
+			_lines(ci, put, [[[hand.x, hand.y], [tip.x, tip.y]]], VOID, 2.4)
+	for k in 3:  # ribs
+		_lines(ci, put, [[[-6 + l * (0.8 - k * 0.2), -74 + k * 8 + y], [1 + l * (0.8 - k * 0.2), -71 + k * 8 + y], [8 + l * (0.8 - k * 0.2), -74 + k * 8 + y]]], Color(FLASH, 0.85), 1.5)
+	for x in [-1.0, 1.0]:  # horned knees
+		var knee: float = 10.0 * x + feet[0 if x < 0 else 1] * 0.4
+		_lines(ci, put, [[[knee - 3, -24 + y * 0.4], [knee + 1, -33 + y * 0.4], [knee + 3, -24 + y * 0.4]]], edge, 2.0)
+	_lines(ci, put, [[[5 + l, -83 + y], [8 + l, -80 + y]], [[10 + l, -80 + y], [13 + l, -83 + y]]], FLASH, 2.6)
+	if b.act == "rake" and (b.st in range(15, 20) or b.st in range(25, 30) or b.st in range(35, 40)):
+		var flip: float = -1.0 if b.st in range(25, 30) else 1.0
+		for k in 3:
+			var cut: Array = put.call([[14 + k * 8, -52 - 32 * flip], [48 + k * 8, -48 + 30 * flip]])
+			Blades.stroke(ci, cut[0], cut[1], 6.0, Color(VIOLET, 0.85), 8.0)
+			Blades.stroke(ci, cut[0], cut[1], 2.4, FLASH, 8.0)
 
 
-static func _wyvern(ci: CanvasItem, b: Dictionary, put: Callable, fill: Color, edge: Color, clock: float) -> void:
-	var beat := sin(b.age * 0.24) * 22.0
-	var diving: bool = b.act == "dive" and b.st > 16
-	if diving:
-		beat = 14.0
-	var back := -30.0 if diving else -6.0
-	var wing := func(k: float) -> Array:
-		return put.call([[6, -22], [-4 + back * 0.4, -34 - beat * k], [-26 + back, -44 - beat * 1.5 * k], [-22 + back, -26 - beat * 0.7 * k], [-38 + back, -22 - beat * 0.9 * k], [-20, -16]])
-	_body(ci, [[wing.call(0.75), 0.0]], fill.lightened(0.06), edge.darkened(0.35))
-	var t := sin(clock * 0.12) * 4.0
+## Heavy black mail lit from inside: a mane and two wings of rose fire, a horn, a burning skirt, and a whip of blades.
+static func _lion(ci: CanvasItem, b: Dictionary, put: Callable, fill: Color, edge: Color, clock: float) -> void:
+	var walk: float = sin(b.age * 0.15) * minf(1.0, absf(b.vel.x)) * 7.0
+	var l := 0.0
+	var hand := Vector2(20, -44)
+	var u := 0.0
+	match b.act:
+		"lash":
+			u = clampf(b.st / float(b.row.windup), 0.0, 1.0)
+			hand = Vector2(lerpf(-6, -14, u), lerpf(-60, -92, u)) if b.st < b.row.windup else Vector2(30, -56)
+			l = -4.0 * u if b.st < b.row.windup else 10.0
+		"sweep":
+			u = clampf(b.st / 34.0, 0.0, 1.0)
+			hand = Vector2(-18, -80) if b.st < 30 else Vector2(32, -44)
+			l = -5.0 * u if b.st < 30 else 12.0
+		"reel": l = -9.0
+	var wave := func(k: float) -> float: return sin(clock * 0.13 + k)
+	for side in [-1.0, 1.0]:  # wings, the far one darker
+		var wing := []
+		for v in [[4, -66], [22, -94], [31, -124], [35, -106], [43, -100], [36, -88], [41, -76], [30, -72], [32, -58], [18, -56], [8, -50]]:
+			wing.append([v[0] * side * (1.0 if side < 0 else 0.86) + l * 0.6, v[1] + wave.call(v[0] * 0.12) * v[0] * 0.08])
+		Shape.fill(ci, PackedVector2Array(put.call(wing)), Color(ROSE.darkened(0.12 if side < 0 else 0.3), 0.8), 3.0, Color(DEEP, 0.9))
+		_lines(ci, put, [[[6 * side + l, -64], [22 * side + l, -86], [30 * side + l, -112]], [[8 * side + l, -60], [26 * side + l, -78], [38 * side + l, -98]]], Color(FLASH, 0.7), 1.5)
+	var skirt := []
+	for v in [[-10, -48], [-19, -20], [-14, -8], [-10, -16], [-5, -6], [0, -15], [6, -7], [11, -16], [17, -10], [10, -48]]:
+		skirt.append([v[0] + wave.call(v[0] * 0.3) * 1.8 - absf(b.vel.x), v[1]])
+	Shape.fill(ci, PackedVector2Array(put.call(skirt)), Color(ROSE, 0.72), 2.0, DARK)
+	var mane := []
+	for v in [[-6, -80], [-13, -92], [-9, -96], [-11, -108], [-4, -104], [-1, -119], [4, -106], [9, -111], [9, -98], [12, -90], [7, -80]]:
+		mane.append([v[0] + l + wave.call(v[1] * 0.1) * (-(v[1] + 80.0)) * 0.07, v[1]])
+	Shape.fill(ci, PackedVector2Array(put.call(mane)), ROSE if b.flash <= 4 else FLASH, 2.6, DARK)
 	_body(ci, [
-		[put.call([[-14, -16], [-32, -12 + t], [-50, -16 + t * 1.8]]), 4.0],
-		[put.call([[-20, -18], [-4, -25], [16, -24], [22, -17], [6, -9], [-10, -10]]), 0.0],
-		[put.call([[16, -20], [26, -27]]), 7.0],
-		[put.call([[22, -31], [17, -40], [29, -34], [44, -26], [40, -21], [24, -21]]), 0.0],
-		[wing.call(1.0), 0.0]], fill, edge)
-	ci.draw_circle(put.call([[30, -29]])[0], 2.0, CYAN)
-	if b.act == "breath" and b.st > 8:
-		var from: Vector2 = put.call([[42, -23]])[0]
-		var way := Vector2(b.face * 0.7, 0.72).normalized()
-		if b.st < 26:
-			ci.draw_circle(from, 3.0 + b.st * 0.25, Color(PALE, 0.8))
-			ci.draw_line(from, from + way * b.row.length, Color(VIOLET, 0.25), 2.0)  # where it will go
-		elif b.st < 64:
-			for i in 13:
-				var u := fposmod(i / 13.0 + clock * 0.055, 1.0)
-				var on: Vector2 = from + way * u * b.row.length + way.orthogonal() * sin(i * 2.3 + clock * 0.4) * 11.0 * u
-				var r := 5.0 + 15.0 * u
-				ci.draw_circle(on, r + 2.5, Color(BLUE if i % 2 else VIOLET, 0.8 * (1.0 - u * u)))
-				ci.draw_circle(on, r * 0.75, Color(VOID, 0.92 * (1.0 - u * u)))
+		[put.call([[-5, -44], [-7 - walk * 0.6, -23], [-8 - walk, -3]]), 8.0],
+		[put.call([[5, -44], [7 + walk * 0.6, -23], [8 + walk, -3]]), 8.0],
+		[put.call([[-12 + l, -76], [12 + l, -76], [9 + l * 0.5, -56], [10, -42], [0, -34], [-10, -42], [-9 + l * 0.5, -56]]), 0.0],
+		[put.call([[-11 + l, -72], [-18 + l * 0.6, -56], [-14 + l * 0.5, -42]]), 6.5],
+		[put.call([[-10 + l, -80], [-24 + l, -86], [-19 + l, -74], [-21 + l, -66], [-9 + l, -66]]), 0.0],
+		[put.call([[-5 + l, -78], [-6 + l, -89], [0 + l, -95], [3 + l, -106], [5 + l, -94], [8 + l, -88], [7 + l, -80], [2 + l, -76]]), 0.0],
+		[put.call([[11 + l, -72], [(12 + l + hand.x) * 0.5 + 3, (-72 + hand.y) * 0.5 + 6], [hand.x, hand.y]]), 7.0],
+		[put.call([[9 + l, -80], [23 + l, -87], [18 + l, -74], [20 + l, -66], [8 + l, -66]]), 0.0]], fill, edge)
+	# the lit crest on the breast, seams, eyes
+	Shape.fill(ci, PackedVector2Array(put.call([[-7 + l * 0.9, -72], [-2 + l * 0.9, -68], [0 + l * 0.9, -73], [2 + l * 0.9, -68], [7 + l * 0.9, -72], [3 + l * 0.8, -62], [0 + l * 0.8, -57], [-3 + l * 0.8, -62]])), ROSE)
+	_lines(ci, put, [[[-8, -48], [0, -42], [8, -48]], [[-11 - walk * 0.8, -14], [-4 - walk * 0.8, -11]], [[4 + walk * 0.8, -11], [11 + walk * 0.8, -14]]], ROSE, 1.8)
+	_lines(ci, put, [[[0 + l, -86], [3 + l, -84]], [[4.4 + l, -84], [7 + l, -86]]], FLASH, 2.6)
+	_whip(ci, b, put, hand, clock)
+
+
+## A chain of blades: hanging in a loop, drawn back, or shot out to its whole length.
+static func _whip(ci: CanvasItem, b: Dictionary, put: Callable, hand: Vector2, clock: float) -> void:
+	var line := []
+	var out := 0.0   # 0 = loose, 1 = straight ahead
+	if b.act == "lash":
+		out = clampf((b.st - b.row.windup + 3) / 4.0, 0.0, 1.0) * (1.0 - smoothstep(b.row.windup + 9.0, b.row.windup + 26.0, float(b.st)))
+	for i in 19:
+		var u := i / 18.0
+		var a: float = u * 4.4 + sin(clock * 0.07) * 0.1  # one wide loop round the shins, the tip behind him
+		var loose := hand + Vector2(sin(a) * 34.0 - u * 26.0, u * 34.0 + sin(u * PI) * 5.0)
+		loose.y = minf(loose.y, -4.0)
+		if b.act == "sweep" and b.st in range(28, 46):
+			var turn := lerpf(-2.2, 0.7, clampf((b.st - 28) / 9.0, 0.0, 1.0)) - u * 0.7
+			loose = hand + Vector2.from_angle(turn) * 74.0 * u
+		var ahead := Vector2(lerpf(hand.x, b.row.reach - 10.0, u), hand.y + sin(u * 9.0 + clock * 0.9) * 7.0 * (1.0 - u))
+		line.append(loose.lerp(ahead, out))
+	_lines(ci, put, [line.map(func(v): return [v.x, v.y])], ROSE, 5.0)
+	for i in range(1, 19):
+		var d: Vector2 = (line[i] - line[i - 1]).normalized()
+		var n := d.orthogonal()
+		var at: Vector2 = line[i]
+		var tip: Array = []
+		for v in [at + d * 5.0, at - d * 2.0 + n * 4.2, at - d * 0.5, at - d * 2.0 - n * 4.2]:
+			tip.append([v.x, v.y])
+		Shape.fill(ci, PackedVector2Array(put.call(tip)), VOID, 1.4, ROSE.lightened(0.3))
+	if b.act == "lash" and b.st < b.row.windup and b.st > 6:  # where it will strike
+		_lines(ci, put, [[[24, -46], [b.row.reach, -46]]], Color(ROSE, 0.3), 2.0)
 
 
 # ---- blades and hands ------------------------------------------------------
-## One dagger: black steel, an edge that shines blue and violet.
+## One dagger: a curved black blade with saw teeth that burn red, on a bronze guard.
 static func dagger(ci: CanvasItem, hand: Vector2, d: Vector2, lit: float) -> void:
 	var n := d.orthogonal()
+	var on := func(q: Array) -> PackedVector2Array:
+		return PackedVector2Array(q.map(func(v): return hand + d * v[0] + n * v[1]))
 	if lit > 0.0:
-		ci.draw_line(hand, hand + d * 22.0, Color(VIOLET, lit), 9.0)
-	Shape.fill(ci, PackedVector2Array([hand + d * 2 - n * 2.4, hand + d * 13 - n * 3.6, hand + d * 23, hand + d * 13 + n * 1.6, hand + d * 2 + n * 2.4]), DEEP, 2.4, VOID)
-	ci.draw_polyline(PackedVector2Array([hand + d * 3 - n * 1.8, hand + d * 13 - n * 2.8, hand + d * 22]), CYAN, 1.5)
-	ci.draw_line(hand + d * 4 + n * 1.0, hand + d * 17 + n * 0.6, VIOLET, 1.2)
-	ci.draw_line(hand - d * 4, hand + d * 2, VOID, 4.0)
+		ci.draw_polyline(on.call([[4, 0], [16, 2], [27, -1]]), Color(Color("ff4a20"), lit), 9.0)
+	Shape.fill(ci, on.call([[4, -2.6], [9, -1.6], [15, -0.4], [21, -1.4], [29, -5], [25, 1.6], [21.5, 3.4], [21, 5.4], [18, 4], [16.5, 5.8], [14, 4.2], [12, 5.6], [10, 3.6], [8, 4.6], [4, 2.8]]), Color("d8321c"), 2.4, VOID)
+	Shape.fill(ci, on.call([[4, -1.8], [9, -0.8], [15, 0.4], [21, -0.4], [26, -3], [22, 1.6], [16, 3.2], [10, 2.4], [4, 1.8]]), Color("241018"))
+	ci.draw_polyline(on.call([[20, 2.6], [25, 0.4], [28, -4]]), Color("ffa040"), 1.2)
+	for k in [[VOID, 4.4], [Color("c89a48"), 2.4]]:
+		ci.draw_polyline(on.call([[4.6, -5], [3, 0], [4.6, 5]]), k[0], k[1])
+		ci.draw_line(hand - d * 5, hand - d * 2, k[0], k[1])
 
 
 ## A cut: black tail, violet edge, white-blue heart. u 0..1.
