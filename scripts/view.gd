@@ -6,6 +6,7 @@ extends Node2D
 
 const Text := preload("res://scripts/text.gd")
 const Rig := preload("res://scripts/rig.gd")
+const Doll := preload("res://scripts/doll.gd")
 const Orbs := preload("res://scripts/orbs.gd")
 const Shade := preload("res://scripts/shade.gd")
 const Blades := preload("res://scripts/blades.gd")
@@ -271,6 +272,7 @@ func _bend() -> void:
 ## Once per game frame, after the world has moved.
 func tick() -> void:
 	clock += 1
+	_dolls()
 	shake *= 0.86
 	for i in 2:
 		var sp: Dictionary = spaces[i]
@@ -712,10 +714,10 @@ func _destroyed(e: Dictionary) -> void:
 	if e.how == "cleave":
 		fx.append({"kind": "slash", "pos": mid, "vel": Vector2.ZERO, "age": 0, "life": 22, "col": Color.WHITE, "dir": e.dir})
 	else:
-		fx.append({"kind": "star", "pos": mid, "vel": Vector2.ZERO, "age": 0, "life": 16, "col": Color("ffb03c"), "r": 120.0})
-		for i in 2:
-			fx.append({"kind": "ring", "pos": mid, "vel": Vector2.ZERO, "age": 0, "life": 20 + i * 12, "col": [Color.WHITE, col][i], "r": 130.0 + i * 60})
-		for i in 18:
+		fx.append({"kind": "star", "pos": mid, "vel": Vector2.ZERO, "age": 0, "life": 16, "col": Color("ffb03c"), "r": 60.0 if e.how == "head" else 120.0})
+		for i in 1 if e.how == "head" else 2:
+			fx.append({"kind": "ring", "pos": mid, "vel": Vector2.ZERO, "age": 0, "life": 20 + i * 12, "col": [Color.WHITE, col][i], "r": 70.0 if e.how == "head" else 130.0 + i * 60})
+		for i in 6 if e.how == "head" else 18:
 			puff(mid, Vector2.from_angle(i * 0.35) * (2.0 + i % 4 * 1.3), HOT[i % 3] if i % 2 == 0 else Color("6a5a64"), 26 + i % 3 * 6, 15.0)
 	for i in 34:
 		var v := Vector2.from_angle(i * 2.4) * (2.5 + i % 6 * 1.4) + Vector2(e.dir * 1.5, -3.0)
@@ -808,10 +810,12 @@ func _draw() -> void:
 		if f.slowed > 0 and not f.gone():
 			Chains.shackle(self, at(f), clock + a)
 	for i in world.items:
-		_limb(i, i.pos, i.turn)
+		if loose.has(i.n):
+			_limb(i, loose[i.n].doll.center())
 	for f in world.fighters:
 		if not f.item.is_empty():
-			_limb(f.item, at(f) + rigs[f.id].hold_at + Vector2(0, 6), 0.0)
+			if loose.has(f.item.n):
+				_limb(f.item, loose[f.item.n].doll.center() + at(f) - f.pos)
 	for s in world.shots:
 		if not s.kind in GROUND:
 			_shot(s)
@@ -1072,6 +1076,10 @@ func _limbs() -> void:
 		live[i.n] = true
 		if not loose.has(i.n):
 			loose[i.n] = Rig.new(looks[i.id], tint(i.id), i.limb, i.gone, i.bare)
+			var live_rig = rigs[i.id]
+			var hip: Vector2 = i.pos + Vector2(0, 14.0 if not i.has("way") else 24.0 if i.limb == "top" else 0.0)
+			var turn: float = i.way * (0.05 if i.limb == "top" else 0.11) if i.has("way") else signf(i.vel.x) * 0.035 if i.limb == "body" else 0.16 if i.n % 2 else -0.16
+			loose[i.n].doll = Doll.new(i.limb, live_rig.now, live_rig.flip, i.gone, not i.bare and not live_rig.look.weapon in ["", "daggers"], hip, Vector2(i.way * 2.2, -0.5) if i.has("way") and i.limb == "bottom" else i.vel, turn)  # his legs fold from under him, feet away from the head
 			add_child(loose[i.n])
 	for n in loose.keys():
 		if not live.has(n):
@@ -1079,13 +1087,26 @@ func _limbs() -> void:
 			loose.erase(n)
 
 
-func _limb(i: Dictionary, p: Vector2, turn: float) -> void:
+## The bones of every piece move on by one game frame.
+func _dolls() -> void:
+	var floors: Array = [[0.0, 0.0, world.t.stage.half_width]] + world.t.stage.platforms
+	for i in world.items:
+		if loose.has(i.n) and not loose[i.n].doll.asleep:
+			loose[i.n].doll.step(i.pos + Vector2(0, -6), i.vel, i.still, false, world.t.global.gravity, floors)
+			loose[i.n].fall()
+	for f in world.fighters:
+		if not f.item.is_empty() and loose.has(f.item.n):
+			loose[f.item.n].doll.step(f.pos + rigs[f.id].hold_at + Vector2(0, 6), Vector2.ZERO, false, true, world.t.global.gravity, floors)
+			loose[f.item.n].fall()
+
+
+func _limb(i: Dictionary, p: Vector2, turn := 0.0) -> void:
 	if loose.has(i.n):
-		_cam(Transform2D(turn, p) * Transform2D(0, Vector2(i.get("way", 1), 1), 0, Vector2.ZERO))
+		_cam(Transform2D(turn, p))
 		var part: Texture2D = loose[i.n].get_texture()
 		if fine:
-			draw_texture_rect(part, Rect2(-Rig.FEET + Vector2(0, -2), Rig.SIZE), false, Color(4, 2.4, 1.6))
-		draw_texture_rect(part, Rect2(-Rig.FEET, Rig.SIZE), false)
+			draw_texture_rect(part, Rect2(-Rig.MID + Vector2(0, -2), Rig.SIZE), false, Color(4, 2.4, 1.6))
+		draw_texture_rect(part, Rect2(-Rig.MID, Rig.SIZE), false)
 		_cam()
 
 

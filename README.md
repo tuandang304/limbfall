@@ -243,3 +243,5 @@ Twenty-third build (2026-12-26), by machine only: Sun Jino drawn after the owner
 Twenty-fourth build (2026-12-26), by machine only: each upgrade light is taken once. The power light gives every move at what used to be its second-level strength; the armour light gives the softer blows and the shell together. A lost life takes both. New keys: L is the super at a tap and the held move when kept down more than 10 frames (`tap_frames`), H blocks, S+H heals, H+J throws. J+K and the held K are gone, so K never waits for anything. A tap of L without a full bar says so; held while the move cools it does not spend the super by mistake. Sylos's stolen super goes off at the next press. CPU against CPU Sukana still wins every match against the others.
 
 Measure it: `godot --path . -s tests/bench.gd`. A fight with sound as a video: as above, with `reel` in place of `demo`.
+
+Bodies (2026-12-27), by machine only: a worn-out head only bursts, whoever it is and whatever hit it; the body stays whole. Dead bodies and severed limbs hang on bones (`scripts/doll.gd`) and fall limp. Looks only: carrying and throwing limbs is unchanged.

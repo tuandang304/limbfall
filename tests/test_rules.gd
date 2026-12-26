@@ -73,6 +73,7 @@ func _init() -> void:
 		_lives()
 		_cooldowns()
 		_destroyed()
+		_bones()
 		_healing()
 		_upgrades()
 		_orbs()
@@ -231,9 +232,37 @@ func _cooldowns() -> void:
 	check(w.fighters[0].move_id == "kf", "another special is still free")
 
 
+## The bones of a body fall limp, stay together, bend the right way and come to rest on the floor.
+func _bones() -> void:
+	const Doll := preload("res://scripts/doll.gd")
+	var stand := {"lean": 4.0, "ur": -34.0, "fr": 16.0, "ul": 34.0, "fl": 72.0, "tr": -16.0, "sr": -14.0, "tl": 20.0, "sl": 6.0}
+	for only in ["body", "top", "bottom", "head", "arm_r", "leg_l"]:
+		for side in [1.0, -1.0]:
+			var b = Doll.new(only, stand, side, {"head": only == "body"}, true, Vector2(0, -30), Vector2(side * 3.0, -5.0), side * 0.06)
+			var v := Vector2(side * 3.0, -5.0)
+			var goal := Vector2(0, -30)
+			var frames := 0
+			while not b.asleep and frames < 600:
+				v.y += t.global.gravity
+				goal += v
+				if goal.y >= 0.0:
+					goal.y = 0.0
+					v = Vector2.ZERO
+				b.step(goal, v, frames > 60, false, t.global.gravity, [[0.0, 0.0, 600.0]])
+				frames += 1
+			var torn: float = b.bones.map(func(q): return absf(b.at[q[0]].distance_to(b.at[q[1]]) - q[2]) / q[2]).max()
+			var high: float = b.at.values().map(func(p): return -p.y).max()
+			var low: float = b.at.values().map(func(p): return p.y).max()
+			check(b.asleep and torn < 0.15 and high < 26.0 and low <= 0.0, "%s falls limp and rests: %d frames, torn %.2f, high %.0f, low %.1f" % [only, frames, torn, high, low])
+	var held = Doll.new("arm_l", stand, 1.0, {}, false, Vector2(0, -80), Vector2.ZERO, 0.0)
+	for i in 120:
+		held.step(Vector2(0, -80), Vector2.ZERO, false, true, t.global.gravity, [[0.0, 0.0, 600.0]])
+	check(held.at.Al.distance_to(Vector2(0, -80)) < 1.0 and held.at.N.y > -62.0, "an arm carried by the wrist hangs from it")
+
+
 ## A worn-out torso or head is a life, whatever the limbs are like.
 func _destroyed() -> void:
-	for c in [["torso", "warrior", "j1", "cleave"], ["torso", "mage", "k", "blast"], ["head", "archer", "ju", "blast"]]:
+	for c in [["torso", "warrior", "j1", "cleave"], ["torso", "mage", "k", "blast"], ["head", "archer", "ju", "head"], ["head", "warrior", "ju", "head"]]:
 		var w = duel()
 		var f = w.fighters[1]
 		f.wounds[c[0]] = 99.9
@@ -241,7 +270,7 @@ func _destroyed() -> void:
 		f.take_hit(m, c[2], 1, 1.0, w)
 		var ko: Array = w.events.filter(func(e): return e.kind == "ko")
 		check(f.lives == 2 and f.state == "burst" and ko.size() == 1 and ko[0].how == c[3], "%s gone by a %s: %s" % [c[0], c[1], ko])
-		check(w.items.size() == (2 if c[3] == "cleave" else 5), "the pieces lie around: %d" % w.items.size())
+		check(w.items.size() == ({"cleave": 2, "blast": 5, "head": 1}[c[3]]), "the pieces lie around: %d" % w.items.size())
 		check(f.take_hit(m, c[2], 1, 1.0, w) == "none", "nothing left to hit")
 		play(w, int(t.global.burst_frames) + 1)
 		check(f.state == "free" and f.wounds.torso == 0.0 and f.lives == 2 and f.invuln > 0, "then a whole new body")

@@ -3,7 +3,7 @@
 # Date: 2026-12-25
 extends SceneTree
 ## Pictures of every screen. Run (needs a window):
-## godot --path . -s tests/shots.gd -- <folder> [select|feedback|limbs|guards|moves|states|menus|gozo|saku|duo|pact_moves|play|fps|demo|reel|sylos|jino|tojill|grip|yunta|take|angle <fighter>]
+## godot --path . -s tests/shots.gd -- <folder> [select|feedback|limbs|guards|moves|states|menus|gozo|saku|duo|pact_moves|play|fps|demo|reel|sylos|jino|tojill|grip|dead|yunta|take|angle <fighter>]
 ## demo plays Saku's moves one after another ("demo gozo": Gozo's, "demo sylos": Sylos); record it with --write-movie <file.avi> --fixed-fps 60 before -s
 
 const Cpu := preload("res://scripts/cpu.gd")
@@ -989,6 +989,34 @@ func _tojill() -> void:
 				main.view.zoom = 1.8
 				main.view.zoom_was = 1.8
 				await snap("%s-%d" % [part[0], i])
+
+
+## How each of them falls: the head gone, cut in two, blown apart.
+func _dead() -> void:
+	for who in ["gozo", "tojill", "yunta", "saku", "sylos", "jino"]:
+		for how in ["head", "cleave", "blast"]:
+			begin("saku" if who == "gozo" else "gozo", who)
+			run(140)
+			var w = main.world
+			w.next_light = 100000
+			var d = w.fighters[1]
+			d.gain("might")
+			w.fighters[0].pos.x = -300.0
+			d.pos.x = 0.0
+			d.face = -1
+			main.screen = "fight"
+			await process_frame
+			d.lost.head = how == "head"
+			w.lose_life(d, how, 1)
+			await process_frame
+			var was := 0
+			for i in [5, 14, 24, 34, 50, 90]:
+				run(i - was)
+				was = i
+				main.view.cam = Vector2(20, -40)
+				main.view.zoom = 1.6
+				main.view.remember()
+				await snap("%s-%s-%d" % [who, how, i])
 
 
 ## Tojill in every state and blow, facing both ways: is the sword ever held backwards?

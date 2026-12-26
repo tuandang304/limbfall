@@ -1579,7 +1579,8 @@ func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world, at_
 	face = -dir
 	world.event("hit", {"pos": pos + Vector2(0, -40), "id": id, "dmg": dmg, "speed": speed, "dir": dir, "limb": limb})
 	if limb in ["head", "torso"] and wounds[limb] >= 100.0:  # nothing left of it: that is a life
-		world.lose_life(self, "cleave" if m.get("cls", "") == "warrior" and m.needs == "weapon" else "blast", dir)
+		lost.head = limb == "head"
+		world.lose_life(self, "head" if limb == "head" else "cleave" if m.get("cls", "") == "warrior" and m.needs == "weapon" else "blast", dir)
 	return "hit"
 
 

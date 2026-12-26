@@ -13,6 +13,7 @@ const Chains := preload("res://scripts/chains.gd")
 const Shade := preload("res://scripts/shade.gd")
 const SIZE := Vector2i(260, 230)
 const FEET := Vector2(130, 160)
+const MID := Vector2(130, 115)  ## the middle of a lifeless piece
 const INK := Color("20141c")
 const WRAP := Color("fff4e0")
 const BLOOD := Color("c8323c")
@@ -97,6 +98,7 @@ var tint := Color.WHITE
 var now := REST.duplicate()     ## the pose on screen, always easing towards the wanted one
 var flip := 1.0                 ## 1 faces right, -1 left; in between the body really turns
 var level := {"head": 0, "torso": 0, "arm_l": 0, "arm_r": 0, "leg_l": 0, "leg_r": 0}
+var doll                        ## the bones it hangs on, once there is no life in it
 var only := ""                  ## draw just this severed limb, or "top" / "bottom" of a body
 var hold_at := Vector2(6, -40)  ## the carrying hand, seen from the feet
 var hands := {"l": Vector2(6, -40), "r": Vector2(-6, -40)}  ## both hands, seen from the feet
@@ -129,7 +131,7 @@ func _init(p_look: String, p_tint: Color, p_only := "", gone := {}, p_bare := fa
 	only = p_only
 	bare = p_bare
 	for l in gone:
-		level[l] = 3 if gone[l] else 0
+		level[l] = 3 if gone[l] and l != only else 0
 	size = SIZE * DETAIL
 	size_2d_override = SIZE
 	size_2d_override_stretch = true
@@ -139,6 +141,12 @@ func _init(p_look: String, p_tint: Color, p_only := "", gone := {}, p_bare := fa
 	render_target_update_mode = SubViewport.UPDATE_ONCE  # asked for again by whoever moves it, so a hidden body costs nothing
 	add_child(_c)
 	_c.draw.connect(_paint)
+
+
+## The bones have moved: draw it again.
+func fall() -> void:
+	render_target_update_mode = SubViewport.UPDATE_ONCE
+	_c.queue_redraw()
 
 
 ## For menus: breathing on the spot.
@@ -1015,7 +1023,7 @@ func _arm(s: String, shoulder: Vector2, far: bool) -> void:
 	if s == "r" and not hands_full and not bare and not shouldered:
 		_weapon(hand, now.wp)
 	elif s == "l" and look.weapon == "daggers" and not hands_full and not bare:
-		Shade.dagger(_c, hand, _dir(now.fl + 34.0), shine * 0.6)
+		Shade.dagger(_c, hand, _dir(now.fl + (34.0 if doll == null else 0.0)), shine * 0.6)
 	_bone(shoulder, elbow, 7.6 if look.has("gozo") else 8.0 if look.has("stalker") else 6.0, sleeve)
 	if look.has("coat"):
 		_coat_sleeve(s, shoulder, elbow, hand, sleeve, far)
@@ -1058,6 +1066,8 @@ func _arm(s: String, shoulder: Vector2, far: bool) -> void:
 			var p := hand
 			for i in 5:
 				var q := p + Vector2(-sway * 0.045 * flip * (i + 1) * 0.5 + sin(tick_at * 0.09 + i * 0.7) * 0.9, 5.2)
+				if doll != null:  # it lies where the arm points
+					q = p + (hand - elbow).normalized() * 5.2
 				q.y = minf(q.y, FEET.y + 1.0) if stage_y else q.y
 				_c.draw_line(p, q, INK, 6.0)
 				_c.draw_line(p, q, Color(look.trim).darkened(0.25 * (i % 2)), 3.4 if i % 2 == 0 else 2.0)
@@ -1202,7 +1212,7 @@ func _trunk(from: Vector2, cut: Vector2, wide: float, narrow: float) -> void:
 	var n := d.orthogonal()
 	var w: float = look.wide * 1.08
 	var c := _navy() if look.has("coat") else _shirt()
-	if n.y > 0.0 or n.x > 0.0:
+	if n.x * flip < 0.0:
 		n = -n  # n points to his front
 	_fill([from - n * w * wide, from + n * w * wide, cut + n * w * narrow, cut - n * w * narrow], c)
 	_fill([from - n * w * wide, from - n * w * wide * 0.4, cut - n * w * narrow * 0.4, cut - n * w * narrow], c.darkened(0.28), 0.0)
@@ -1722,95 +1732,67 @@ func _spun() -> Transform2D:
 	return Transform2D(0, mid) * Transform2D(deg_to_rad(now.roll) * signf(flip), Vector2.ZERO) * Transform2D(0, -mid)
 
 
-## Whatever is drawn next stands at the origin facing left; this lays it down there, face up, head to the right.
-func _on_his_back(at: Vector2) -> void:
-	flip = -1.0
-	_c.draw_set_transform_matrix(Transform2D(PI / 2.0, at))
-
-
-## A limb by itself, lying flat around FEET, with what it was holding.
+## A body, half of one, or a limb, hung on its own bones. The body lies as its spine does; the rest is told from there.
 func _severed() -> void:
-	flip = 1.0
-	var a := FEET + Vector2(-13, -4)
-	var b := FEET + Vector2(0, -6)
-	var c := FEET + Vector2(13, -4)
+	flip = doll.flip
+	var mid: Vector2 = doll.center()
+	var at: Dictionary = doll.at
+	var lie := 0.0
+	if at.has("N") and at.has("H"):
+		lie = Vector2.UP.angle_to(at.N - at.H)
+	elif only == "head":
+		lie = Vector2.UP.angle_to(at.D - at.N)
+	now.lean = 0.0
+	now.nod = 0.0
+	if at.has("D") and only != "head":
+		now.nod = wrapf(180.0 - doll.angle("N", "D", lie), -180.0, 180.0)
+	for s in ["l", "r"]:
+		if at.has("E" + s):
+			now["u" + s] = doll.angle("N", "E" + s, lie)
+			now["f" + s] = doll.angle("E" + s, "A" + s, lie)
+		if at.has("K" + s):
+			now["t" + s] = doll.angle("H", "K" + s, lie)
+			now["s" + s] = doll.angle("K" + s, "F" + s, lie)
+	now.wp = doll.angle("Ar", "W", lie) if at.has("W") else now.fr
+	_c.draw_set_transform_matrix(Transform2D(lie, MID + (at.H if at.has("H") else at.N) - mid))
+	var root := Vector2.ZERO
+	var up := Vector2.UP
+	var neck := up * BODY
 	match only:
 		"head":
-			now.lean = 0.0
-			now.nod = 78.0
-			_stump(FEET + Vector2(-9, -9))
-			_head(FEET + Vector2(-9, -9), Vector2.ZERO)
-			return
-		"top" when look.has("gozo"):  # on his back, arms straight at his sides
-			_on_his_back(FEET + Vector2(-20, -11))
-			now.merge({"lean": 0.0, "nod": 0.0, "ul": 3.0, "fl": 3.0, "ur": 0.0, "fr": 0.0}, true)
-			var neck := Vector2(0, -BODY)
-			_arm("l", neck + Vector2(2.5, 3), true)
-			_trunk(neck + Vector2(0, -1), Vector2(0, -BODY * 0.5), 1.0, 0.9)
-			_head(neck, Vector2.UP)
-			_arm("r", neck + Vector2(5.0, 3), false)
-			return
-		"bottom" when look.has("gozo"):  # the belly stays with the legs, toes up
-			_on_his_back(FEET + Vector2(6, -11))
-			now.merge({"tl": 9.0, "sl": 3.0, "tr": 0.0, "sr": 0.0}, true)
-			_leg("l", Vector2(-2, 0), true)
-			_leg("r", Vector2(1.5, 0), false)
-			_trunk(Vector2(0, 4.5), Vector2(0, -BODY * 0.5), 0.98, 0.88)
-			return
-		"top":
-			now.merge({"lean": 82.0, "nod": 10.0, "ul": 60.0, "fl": 84.0, "ur": 100.0, "fr": 84.0, "wp": 88.0}, true)
-			var root := FEET + Vector2(-20, -8)
-			var up := Vector2(sin(deg_to_rad(82.0)), -cos(deg_to_rad(82.0)))
 			_stump(root)
-			_arm("l", root + up * BODY, true)
-			_torso(root, root + up * BODY, up)
-			_head(root + up * BODY, up)
-			_arm("r", root + up * BODY, false)
-			return
-		"body":  # whole, but for the head
-			now.merge({"lean": 84.0, "ul": 60.0, "fl": 84.0, "ur": 104.0, "fr": 84.0, "wp": 88.0, "tl": -86.0, "sl": -88.0, "tr": -80.0, "sr": -90.0}, true)
-			var mid := FEET + Vector2(2, -8)
-			var way := Vector2(sin(deg_to_rad(84.0)), -cos(deg_to_rad(84.0)))
-			_leg("l", mid, true)
-			_leg("r", mid, false)
-			_arm("l", mid + way * BODY, true)
-			_torso(mid, mid + way * BODY, way)
-			_head(mid + way * BODY, way)
-			_arm("r", mid + way * BODY, false)
-			return
+			_head(root, up)
+		"top", "body":
+			var in_two: bool = only == "top"
+			if in_two and not look.has("gozo"):
+				_stump(root)
+			if not in_two:
+				_leg("l", root + Vector2(HIP * flip, 0), true)
+			_arm("l", neck + _shoulder("l"), true)
+			if not in_two:
+				_leg("r", root + Vector2(-HIP * flip, 0), false)
+			if look.has("stalker"):
+				_worm(neck, up, true)
+			if in_two and look.has("gozo"):
+				_trunk(neck + up, up * BODY * 0.5, 1.0, 0.9)
+			else:
+				_torso(root, neck, up)
+			if look.has("stalker"):
+				_worm(neck, up, false)
+			_head(neck, up)
+			_arm("r", neck + _shoulder("r"), false)
 		"bottom":
-			now.merge({"tl": 78.0, "sl": 86.0, "tr": 88.0, "sr": 92.0}, true)
-			var hip := FEET + Vector2(-14, -7)
-			_leg("l", hip, true)
-			_leg("r", hip, false)
-			_bone(hip, hip + Vector2(-3, 0), 9.0, _linen() if look.has("gi") or look.has("stalker") else tint)
-			_stump(hip + Vector2(-6, 0))
-			return
-	if only.begins_with("leg"):
-		_bone(a, b, 7.0, _cloth(false))
-		_bone(b, c, 6.0, _cloth(true))
-		if look.has("gi") or look.has("tee") or look.has("stalker"):
-			_c.draw_line(b, c, INK, 13.0)
-			_c.draw_line(b, b.lerp(c, 0.8), _linen(), 10.0)
-		_fill([c + Vector2(-2, -9), c + Vector2(4, -9), c + Vector2(4, 3), c + Vector2(-2, 3)], Color(look.skin) if look.has("tee") else Color(look.dark).darkened(0.4))
-	else:
-		if bare:
-			pass
-		elif only == "arm_r":
-			_weapon(c, 84.0)
-		elif look.get("shield", false):
-			_shield(c + Vector2(4, -10))
-		if look.has("coat"):
-			_bone(a, b, 6.0, _navy())
-			_coat_sleeve("", a, b, c, _navy(), false)
-		else:
-			var bare_arm: bool = look.has("gi") or look.has("outcast") or look.has("tee") or look.has("stalker")
-			_bone(a, b, 6.0, Color(look.skin) if bare_arm else tint)
-			_bone(b, c, 5.0, Color(look.skin))
-			if look.has("tee") or look.has("stalker"):
-				_short_sleeve(a, b, false)
-			if look.has("gi"):
-				_marked_arm("", a, b, c)
-			elif look.has("outcast"):
-				_gauntlet(a, b, c, false)
-	_stump(a)
+			_leg("l", root + Vector2(HIP * flip, 0), true)
+			_leg("r", root + Vector2(-HIP * flip, 0), false)
+			if look.has("gozo"):
+				_trunk(Vector2(0, 4.5), up * BODY * 0.5, 0.98, 0.88)
+			else:
+				_bone(root + Vector2(-3, 0), root + Vector2(3, 0), 9.0, _linen() if look.has("gi") or look.has("stalker") else tint)
+				_stump(root + up * 6.0)
+		_:
+			if only.begins_with("leg"):
+				_leg(only[-1], root, false)
+			else:
+				_arm(only[-1], root, false)
+			_stump(root)
+	_c.draw_set_transform_matrix(Transform2D.IDENTITY)
