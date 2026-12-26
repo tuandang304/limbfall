@@ -369,7 +369,7 @@ func _cooling(ci: Node2D, side: int) -> void:
 		if f.cfg.moves[k[1]].has("borrow") and f.might > 0:
 			all[-1].append("EMPTY")
 		if (f.cfg.moves[k[1]].has("sic") or f.cfg.moves[k[1]].has("order")) and f.might > 0 and f.phantom.is_empty():
-			all[-1].append("NO PHANTOM")
+			all[-1].append("NONE")
 		if k[1] == "ld" and f.pair_called:
 			all[-1].append("USED")
 		if k[1] == "kp" and f.brands == 3 and f.can_use("kp"):

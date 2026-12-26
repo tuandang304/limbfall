@@ -1003,20 +1003,32 @@ func _yunta() -> void:
 	var spent: float = f.umbra
 	f.pos.x = w.realms[0].blades[0].x
 	play(w, 1)
-	check(f.state == "attack" and f.move_id in ["b1", "b2", "b3"] and w.realms[0].blades.size() == 5 and f.umbra >= spent, "walking into one: %s, for nothing" % f.move_id)
+	check(f.state == "attack" and f.move_id == "blade" and w.realms[0].blades.size() == 5 and f.umbra >= spent, "walking into one: %s, for nothing" % f.move.name)
 	play(w, 60)
 	f.pos.x = w.realms[0].blades[0].x + 25.0
 	f.set_state("free")
 	play(w, 1, {"l": true})
-	check(f.move_id in ["b1", "b2", "b3"] and w.realms[0].blades.size() == 4, "or L beside one")
+	check(f.move_id == "blade" and w.realms[0].blades.size() == 4, "or L beside one")
 	play(w, 520)
 	check(w.realms.is_empty(), "all gone in the end")
-	for b in ["b1", "b2", "b3"]:
-		for foe in ["warrior", "tojill"]:
+	# what they hold: the K moves of everyone in the match, his own too
+	for foe in ["gozo", "saku", "tojill", "sylos", "jino", "warrior", "yunta"]:
+		var seen := {}
+		w = _versus("yunta", foe, 1, 1, 80.0)
+		f = w.fighters[0]
+		d = w.fighters[1]
+		var pool: Array = f.sword_moves() + d.sword_moves()
+		check(pool.any(func(m): return m.name == "CURSED DASH SLASH") and (foe == "yunta" or pool.size() > 4), "%s: %s" % [foe, pool.map(func(m): return m.name)])
+		for m in pool:
 			w = _versus("yunta", foe, 1, 1, 80.0)
-			w.fighters[0].start(b, Cpu.blank(), w)
-			play(w, 40)
-			check((w.fighters[1].damage > 0.0) == (foe == "warrior"), "%s on %s" % [b, foe])
+			f = w.fighters[0]
+			f.umbra = 0.0
+			f.cfg.moves.blade = m
+			w.fighters[1].exhaust()  # Gozo's ward would stop them all
+			check(f.start("blade", Cpu.blank(), w) and f.move.name == m.name, "%s goes off without energy" % m.name)
+			play(w, 70)
+			seen[m.name] = w.fighters[1].damage
+		check((seen.values().max() > 0.0) == (foe != "tojill"), "they hurt all but Tojill: %s %s" % [foe, seen])
 	for foe in t.fighters:
 		w = World.new(t, ["yunta", foe], 5)
 		for x in w.fighters:

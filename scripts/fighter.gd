@@ -398,16 +398,34 @@ func steal(d, keep: int, world) -> void:
 	world.event("steal", {"pos": pos, "id": id, "to": d.pos, "name": stolen.name})
 
 
+## A copy of a move as it was born with them, whatever they hold now.
+func true_move(m: String) -> Dictionary:
+	return (me.own if me.has("own") else cfg.moves)[m].duplicate(true)
+
+
+## What a sword of a space may hold: their K moves, but none that only dodge, swap places or raise soldiers.
+func sword_moves() -> Array:
+	var out := []
+	for m in ["k", "kf", "ku", "kd"]:
+		var row := true_move(m)
+		if ["borrow", "slip", "swap", "muster"].any(func(k): return row.has(k)):
+			continue
+		for k in ["cost", "cooldown", "level"]:
+			row.erase(k)
+		row.merge({"born": true, "cls": cls}, true)
+		out.append(row)
+	return out
+
+
 ## All of someone's K moves, for a while. Their own stay with them.
 func borrow(d, keep: int, world) -> void:
 	var theirs := {}
-	var from := func(m: String) -> Dictionary: return (d.me.own if d.me.has("own") else d.cfg.moves)[m].duplicate(true)
 	for m in ["k", "kf", "ku", "kd"]:
-		theirs[m] = from.call(m)
+		theirs[m] = d.true_move(m)
 	if theirs.k.has("borrow"):  # another one like him: nothing there to take
 		return
 	if theirs.ku.has("again"):
-		theirs[theirs.ku.again] = from.call(theirs.ku.again)
+		theirs[theirs.ku.again] = d.true_move(theirs.ku.again)
 	give_back()
 	loan = {"name": d.me.name, "cls": d.cls, "moves": theirs, "left": keep, "chain": d.me.has("arsenal"), "own": {}}
 	for m in theirs:

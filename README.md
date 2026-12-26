@@ -139,7 +139,7 @@ A calm swordsman with 150 energy, more than anyone. It refills by itself and by 
 | | Too far from Yunta, the Phantom blinks back to him. When it is beaten he is stunned for 0.4 seconds, loses 40% of his energy, and the Phantom, its claw and its beam are gone until his next life. A copy already taken runs on. |
 | W+K | Rising Dash Slash: the same upward, and his way back to the stage. |
 | S+K | Reverse Heal (75 energy): closes 10 plus 25% of all wounds and removes slows and roots. Lost limbs stay lost. |
-| Tap L at full meter | Field of Boundless Blades, 9 seconds: a sure hit every 1.25 seconds and six swords in the ground. Walk into one, or press L near it, for a free copied move: Cursed Speech (stun), Sky Slash (long range) or Impact Burst (close). |
+| Tap L at full meter | Field of Boundless Blades, 9 seconds: a sure hit every 1.25 seconds and six swords in the ground. Walk into one, or press L near it, for a free special picked at random from everyone in the match, Yunta included: K, A/D+K, W+K or S+K. Moves that only dodge, swap places or raise soldiers are left out. |
 
 ### Sylos
 

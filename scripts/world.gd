@@ -675,7 +675,7 @@ func _step_realms() -> void:
 						d.set_state("daze")
 						d.stun = int(it.r.aftershock)
 			_close(it)
-		elif it.age == int(it.r.grow) and it.r.has("blades") and fighters[it.owner].cfg.moves.has(it.r.blades.pool[0]):
+		elif it.age == int(it.r.grow) and it.r.has("blades") and fighters[it.owner].vigorous():  # not for a thief
 			_plant(it)
 		elif not it.blades.is_empty():
 			draw_blade(fighters[it.owner], true)
@@ -883,7 +883,7 @@ func _plant(it: Dictionary) -> void:
 			it.blades.append({"x": x, "lean": rng.randf_range(-0.35, 0.35)})
 
 
-## The owner walks into a sword, or calls the nearest with L: it is gone, and a copied move is there for nothing.
+## The owner walks into a sword, or calls the nearest with L: it is gone, and it gives a move of anyone in the match, his own too, for nothing.
 func draw_blade(f, touch: bool) -> bool:
 	for it in realms:
 		if it.owner != f.id or it.blades.is_empty() or f.state != "free" or f.loaded() or f.pos.y < -60.0 or touch and not f.grounded:
@@ -897,8 +897,13 @@ func draw_blade(f, touch: bool) -> bool:
 		var foe = rival(f.id, f.pos)
 		if foe != null:
 			f.face = 1 if foe.pos.x >= f.pos.x else -1
-		var pool: Array = it.r.blades.pool
-		if f.start(pool[rng.randi() % pool.size()], {"x": 0, "up": false, "down": false}, self):
+		var pool := []
+		for who in fighters:
+			pool += who.sword_moves().filter(func(m): return f.able(m.needs))
+		if pool.is_empty():
+			return false
+		f.cfg.moves.blade = pool[rng.randi() % pool.size()]
+		if f.start("blade", {"x": 0, "up": false, "down": false}, self):
 			it.blades.erase(near)
 			event("blade_drawn", {"pos": Vector2(near.x, 0), "id": f.id, "name": f.move.name})
 			return true

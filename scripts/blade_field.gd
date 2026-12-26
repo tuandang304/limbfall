@@ -3,7 +3,7 @@
 # Date: 2026-12-27
 extends "res://scripts/shrine.gd"
 ## The picture inside Yunta's space, drawn once in ink: broken stone crosses under a black sky,
-## knotted cords, and swords in everything. The circle of the space fills it from edge to edge.
+## and knotted cords. The only swords are the ones he can draw. The circle of the space fills it from edge to edge.
 
 const SIDE := 512
 const FLOOR := 298.0       ## where the stage lies, as in the shader
@@ -33,13 +33,6 @@ func _paint() -> void:
 	for i in 34:  # rubble around and below the floor
 		var y := lerpf(FLOOR + 14, SIDE + 10.0, i / 33.0)
 		_block(Vector2(_rng.randf_range(0, SIDE), y), _rng.randf_range(54, 120), _rng.randf_range(20, 34), _rng.randf_range(-1.2, 1.2), 0.06)
-	for i in 15:
-		katana(_c, Vector2(_rng.randf_range(20, 492), _rng.randf_range(FLOOR + 40, SIDE + 10)), Vector2.UP.rotated(_rng.randf_range(-0.5, 0.5)), _rng.randf_range(52, 92))
-	# a few far too large, close to the eye
-	katana(_c, Vector2(66, 400), Vector2.UP.rotated(-0.03), 300)
-	katana(_c, Vector2(452, 420), Vector2.UP.rotated(0.07), 290)
-	katana(_c, Vector2(214, 548), Vector2.UP.rotated(-0.24), 210)
-	katana(_c, Vector2(330, 552), Vector2.UP.rotated(0.13), 190)
 
 
 ## Air between the layers.
@@ -52,7 +45,7 @@ func _stone(pts: Array, c: Color, line := 1.6) -> void:
 	Shape.fill(_c, PackedVector2Array(pts), c, line, LINE)
 
 
-## A beam of stone, broken off at both ends, its side in shadow, with cracks and small swords.
+## A beam of stone, broken off at both ends, its side in shadow, with cracks.
 func _block(mid: Vector2, long: float, wide: float, turn: float, pale: float) -> void:
 	var along := Vector2.RIGHT.rotated(turn)
 	var side := along.orthogonal() * wide * 0.5
@@ -76,8 +69,6 @@ func _block(mid: Vector2, long: float, wide: float, turn: float, pale: float) ->
 	for i in 2:
 		var q := a.lerp(b, _rng.randf_range(0.15, 0.85)) - side * _rng.randf_range(-0.2, 0.9)
 		_c.draw_polyline(PackedVector2Array([q, q + Vector2(4, 5), q + Vector2(2, 9), q + Vector2(7, 13)]), ink, 1.0)
-	for i in int(long / 30.0):
-		katana(_c, a.lerp(b, _rng.randf()) - side * 0.5, Vector2.UP.rotated(_rng.randf_range(-1.0, 1.0)), _rng.randf_range(14, 24), pale)
 
 
 func _cross(foot: Vector2, tall: float, wide: float, lean: float, pale: float) -> void:
@@ -115,18 +106,13 @@ func _strands(pts: PackedVector2Array) -> void:
 		_c.draw_polyline(line, Color("55545f"), 1.0)
 
 
-## A sword with its point in something. up: from the point to the pommel. pale: 0 near, 1 lost in the air.
-static func katana(ci: CanvasItem, foot: Vector2, up: Vector2, long: float, pale := 0.0) -> void:
+## A sword with its point in something. up: from the point to the pommel.
+static func katana(ci: CanvasItem, foot: Vector2, up: Vector2, long: float) -> void:
 	var side := up.orthogonal() * long * 0.034
-	var dark := Color("1b1a22").lerp(Color("c9c9d2"), pale)
+	var dark := Color("1b1a22")
 	var line := clampf(long * 0.016, 0.8, 2.4)
 	var guard := foot + up * long * 0.62
 	var end := foot + up * long
-	if long < 30.0:  # too small for more than strokes
-		ci.draw_line(foot, guard, dark, 1.4)
-		ci.draw_line(guard - side * 3.0, guard + side * 3.0, dark, 1.6)
-		ci.draw_line(guard, end, dark, 2.4)
-		return
 	Shape.fill(ci, PackedVector2Array([foot - side, foot + side, guard + side, guard - side]), Color("e6e7ee"), line * 2.0, dark)
 	Shape.fill(ci, PackedVector2Array([foot - side, foot - side * 0.1, guard - side * 0.1, guard - side]), Color("a4a6b6"))
 	Shape.fill(ci, PackedVector2Array([guard - side * 1.15, guard + side * 1.15, end + side * 1.05, end - side * 1.05]), Color("2b2935"), line * 2.0, dark)

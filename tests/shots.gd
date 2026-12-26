@@ -996,7 +996,7 @@ func _yunta() -> void:
 	main.picks = ["yunta", "gozo"]
 	await snap("select")
 	for part in [["idle", 90.0, [5], {}], ["j1", 60.0, [5], {"j": true}], ["j2", 60.0, [19], {"j": true}], ["j3", 60.0, [36], {"j": true}], ["call", 150.0, [30], {"l": true, "down": true}], ["follow", 60.0, [18], {"j": true}], ["beam", 260.0, [32, 46, 60], {}], ["rake", 230.0, [10, 17], {"l": true, "x": 1}], ["bite", 90.0, [11, 24, 38, 45, 62], {"l": true, "x": 1}], ["copy", 160.0, [16], {"k": true}], ["claw", 170.0, [22, 30], {}],
-			["kf", 110.0, [14, 48], {"k": true, "x": 1}], ["ku", 50.0, [14], {"k": true, "up": true}], ["kd", 200.0, [26], {"k": true, "down": true}], ["super", 220.0, [14, 34, 60, 130], {"l": true}], ["b1", 90.0, [12], {}], ["b2", 160.0, [18], {}], ["b3", 60.0, [11], {}]]:
+			["kf", 110.0, [14, 48], {"k": true, "x": 1}], ["ku", 50.0, [14], {"k": true, "up": true}], ["kd", 200.0, [26], {"k": true, "down": true}], ["super", 220.0, [14, 34, 60, 130], {"l": true}], ["sword", 120.0, [14, 24], {}]]:
 		begin("yunta", "saku")
 		run(140)
 		var w = main.world
@@ -1017,8 +1017,9 @@ func _yunta() -> void:
 		run(2)
 		if part[0] == "beam":
 			f.start("kp", Cpu.blank(), w)
-		elif part[0] in ["b1", "b2", "b3"]:
-			f.start(part[0], Cpu.blank(), w)
+		elif part[0] == "sword":
+			f.cfg.moves.blade = d.sword_moves()[1]
+			f.start("blade", Cpu.blank(), w)
 		for i in range(1, part[2][-1] + 1):
 			run(1, part[3] if i == 1 or part[0] in ["j2", "j3"] and i in [10, 24] else {})
 			if i in part[2]:
