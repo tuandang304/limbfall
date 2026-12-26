@@ -133,7 +133,7 @@ func think(world) -> Dictionary:
 	world_nights = world.nights.size()
 	for b in world.beasts:  # something of theirs in the way: beat it down
 		var off: float = b.pos.x - f.pos.x
-		if b.owner != me and wait <= 0 and f.state == "free" and f.grounded and absf(off) < 72.0 and absf(b.pos.y - f.pos.y) < 40.0 and absf(off) < absf(gap.x) and rng.randf() < 0.3 + d.smart * 0.5:
+		if b.owner != me and wait <= 0 and f.state == "free" and f.grounded and absf(off) < 72.0 and absf(b.pos.y - f.pos.y) < 40.0 and absf(off) < absf(gap.x) and rng.randf() < (0.06 if b.kind == "phantom" else 0.3 + d.smart * 0.5):  # the Phantom outlasts them: its master is the target
 			var way := "jf"  # Maho learns what it is hit with: use what it knows least
 			for m in ["jd", "ju"]:
 				if b.seen.get(m, 0) < b.seen.get(way, 0):
@@ -361,8 +361,8 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 		if f.ready("kd") and hurt > 130.0 and dist > 140 and rng.randf() < 0.1 + d.smart * 0.3:
 			_press("k", 0, false, true)
 			return true
-		if f.phantom > 0:
-			if even and dist > 70 and dist < 430 and (dist > 190 or f.phantom < 110) and rng.randf() < 0.15 + d.smart * 0.35:
+		if not f.phantom.is_empty():
+			if f.ready("kr") and even and dist > 90 and dist < 430 and rng.randf() < 0.15 + d.smart * 0.35:
 				f.face = side
 				_press("k", 0, false, false)
 				return true

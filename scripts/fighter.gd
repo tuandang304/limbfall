@@ -94,7 +94,8 @@ var edge := 1.0            ## what the blow out of that gains
 var reign := 0             ## frames left of the strength a great night gives
 var boon := {}             ## what that strength is
 var quarry := -1           ## whoever a rush is about to go past; -1 = nobody
-var phantom := 0           ## frames left of the helper behind him
+var phantom := {}          ## his helper, one of world.beasts, while it lives
+var phantom_called := false  ## once per life
 var flurry := {}           ## a chain of cuts on someone it caught: {foe, row, t, dir}
 var tug := {}              ## someone, or a limb, drawn to the open hand: {foe or item, left}
 var tripped := false       ## cut from under: goes down once the hit wears off
@@ -129,7 +130,7 @@ func _init(p_id: int, p_who: String, tuning: Dictionary) -> void:
 func use_tuning(tuning: Dictionary) -> void:
 	t = tuning
 	me = t.fighters[who]
-	cls = me.main
+	cls = me.get("kit", me.main)
 	_build()
 
 
@@ -256,7 +257,7 @@ func heal() -> void:
 	veil = 0
 	edge = 1.0
 	reign = 0
-	phantom = 0
+	phantom_called = not phantom.is_empty()
 	flurry = {}
 	tug = {}
 	tripped = false
@@ -355,6 +356,8 @@ func able(need: String) -> bool:
 
 func can_use(m: String) -> bool:
 	if m == "ld" and pair_called:
+		return false
+	if cfg.moves[m].has("phantom") and phantom_called:  # only one, ever
 		return false
 	if cfg.moves[m].has("echo") and stolen.is_empty():
 		return false
@@ -555,7 +558,6 @@ func step(inp: Dictionary, world) -> void:
 	revel = maxi(0, revel - 1)
 	veil = maxi(0, veil - 1)
 	reign = maxi(0, reign - 1)
-	phantom = maxi(0, phantom - 1)
 	charge_up(me.get("energy", {}).get("regen", 0.0))
 	again = maxi(0, again - 1)
 	stolen_left = maxi(0, stolen_left - 1)
@@ -845,7 +847,7 @@ func _try_attack(inp: Dictionary, world) -> bool:
 		var m := "ku" if inp.up else "kd" if inp.down else "kf" if inp.x != 0 else "k"
 		if (m == "ku" or not grounded) and again > 0 and cfg.moves.ku.has("again") and can_use(cfg.moves.ku.again):
 			m = cfg.moves.ku.again
-		if m == "k" and phantom > 0:
+		if m == "k" and not phantom.is_empty():
 			m = cfg.moves.k.phantom.turns
 		if not grounded and ((m == "ku" and used_up) or (m == "kf" and used_side)):
 			buf.k = 0
@@ -1016,10 +1018,9 @@ func _attack(inp: Dictionary, world) -> void:
 		if move.has("night"):
 			world.open_night(self)
 		if move.has("phantom"):
-			phantom = int(move.phantom["for"])
-			world.event("phantom", {"pos": pos, "id": id})
-		elif phantom > 0 and move_id == cfg.moves.k.phantom.turns:
-			phantom = 0  # it goes out with the beam
+			world.call_phantom(self)
+		if move.has("order"):
+			world.order_beam(self)
 		if move.has("mend_now"):
 			_mend_now(world)
 		if move.has("frenzy"):

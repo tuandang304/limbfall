@@ -46,6 +46,19 @@ godot --path .
 
 Pick Practice in the CPU level row. Nobody loses a life there. Keys 1 to 5, or a click: with or without my upgrade, what the rival does (stands, blocks, jumps, fights), specials without waiting and a full bar, break the rival's limbs, reset. The bar at the bottom counts the damage of the last hit, the combo and the best combo. The rival heals after 3 seconds of rest (15 if the limbs were broken with 4).
 
+## Classes
+
+Each fighter has a main class and at most one other.
+
+| Fighter | Classes |
+|---|---|
+| Gozo, Sukana | Mage, Warrior |
+| Tojill | Assassin, Warrior |
+| Sun Jino, Sylos | Assassin, Mage |
+| Yunta | Warrior |
+
+Assassin is a name and a sign for now: it changed no move, number or guard.
+
 ## Domains
 
 Gozo, Sukana and Yunta open one with a tap on L at full meter. It stays where it was opened, and its owner fights on inside it.
@@ -118,11 +131,12 @@ A calm swordsman with 150 energy, more than anyone. It refills by itself and by 
 | Input | Effect |
 |---|---|
 | J, J, J | Level cut, slanting cut, thrust. The thrust pushes back a little. |
-| K | Phantom Manifest (30 energy): a phantom floats behind him for 7 seconds and strikes after every J that hits. |
-| K again | Pure Beam: half a second of charge, then a wide beam that hits many times and throws far. It ends the phantom. |
+| K | Phantom Manifest (30 energy), once per life. The Phantom has 180 health of its own, strikes after every J that hits, and claws at rivals who come near. It stays until it is beaten or Yunta falls. |
+| K while it lives | Pure Beam (25 energy, 12-second cooldown): the Phantom charges for half a second, then fires a wide beam the way Yunta faced. It hits many times and throws far. |
 | A/D+K | Cursed Dash Slash (15 energy): cuts through everyone in the way, and cuts them again 0.4 seconds later. |
+| | Too far from Yunta, the Phantom blinks back to him. When it is beaten he is stunned for 0.4 seconds, loses 40% of his energy, and K stays locked until his next life. |
 | W+K | Rising Dash Slash: the same upward, and his way back to the stage. |
-| S+K | Reverse Heal (75 energy): closes 15 plus 35% of all wounds and removes slows and roots. Lost limbs stay lost. |
+| S+K | Reverse Heal (75 energy): closes 10 plus 25% of all wounds and removes slows and roots. Lost limbs stay lost. |
 | Tap L at full meter | Field of Boundless Blades, 9 seconds: a sure hit every 1.25 seconds and six swords in the ground. Walk into one, or press L near it, for a free copied move: Cursed Speech (stun), Sky Slash (long range) or Impact Burst (close). |
 
 ### Sylos

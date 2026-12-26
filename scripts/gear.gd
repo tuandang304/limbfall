@@ -28,6 +28,11 @@ static func icon(ci: CanvasItem, cls: String, at: Vector2, r: float, c: Color) -
 			ci.draw_colored_polygon(_put([Vector2(-1.8, 3), Vector2(-1.8, -7), Vector2(0, -10), Vector2(1.8, -7), Vector2(1.8, 3)], at, 0.7, u), c)
 			ci.draw_colored_polygon(_put([Vector2(-5, 3), Vector2(5, 3), Vector2(5, 5.2), Vector2(-5, 5.2)], at, 0.7, u), c)
 			ci.draw_colored_polygon(_put([Vector2(-1.2, 5), Vector2(1.2, 5), Vector2(1.2, 10), Vector2(-1.2, 10)], at, 0.7, u), c)
+		"assassin":  # two crossed daggers
+			for turn in [0.7, -0.7]:
+				ci.draw_colored_polygon(_put([Vector2(-1.7, 1.5), Vector2(-1.7, -5), Vector2(0, -10), Vector2(1.7, -5), Vector2(1.7, 1.5)], at, turn, u), c)
+				ci.draw_colored_polygon(_put([Vector2(-3.6, 2.4), Vector2(3.6, 2.4), Vector2(3.6, 4), Vector2(-3.6, 4)], at, turn, u), c)
+				ci.draw_colored_polygon(_put([Vector2(-1.1, 4), Vector2(1.1, 4), Vector2(1.1, 9), Vector2(-1.1, 9)], at, turn, u), c)
 		"archer":
 			ci.draw_arc(at + Vector2(-4, 0) * u, 9.0 * u, -1.25, 1.25, 16, c, 2.4 * u, true)
 			ci.draw_line(at + Vector2(-1.2, -8.5) * u, at + Vector2(-1.2, 8.5) * u, c, 1.2 * u, true)

@@ -85,7 +85,7 @@ func _process(_delta: float) -> void:
 			f.stolen.get("name"), f.stolen.get("cls"), ceili(f.stolen_left / 60.0),
 			f.cool.get("super", 0) == 0, f.wounds.duplicate(), lost])
 		_refresh(i + 2, [owner, lost, f.might, f.pair_called, f.cool.get("lf"), f.brands, f.can_pin(w), f.again > 0, f.stolen.is_empty(),
-			f.mend_cd, f.cool.get("k"), f.cool.get("ku"), f.cool.get("kf"), f.cool.get("kd"), f.cool.get("kp"), int(f.umbra) if f.shady() or f.vigorous() else 0, f.phantom / 6, f.recruit.get("kind"), f.recruit.get("price")])
+			f.mend_cd, f.cool.get("k"), f.cool.get("ku"), f.cool.get("kf"), f.cool.get("kd"), f.cool.get("kp"), int(f.umbra) if f.shady() or f.vigorous() else 0, f.phantom.is_empty(), f.phantom_called, f.cool.get("kr"), f.recruit.get("kind"), f.recruit.get("price")])
 
 
 func _refresh(slot: int, state: Array) -> void:
@@ -350,13 +350,15 @@ func _cooling(ci: Node2D, side: int) -> void:
 		if k[1] == "ku" and f.again > 0 and f.cfg.moves.ku.has("again") and f.can_use(f.cfg.moves.ku.again):
 			all.append(["W+K", 0, 1.0, Color("38c8a0"), true, "AGAIN"])
 			continue
-		if k[1] == "k" and f.phantom > 0:
-			all.append(["K", 0, 1.0, Color("7f8cf0"), true, "BEAM %d" % ceili(f.phantom / 60.0)])
-			continue
+		if not f.phantom.is_empty() and k[1] == "k":  # his K is the beam now
+			k = ["BEAM", "kr"]
+			wait = f.cfg.moves.kr.cooldown
 		if f.vigorous() and f.can_use(k[1]) and f.cool.get(k[1], 0) == 0 and f.price(k[1]) > f.umbra:
 			all.append([k[0], 0, 1.0, Color("3a3f5c"), true, "NEEDS %d" % f.price(k[1])])
 			continue
 		all.append([k[0], f.cool.get(k[1], 0), maxf(wait, 1.0), Color("6f8cff"), f.can_use(k[1])])
+		if f.cfg.moves[k[1]].has("phantom") and f.phantom_called:
+			all[-1].append("LOST")
 		if k[1] == "ld" and f.pair_called:
 			all[-1].append("USED")
 		if k[1] == "kp" and f.brands == 3 and f.can_use("kp"):
@@ -495,7 +497,7 @@ func _person(side: int, r: Rect2) -> void:
 		Text.put(self, cfg.note, p + Vector2(54, y + 30), 13, Color(1, 1, 1, 0.8) if i == 0 else DIM)
 	var index := 0
 	for key in ["k", "ku", "super"]:
-		var move: Dictionary = row.get("own", {}).get(key, main.tuning.classes[row.sub if key in row.sub_moves else row.main].moves[key])
+		var move: Dictionary = row.get("own", {}).get(key, main.tuning.classes[row.sub if key in row.sub_moves else row.get("kit", row.main)].moves[key])
 		var line := p + Vector2(0, 216 + 29 * index)
 		_card(Rect2(line, Vector2(58, 24)), col.darkened(0.52), 4)
 		Text.put(self, ["K", "W+K", "L"][index], line + Vector2(29, 3), 14, Color.WHITE, 0.5, true)
@@ -580,7 +582,8 @@ func _moves(f, r: Rect2) -> void:
 		if _over(band) or i % 2 == 0:
 			_card(band, Color(GOLD, 0.19) if _over(band) else Color(BASE, 0.33), 4)
 		_key(rows[i][0], Vector2(r.position.x + 16, y))
-		Gear.icon(self, m.cls, Vector2(r.position.x + 134, y + 13), 9, Color(main.tuning.classes[m.cls].color))
+		var cls: String = f.me.main if m.cls == f.cls else m.cls  # his own class, not the one his moves are built from
+		Gear.icon(self, cls, Vector2(r.position.x + 134, y + 13), 9, Color(main.tuning.classes[cls].color))
 		Text.put(self, m.name.capitalize(), Vector2(r.position.x + 156, y - 1), 18, Color.WHITE if ok else Color("a0abc3"))
 		Text.put(self, "needs the power light" if locked else "nothing taken yet" if m.has("echo") and f.stolen.is_empty() else NEEDS[m.needs], Vector2(r.position.x + 370, y + 3), 14, DIM if ok else LEVEL_COLOR[2])
 		var info: String = "beats block" if rows[i][1] == "throw" else "hits the " + {"torso": "body"}.get(m.part, m.part)
@@ -592,13 +595,13 @@ func _moves(f, r: Rect2) -> void:
 		elif m.has("web"):
 			info = "root both sides, gain rend"
 		elif m.has("phantom"):
-			info = "%d s: every J strikes twice" % (m.phantom["for"] / 60)
-		elif m.get("shot", {}).has("every"):
-			info = "burns through, throws far, ends it"
+			info = "once a life: %d life, fights beside him" % m.phantom.hp
+		elif m.has("order"):
+			info = "the Phantom fires, throws far"
 		elif m.has("after"):
 			info = "a second cut 0.4 s later"
 		elif m.has("mend_now"):
-			info = "closes a third of all wounds"
+			info = "closes a quarter of all wounds"
 		elif m.has("dispel"):
 			info = "pierces magic guards, stops specials %.1f s" % (m.mute / 60.0)
 		elif m.has("pass"):
@@ -673,7 +676,7 @@ func _moves(f, r: Rect2) -> void:
 	var hy := r.position.y + 58 + rows.size() * gap
 	var can: bool = f.able(heal.needs)
 	_key("S+H", Vector2(r.position.x + 16, hy))
-	Gear.icon(self, f.cls, Vector2(r.position.x + 134, hy + 13), 9, LEVEL_COLOR[0])
+	Gear.icon(self, f.me.main, Vector2(r.position.x + 134, hy + 13), 9, LEVEL_COLOR[0])
 	Text.put(self, heal.name.capitalize(), Vector2(r.position.x + 156, hy - 1), 18, Color.WHITE if can else Color("a0abc3"))
 	Text.put(self, NEEDS[heal.needs], Vector2(r.position.x + 370, hy + 3), 14, DIM if can else LEVEL_COLOR[2])
 	Text.put(self, "%s  ·  %.1f s" % ["limbs back at once, the head pays" if heal.has("whole") else "hold to heal, grows limbs back" if heal.regrow > 0 else "hold to heal", heal.cooldown / 60.0], Vector2(r.end.x - 18, hy + 3), 14, LEVEL_COLOR[0], 1.0)

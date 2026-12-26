@@ -135,6 +135,7 @@ func _drill_reset() -> void:
 		f.might = drill.power if f.id == 0 else 1
 		f.item = {}
 		f._build()
+		f.phantom = {}  # its list is cleared below
 		f.heal()
 		f.pos = Vector2((-1 if f.id == 0 else 1) * 130.0, 0)
 		f.vel = Vector2.ZERO
@@ -170,7 +171,7 @@ func _drill_step() -> Dictionary:
 		f.cool.clear()
 		f.mend_cd = 0
 		f.meter = 100.0
-		f.umbra = 100.0
+		f.umbra = f.me.get("energy", {"max": 100.0}).max
 		f.focus = 100.0
 	var more: float = foe.damage - drill.seen
 	if more > 0.0:

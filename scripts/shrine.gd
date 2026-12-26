@@ -5,6 +5,7 @@ extends SubViewport
 ## The picture of the red shrine behind Saku's super, drawn once: a roofed gate with a mouth for a
 ## door, great ribs, heaps of skulls and cold lanterns. The shader adds fog, water and movement.
 
+const Shape := preload("res://scripts/shape.gd")
 const SIZE := Vector2i(640, 360)
 const INK := Color("0c0408")
 const WOOD := [Color("2a070c"), Color("56101a"), Color("8c1c24")]

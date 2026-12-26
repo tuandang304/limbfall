@@ -90,6 +90,7 @@ func _init() -> void:
 		_jino()
 		_tojill()
 		_yunta()
+		_phantom()
 		_taking()
 		_practice()
 		t.global.stray = stray
@@ -281,7 +282,7 @@ func _healing() -> void:
 		play(w, int(f.mender.max) + 5, {"block": true, "down": true})
 		rates[who] = f.mender.rate
 		check(f.wounds.torso < 80.0 and f.mend_cd > 0 and f.state != "mend", "%s heals with S+H, then has to wait" % who)
-		check(f.lost.arm_r == (f.me.main != "mage"), "%s grows an arm back: %s" % [who, not f.lost.arm_r])
+		check(f.lost.arm_r == (f.cls != "mage"), "%s grows an arm back: %s" % [who, not f.lost.arm_r])
 		var left: float = f.wounds.torso
 		play(w, 40)
 		play(w, 60, {"block": true, "down": true})
@@ -776,6 +777,72 @@ func _walls() -> void:
 	check(w.fighters[1].pos.y > 300.0 or w.fighters[1].lives == 2, "whoever falls off the stage inside it still falls")
 
 
+## One helper per life: its own health, a blow after each of his, a beam at his word.
+func _phantom() -> void:
+	var w = _versus("yunta", "warrior", 1, 1, 60.0)
+	var f = w.fighters[0]
+	var d = w.fighters[1]
+	var row: Dictionary = f.cfg.moves.k.phantom
+	play(w, 32, {"k": true})
+	check(w.beasts.size() == 1 and f.phantom.hp == row.hp and f.umbra < 130.0, "K calls the Phantom")
+	f.phantom.cd = 9999
+	play(w, 26, {"j": true})
+	check(d.damage == f.cfg.moves.j1.dmg + row.row.dmg, "it strikes after his J: %.1f" % d.damage)
+	play(w, 14)  # its blow has to end first
+	f.phantom.cd = 0
+	d.set_state("free")
+	d.vel = Vector2.ZERO
+	d.pos.x = f.pos.x + 120.0
+	var before: float = d.damage
+	play(w, 60)
+	check(d.damage == before + row.claw.dmg, "and goes for a rival by itself: %.1f" % (d.damage - before))
+	w = _versus("yunta", "warrior", 1, 1, 900.0)
+	f = w.fighters[0]
+	d = w.fighters[1]
+	play(w, 32, {"k": true})
+	play(w, 1500)
+	check(not f.phantom.is_empty(), "it stays for good")
+	f.pos.x += 500.0
+	play(w, 2)
+	check(f.phantom.pos.distance_to(f.pos) < 80.0, "too far away, it is back at once: %.0f" % f.phantom.pos.distance_to(f.pos))
+	f.face = 1
+	d.pos.x = f.pos.x + 220.0
+	f.pos.x -= 200.0
+	d.pos.x -= 200.0
+	play(w, 90)
+	before = d.damage
+	f.phantom.cd = 9999
+	play(w, 80, {"k": true})
+	check(d.damage - before > 15.0 and not f.phantom.is_empty() and f.cool.kr > 300, "K again: the Phantom fires, and stays: %.1f" % (d.damage - before))
+	play(w, 2, {"k": true})
+	check(f.state == "free", "the beam has to rest")
+	f.umbra = 100.0
+	w._hurt_beast(f.phantom, 9999.0, 1)
+	check(f.phantom.is_empty() and w.beasts.is_empty() and f.state == "daze" and is_equal_approx(f.umbra, 60.0), "its death stuns him and takes energy: %s %.0f" % [f.state, f.umbra])
+	play(w, int(row.stun) + 2)
+	check(f.state == "free", "only for a moment")
+	f.cool.clear()
+	f.umbra = 150.0
+	play(w, 20, {"k": true})
+	check(f.state == "free" and w.beasts.is_empty() and not f.can_use("k"), "never again in this life")
+	w.lose_life(f, "fall")
+	play(w, 200)
+	f.gain("might")
+	check(f.can_use("k"), "a new life may call again")
+	play(w, 32, {"k": true})
+	check(w.beasts.size() == 1, "and does")
+	w.lose_life(f, "fall")
+	check(w.beasts.is_empty() and f.phantom.is_empty(), "it dies with him")
+	w = _versus("yunta", "warrior", 1, 1, 60.0)
+	play(w, 32, {"k": true})
+	w.fighters[0].phantom.cd = 9999
+	w.fighters[0].phantom.pos = w.fighters[1].pos + Vector2(-30, 0)
+	w.fighters[0].pos.x -= 60.0
+	before = w.fighters[0].phantom.hp
+	play(w, 14, {}, {"j": true, "x": -1})
+	check(w.fighters[0].phantom.hp < before, "a rival can beat it down")
+
+
 func _yunta() -> void:
 	var w = _versus("yunta", "warrior", 1, 1, 60.0)
 	var f = w.fighters[0]
@@ -807,24 +874,6 @@ func _yunta() -> void:
 	w = _versus("yunta", "warrior", 1, 1, 900.0)
 	play(w, 80, {"k": true, "x": 1})
 	check(w.late.is_empty() and w.fighters[1].damage == 0.0, "no second cut without a first")
-	# the Phantom
-	w = _versus("yunta", "warrior", 1, 1, 60.0)
-	f = w.fighters[0]
-	d = w.fighters[1]
-	play(w, 32, {"k": true})
-	check(f.phantom > 350 and f.umbra < 130.0, "the Phantom stands behind him")
-	play(w, 26, {"j": true})
-	check(d.damage == f.cfg.moves.j1.dmg + f.cfg.moves.k.phantom.row.dmg, "and strikes after him: %.1f" % d.damage)
-	d.pos.x = f.pos.x + 200.0
-	d.set_state("free")
-	d.vel = Vector2.ZERO
-	var before: float = d.damage
-	f.face = 1
-	play(w, 84, {"k": true})
-	check(f.phantom == 0 and d.damage - before > 20.0 and d.pos.x > f.pos.x + 300.0, "K again: a beam of many hits that throws far, and the Phantom goes: %.1f" % (d.damage - before))
-	f.phantom = 1
-	play(w, 3)
-	check(f.phantom == 0, "it also leaves by itself")
 	# Reverse Heal
 	w = _versus("yunta", "warrior", 1, 1, 500.0)
 	f = w.fighters[0]
@@ -834,7 +883,7 @@ func _yunta() -> void:
 	f.slow_share = 0.5
 	f.rooted = 100
 	play(w, 30, {"k": true, "down": true})
-	check(is_equal_approx(f.wounds.arm_l + f.wounds.leg_r, 50.0) and f.slowed == 0 and f.rooted == 0 and f.umbra < 80.0, "energy into life: %.1f" % (f.wounds.arm_l + f.wounds.leg_r))
+	check(is_equal_approx(f.wounds.arm_l + f.wounds.leg_r, 65.0) and f.slowed == 0 and f.rooted == 0 and f.umbra < 80.0, "energy into life: %.1f" % (f.wounds.arm_l + f.wounds.leg_r))
 	f.umbra = 10.0
 	f.cool.clear()
 	play(w, 30)
@@ -1983,6 +2032,8 @@ func _second_class() -> void:
 	for p in t.fighters:
 		var row: Dictionary = t.fighters[p]
 		check(t.classes.has(row.main) and row.sub != row.main and (row.sub == "" or t.classes.has(row.sub)), p + " has a main class and at most one other")
+	var classes := func(who: String) -> Array: return [t.fighters[who].main, t.fighters[who].sub]
+	check(classes.call("tojill") == ["assassin", "warrior"] and classes.call("jino") == ["assassin", "mage"] and classes.call("sylos") == ["assassin", "mage"], "three assassins")
 	var w = World.new(t, ["archer", "mage"])
 	for f in w.fighters:
 		f.gain("might")

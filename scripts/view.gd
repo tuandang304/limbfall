@@ -11,6 +11,8 @@ const Shade := preload("res://scripts/shade.gd")
 const Blades := preload("res://scripts/blades.gd")
 const Chains := preload("res://scripts/chains.gd")
 const Shrine := preload("res://scripts/shrine.gd")
+const BladeField := preload("res://scripts/blade_field.gd")
+const Phantom := preload("res://scripts/phantom.gd")
 const Gear := preload("res://scripts/gear.gd")
 const Arena := preload("res://scripts/arena.gd")
 const Shape := preload("res://scripts/shape.gd")
@@ -78,12 +80,14 @@ func _ready() -> void:
 	material.shader = preload("res://scripts/pixel.gdshader")
 	var shrine := Shrine.new()
 	add_child(shrine)
+	var field := BladeField.new()
+	add_child(field)
 	for i in 2:
 		var sp := {"port": SubViewport.new(), "pane": ColorRect.new(), "looks": {}, "t": -1, "left": 0.0, "pos": Vector2.ZERO, "radius": 1.0, "grow": 24.0, "style": "sky"}
 		for k in ["sky", "shrine", "blades"]:
 			sp.looks[k] = ShaderMaterial.new()
-			sp.looks[k].shader = preload("res://scripts/canvas_vfx_red_shrine.gdshader") if k == "shrine" else preload("res://scripts/canvas_vfx_hollow_sky.gdshader")
-		sp.looks.blades.set_shader_parameter("tone", Vector3(1.0, 0.66, 0.62))
+			sp.looks[k].shader = {"sky": preload("res://scripts/canvas_vfx_hollow_sky.gdshader"), "shrine": preload("res://scripts/canvas_vfx_red_shrine.gdshader"), "blades": preload("res://scripts/canvas_vfx_blade_field.gdshader")}[k]
+		sp.looks.blades.set_shader_parameter("art", field.get_texture())
 		sp.looks.shrine.set_shader_parameter("art", shrine.get_texture())
 		sp.port.size = Vector2i(640, 360)
 		sp.port.transparent_bg = true
@@ -591,6 +595,10 @@ func _react(e: Dictionary) -> void:
 			label(e.pos + Vector2(0, -60), "WALL  %d%%" % ceili(e.left * 100.0), Color("e8e0f4"), 26)
 			for i in 7:
 				fx.append({"kind": "chip", "pos": e.pos, "vel": Vector2.from_angle(i * 0.9 + clock) * 3.0, "g": 0.18, "age": 0, "life": 20, "col": Color("0a0810") if i % 2 else Color("8a80a0")})
+		"phantom_lost":
+			label(e.pos + Vector2(0, -120), "PHANTOM LOST", Color("c4ccff"), 60)
+			for i in 16:
+				puff(e.pos + Vector2(sin(i * 2.1) * 20, -10 - i * 6), Vector2.from_angle(i * 0.8) * 1.4, Color("dfe3ff") if i % 2 else Color("2c2a38"), 34, 7)
 		"phantom":
 			for i in 8:
 				puff(e.pos + Vector2(i * 9 - 32, -20), Vector2((i - 4) * 0.3, -1.6), Color("dfe3ff"), 24, 6)
@@ -748,6 +756,9 @@ func _draw() -> void:
 		for b in world.beasts:
 			if b.has("rank") and (b.kind == "lion") == big:
 				Shade.soldier(self, b, b.pos + b.vel * (a - 1.0), tint(b.owner), clock + a)
+	for b in world.beasts:  # behind its master
+		if b.kind == "phantom":
+			Phantom.draw(self, b, b.pos + b.vel * (a - 1.0), clock + a)
 	var order: Array = world.fighters.duplicate()
 	order.sort_custom(func(d, c): return d.held_by >= 0 and c.held_by < 0)  # the carried lies behind the carrier's head
 	for f in order:
@@ -755,7 +766,7 @@ func _draw() -> void:
 			_fighter(f)
 	_cam()
 	for b in world.beasts:
-		if b.has("rank"):
+		if b.has("rank") or b.kind == "phantom":
 			continue
 		draw_texture_rect(shadow, Rect2(b.pos + Vector2(-30, -4), Vector2(60, 14)), false)
 		if b.act == "storm":
@@ -917,7 +928,7 @@ func _hollow_sky() -> void:
 		_cam()
 		var there: float = sp.left * smoothstep(3.0, 10.0, sp.t)
 		var size := _size(sp)
-		var line := Color(1.0, 0.62, 0.5) if sp.style == "shrine" else Color(1.0, 0.98, 0.9)
+		var line := Color(1.0, 0.62, 0.5) if sp.style == "shrine" else Color("16151d") if sp.style == "blades" else Color(1.0, 0.98, 0.9)
 		for p in [[0.0, 0.0, world.t.stage.half_width]] + world.t.stage.platforms:
 			var off: float = p[1] - sp.pos.y
 			if absf(off) >= size:
@@ -944,12 +955,9 @@ func _wall(r: Dictionary) -> void:
 		var side := out.orthogonal() * (5.0 if i % 2 else -5.0)
 		draw_polyline(PackedVector2Array([r.pos + out * (size - 5), r.pos + out * (size + 3) + side, r.pos + out * (size + 8) - side, r.pos + out * (size + 15)]), Color("f0e8ff"), 2.4)
 	for b in r.blades:
-		var foot := Vector2(b.x, 3)
 		var up := Vector2.UP.rotated(b.lean)
-		for q in [[INK, 7.0, 0.0], [Color("d5daf0"), 3.6, 2.0]]:
-			draw_line(foot + up * q[2], foot + up * 36.0, q[0], q[1])
-			draw_line(foot + up * 34.0 - up.orthogonal() * 7.0, foot + up * 34.0 + up.orthogonal() * 7.0, q[0], q[1])
-			draw_line(foot + up * 36.0, foot + up * 46.0, q[0] if q[2] == 0.0 else Color("6a6484"), q[1])
+		draw_line(Vector2(b.x, 2) + up * 6.0, Vector2(b.x, 2) + up * 44.0, Color(tint(r.owner).lightened(0.4), 0.45 + 0.2 * sin(clock * 0.12 + b.x)), 11.0)  # these can be taken
+		BladeField.katana(self, Vector2(b.x, 4), up, 60.0)
 
 
 func _box(r: Rect2, c: Color, line := 2.0) -> void:
@@ -982,11 +990,6 @@ func _fighter(f) -> void:
 	for i in trail[f.id].size():
 		draw_texture_rect(rigs[f.id].get_texture(), Rect2(trail[f.id][i] - Rig.FEET, Rig.SIZE), false, Color(tint(f.id).lightened(0.3), 0.07 + 0.05 * i) if not f.shady() else Color(Shade.DARK if i % 2 else Shade.VIOLET, 0.12 + 0.07 * i))
 	var sprite: Texture2D = rigs[f.id].get_texture()
-	if f.phantom > 0 and (f.phantom > 90 or clock / 5 % 2 == 0):  # his own outline, larger, over his shoulder; it moves as he does
-		var big := Rig.SIZE * 1.35
-		var there := here + Vector2(-f.face * 20.0, -20.0 + sin((clock + a) * 0.07) * 3.0) - Rig.FEET * 1.35
-		draw_texture_rect(sprite, Rect2(there - Vector2(2, 2), big), false, Color(3.0, 3.2, 4.4, 0.32))
-		draw_texture_rect(sprite, Rect2(there, big), false, Color(0.22, 0.2, 0.42, 0.62))
 	if fine:
 		var rim := Color(2.9, 2.4, 1.9, 0.72 * col.a)
 		if f.state == "hitstun" and f.freeze > 0:

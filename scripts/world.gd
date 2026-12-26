@@ -188,7 +188,84 @@ func call_beasts(f) -> void:
 		event("beast", {"pos": beasts[-1].pos, "id": f.id})
 
 
+# ---- Yunta's phantom -------------------------------------------------------
+func call_phantom(f) -> void:
+	var row: Dictionary = f.cfg.moves.k.phantom
+	shot_count += 1
+	f.phantom = {"n": shot_count, "owner": f.id, "kind": "phantom", "pos": _behind(f), "vel": Vector2.ZERO, "face": f.face, "hp": float(row.hp), "full": float(row.hp), "row": row,
+		"age": 0, "cd": 40, "act": "rise", "st": 0, "flash": 0, "seen": {}, "turn": 0, "wheel": 0.0, "hug_cd": 0, "grounded": false}
+	f.phantom_called = true
+	beasts.append(f.phantom)
+	event("phantom", {"pos": f.phantom.pos, "id": f.id})
+
+
+func _behind(f) -> Vector2:
+	return f.pos + Vector2(-f.face * 46.0, -12.0)
+
+
+## It gathers for a moment, then fires where its master was facing.
+func order_beam(f) -> void:
+	if f.phantom.is_empty():
+		return
+	f.phantom.merge({"act": "charge", "st": 0, "face": f.face, "order": f.move.order}, true)
+	event("gather", {"pos": f.phantom.pos, "id": f.id})
+
+
+func _split_by_wall(b: Dictionary, f) -> bool:
+	return realms.any(func(it): return it.side.has(f.id) and it.side.has(-b.n) and it.side[f.id] != it.side[-b.n])
+
+
+## Floats at his back, goes for a rival who comes near him, and is never far away.
+func _step_phantom(b: Dictionary, f) -> void:
+	var row: Dictionary = b.row
+	if b.pos.distance_to(f.pos) > row.tether or _split_by_wall(b, f):
+		event("phantom", {"pos": b.pos, "id": f.id})
+		b.pos = _behind(f)
+		b.vel = Vector2.ZERO
+		for it in realms:
+			it.side.erase(-b.n)
+		event("phantom", {"pos": b.pos, "id": f.id})
+	var foe = rival(f.id, b.pos)
+	var near: bool = foe != null and foe.pos.distance_to(f.pos) < row.hunt and not _parted(b.pos + Vector2(0, -40), foe)
+	var goal := _behind(f)
+	match b.act:
+		"rise":
+			if b.st > 20:
+				b.act = "run"
+		"charge":
+			goal = Vector2(b.pos.x, goal.y)
+			if b.st == int(b.order.charge):
+				var m: Dictionary = b.order.beam
+				_shoot(f, m.shot, 0.0, b.pos + Vector2(b.face * m.shot.x, m.shot.y), 1.0, 1.0, {"move": m, "id": "kr", "face": b.face, "born": b.pos + Vector2(0, -40)})
+			elif b.st > b.order.charge + b.order.beam.shot.life:
+				b.act = "run"
+		"claw", "strike":  # strike: the blow after his own, dealt by _step_late
+			if b.act == "claw" and b.st == int(row.windup) and near and Rect2(b.pos + Vector2(-10 if b.face > 0 else 10 - row.reach, -84), Vector2(row.reach, 84)).intersects(foe.hurtbox()):
+				var m: Dictionary = row.claw.merged({"shot": {}, "needs": "none", "cls": "mage", "quiet": true})
+				var res: String = foe.take_hit(m, "phantom", b.face, f.power(), self)
+				if res == "parry":
+					_hurt_beast(b, 4.0, -b.face)
+				elif res != "none":
+					_landed(f, foe, m, f.power(), res)
+			if b.st > row.windup + 14:
+				b.act = "run"
+				b.cd = maxi(b.cd, int(row.every))
+		"run":
+			b.face = f.face
+			if near:
+				var off: Vector2 = foe.pos - b.pos
+				b.face = 1 if off.x >= 0.0 else -1
+				goal = foe.pos + Vector2(-b.face * 48.0, -10.0)
+				if b.cd == 0 and absf(off.x) < row.reach - 8.0 and absf(off.y) < 50.0:
+					b.act = "claw"
+					b.st = 0
+	b.vel = b.vel.lerp((goal - b.pos).limit_length(row.speed), 0.2)
+	b.pos += b.vel
+
+
 func _beast_box(b: Dictionary) -> Rect2:
+	if b.kind == "phantom":
+		return Rect2(b.pos + Vector2(-24, -92), Vector2(48, 88))
 	if b.has("rank"):
 		return Army.box(b)
 	return Rect2(b.pos + Vector2(-24, -64), Vector2(48, 64)) if b.kind == "arito" else Rect2(b.pos + Vector2(-22, -84), Vector2(44, 84))
@@ -226,9 +303,11 @@ func _hurt_beast(b: Dictionary, dmg: float, dir: int, kb := 3.0, by := "", learn
 			event("beast_guard", {"pos": b.pos + Vector2(b.face * 20, -44)})
 			return
 		dmg *= fighters[b.owner].boon.soldier_taken if fighters[b.owner].reign > 0 else 1.0
+	if b.kind == "phantom":  # too heavy to be thrown about
+		dmg *= b.row.taken
 	b.hp -= dmg
 	b.flash = 8
-	if b.kind in ["arito", "iris", "ant"] or kb >= (6.0 if b.kind == "maho" else 8.0):  # only a heavy blow moves the guard
+	if b.kind != "phantom" and (b.kind in ["arito", "iris", "ant"] or kb >= (6.0 if b.kind == "maho" else 8.0)):  # only a heavy blow moves the guard
 		b.vel = Vector2(dir * (2.0 + kb * (0.8 if b.kind == "arito" else 0.4)), -3.0)
 		b.act = "reel"
 		b.st = 0
@@ -239,6 +318,13 @@ func _hurt_beast(b: Dictionary, dmg: float, dir: int, kb := 3.0, by := "", learn
 			if a.id != b.owner:
 				a.absorb("beast", b.pos + Vector2(0, -30), self)
 		_end_beast(b)
+		var f = fighters[b.owner]
+		if b.kind == "phantom" and not f.gone():  # its death is felt
+			f.umbra *= 1.0 - b.row.loss
+			if f.held_by < 0 and not f.state in ["held", "hitstun", "daze"]:
+				f.set_state("daze")
+				f.stun = int(b.row.stun)
+			event("phantom_lost", {"pos": b.pos, "id": f.id})
 
 
 func _end_beast(b: Dictionary) -> void:
@@ -247,6 +333,8 @@ func _end_beast(b: Dictionary) -> void:
 		var from: Vector2 = b.pos + Vector2(0, -108)
 		from.y = minf(from.y, 120.0)  # thrown into the void, it still finds its way
 		crowns.append({"owner": b.owner, "pos": from, "vel": Vector2(0, -7.0), "age": 0, "adapt": b.adapt, "seen": b.seen, "turn": b.turn, "wheel": b.wheel})
+	if b.kind == "phantom":
+		fighters[b.owner].phantom = {}
 	beasts.erase(b)
 	event("beast_gone", {"pos": b.pos, "shadow": b.has("rank")})
 
@@ -296,6 +384,9 @@ func _step_beasts() -> void:
 			_loosen(b)
 		if f.gone() or b.pos.y > t.stage.blast_bottom:
 			_end_beast(b)
+			continue
+		if b.kind == "phantom":
+			_step_phantom(b, f)
 			continue
 		if b.has("rank"):
 			Army.step(self, b)
@@ -1372,11 +1463,11 @@ func _landed(a, d, m: Dictionary, power: float, res: String) -> void:
 			a.charge_up(a.me.get("energy", {}).get("hit", 0.0))
 			if m.has("after") and not d.gone():
 				_later(a, d, m, m.after, int(m.after.at), a.move_id)
-			if a.phantom > 0 and a.state == "attack" and a.move_id.begins_with("j") and not m.has("shot") and not d.gone():
-				var help: Dictionary = a.cfg.moves.k.phantom
-				_later(a, d, m, help.row, int(help.at), "phantom")
+			if not a.phantom.is_empty() and a.phantom.act in ["run", "claw"] and a.state == "attack" and a.move_id.begins_with("j") and not m.has("shot") and not d.gone() and a.phantom.pos.distance_to(d.pos) < a.phantom.row.hunt:
+				a.phantom.merge({"act": "strike", "st": 0, "face": 1 if d.pos.x >= a.phantom.pos.x else -1}, true)
+				_later(a, d, m, a.phantom.row.row, int(a.phantom.row.at), "phantom")
 		if m.has("mute") and not d.gone():  # the way back to the stage stays open, as with any cooldown
-			for key in ["k", "kf", "ku", "kd", "kp", "lf", "ld"]:
+			for key in ["k", "kr", "kf", "ku", "kd", "kp", "lf", "ld"]:
 				if d.cfg.moves.has(key):
 					d.cool[key] = maxi(d.cool.get(key, 0), int(m.mute))
 			d.again = 0
@@ -1459,14 +1550,15 @@ func _cast(f, s: Dictionary) -> void:
 	_shoot(f, s, atan2(-way.y, way.x * f.face), mid + way * s.x, 1.0, 1.0)
 
 
-func _shoot(f, s: Dictionary, aim: float, p: Vector2, big: float, strong: float) -> void:
+## by: what differs when a helper fires it.
+func _shoot(f, s: Dictionary, aim: float, p: Vector2, big: float, strong: float, by := {}) -> void:
 	shot_count += 1
 	shots.append({
 		"n": shot_count,
-		"kind": s.kind, "cls": f.move.cls, "pos": p, "vel": Vector2(cos(aim) * f.face, -sin(aim)) * s.speed, "face": f.face,
+		"kind": s.kind, "cls": f.move.get("cls", f.cls), "pos": p, "vel": Vector2(cos(aim) * f.face, -sin(aim)) * s.speed, "face": f.face,
 		"born": f.pos + Vector2(0, -40), "owner": f.id, "move": f.move, "id": f.move_id, "life": int(s.life), "age": 0, "arm": int(s.get("arm", 0)),
 		"size": Vector2(s.w, s.h) * big, "power": f.power() * strong, "tier": _tier(f, f.move_id), "pierce": s.get("pierce", false), "hits": [],
-	})
+	}.merged(by, true))
 
 
 ## Hangs where it was put and goes off there, whoever it touched before.
