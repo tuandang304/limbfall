@@ -480,6 +480,13 @@ func _react(e: Dictionary) -> void:
 			var turn: float = e.n * 2.39
 			var plain: bool = world.fighters[e.id].me.has("arsenal")
 			shake = maxf(shake, 9.0 if e.last else 2.0)
+			if e.get("stab", false):  # one line, straight down through the head
+				var on: Vector2 = e.pos
+				for q in [[Color("5a6470"), 130.0, 20], [Color.WHITE, 112.0, 18]]:
+					fx.append({"kind": "cutline", "pos": on, "vel": Vector2.ZERO, "age": 0, "life": q[2], "col": q[0], "way": Vector2(world.fighters[e.id].face * 0.42, 0.91) * q[1]})
+				bend(on, 0.35, 18)
+				fx.append({"kind": "star", "pos": on, "vel": Vector2.ZERO, "age": 0, "life": 8, "col": Color("fff0c0"), "r": 34.0})
+				return
 			for i in 2 if e.last else 1:  # the last one leaves an X
 				var way := Vector2.from_angle(turn if not e.last else 0.7 + i * 1.75) * (150.0 if e.last else 95.0)
 				fx.append({"kind": "cutline", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 20 if e.last else 12, "col": Color("5a6470") if plain else Shade.VIOLET, "way": way * 1.15})
@@ -766,6 +773,7 @@ func _draw() -> void:
 			Phantom.draw(self, b, b.pos + b.vel * (a - 1.0), clock + a)
 	var order: Array = world.fighters.duplicate()
 	order.sort_custom(func(d, c): return d.held_by >= 0 and c.held_by < 0)  # the carried lies behind the carrier's head
+	order.sort_custom(func(d, c): return not d.flurry.get("fin", false) and c.flurry.get("fin", false))  # the blade shows over the head it is in
 	for f in order:
 		if not f.gone():
 			_fighter(f)
@@ -1094,6 +1102,8 @@ func _palette(cls: String) -> Array:
 
 ## A crescent over the area the blow covers, so its reach is easy to read.
 func _swing(f) -> void:
+	if f.flurry.get("fin", false):  # a stab, no swing
+		return
 	var boxes: Array = f.melee_boxes()
 	if f.move.has("whirl") and not boxes.is_empty():
 		var hands: Dictionary = rigs[f.id].hands

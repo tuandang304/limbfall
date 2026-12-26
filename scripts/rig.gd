@@ -50,6 +50,7 @@ const BLOWS := {
 	"up": [{"lean": 14, "ur": -30, "fr": 0, "wp": 20, "tl": 44, "sl": -20, "tr": 10, "sr": -50}, {"lean": -8, "ur": 165, "fr": 175, "wp": 178, "tr": -16, "sr": -20, "tl": 14, "sl": 0}],
 	"low": [{"lean": 16, "ur": -40, "fr": -10, "wp": -20, "tl": 62, "sl": -30, "tr": -10, "sr": -70}, {"lean": 34, "ur": 50, "fr": 66, "wp": 74, "tl": 72, "sl": -20, "tr": -30, "sr": -80}],
 	"down": [{"lean": -6, "ur": 170, "fr": 200, "wp": 200, "tl": 50, "sl": -30, "tr": 20, "sr": -60}, {"lean": 22, "ur": 30, "fr": 8, "wp": 2, "tl": 30, "sl": -50, "tr": -20, "sr": -70}],
+	"headstab": [{"lean": -10, "nod": 14, "ur": 150, "fr": 186, "wp": 34, "ul": 70, "fl": 100, "tl": 46, "sl": -30, "tr": 4, "sr": -62}, {"lean": 24, "nod": 18, "ur": 116, "fr": 88, "wp": 26, "ul": 40, "fl": 80, "tl": 40, "sl": -36, "tr": -30, "sr": -66}],
 	"heavy": [{"lean": -22, "ur": 172, "fr": 236, "wp": 262, "ul": 160, "fl": 210, "tl": 40, "sl": 10, "tr": -20, "sr": -40}, {"lean": 32, "ur": 64, "fr": 50, "wp": 44, "ul": 60, "fl": 56, "tr": -56, "sr": -64, "tl": 50, "sl": 4}],
 	"bash": [{"lean": -12, "ul": -40, "fl": 40, "ur": -10, "fr": 40}, {"lean": 24, "ul": 84, "fl": 92, "ur": -40, "fr": 10, "tr": -46, "sr": -54, "tl": 44, "sl": 6}],
 	"palm": [{"lean": -10, "ul": -30, "fl": 60, "ur": -10, "fr": 40}, {"lean": 16, "ul": 86, "fl": 90, "ur": -30, "fr": 30, "tr": -36, "sr": -44, "tl": 34, "sl": 4}],
@@ -529,7 +530,13 @@ func _strike(p: Dictionary, f) -> void:
 		var cut := int(f.flurry.t / f.flurry.row.flurry.every)
 		kind = ["slash", "offhand", "scissor", "reap"][cut % 4]
 		if look.has("stalker"):  # another weapon each time, the heavy one last
-			var last: bool = cut >= f.flurry.row.flurry.spots.size()
+			var row: Dictionary = f.flurry.row.flurry
+			var cuts: int = row.spots.size() if f.able("both") else ceili(row.spots.size() / 2.0)
+			if cut >= cuts:  # the sword turned round in the fist, high, then down through the head
+				wield = row.end.wield
+				_mix(p, BLOWS.headstab[int(f.flurry.t >= cuts * int(row.every) + int(row.sink) - 2)], 1.0)
+				return
+			var last: bool = cut == cuts - 1
 			kind = "heavy" if last else ["slash", "low", "thrust", "reap", "back"][cut % 5]
 			wield = "cleaver" if last else ["dagger", "blade", "fang", "hook"][cut % 4]
 		_mix(p, BLOWS[kind][int(f.flurry.t % int(f.flurry.row.flurry.every) > 1)], 1.0)

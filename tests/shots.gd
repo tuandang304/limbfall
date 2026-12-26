@@ -959,7 +959,7 @@ func _tojill() -> void:
 	var side := {"k": true, "x": 1}
 	for part in [["idle", 90.0, [5], {}], ["run", 500.0, [22, 27], {"x": 1}], ["j1", 60.0, [5], {"j": true}], ["j2", 60.0, [19], {"j": true}], ["j3", 60.0, [36], {"j": true}], ["jf", 110.0, [12], {"j": true, "x": 1}], ["ju", 50.0, [9], {"j": true, "up": true}],
 			["jd", 80.0, [10], {"j": true, "down": true}], ["ja", 60.0, [9], {"j": true}], ["jad", 30.0, [11, 18], {"j": true, "down": true}], ["k", 80.0, [13], {"k": true}], ["kf", 170.0, [13, 24], side], ["ku", 50.0, [13], {"k": true, "up": true}],
-			["kd", 190.0, [17, 24, 36], {"k": true, "down": true}], ["kp", 110.0, [28, 34], {"l": true, "l_held": true}], ["super", 170.0, [20, 34, 48, 62, 78, 90], {"l": true}], ["torn", 110.0, [5], {}]]:
+			["kd", 190.0, [17, 24, 36], {"k": true, "down": true}], ["kp", 110.0, [28, 34], {"l": true, "l_held": true}], ["super", 170.0, [20, 34, 48, 62, 76, 84, 90, 96, 100, 108, 116, 124], {"l": true}], ["torn", 110.0, [5], {}]]:
 		begin("tojill", "gozo")
 		run(140)
 		var w = main.world

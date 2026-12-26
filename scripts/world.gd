@@ -1030,6 +1030,7 @@ func _flurries() -> void:
 		var cuts: int = r.spots.size() if f.able("both") else ceili(r.spots.size() / 2.0)
 		var n := ceili(c.t / float(r.every))
 		var last: bool = n > cuts
+		var due: bool = c.t == cuts * int(r.every) + int(r.get("finish", r.every)) if last else c.t % int(r.every) == 0
 		var spot: Array = r.last if last else r.spots[n - 1]
 		f.pos = f.pos.move_toward(d.pos + Vector2(spot[0] * c.dir, spot[1]), r.speed)
 		f.vel = Vector2(0, -t.global.gravity - 0.01)
@@ -1040,7 +1041,10 @@ func _flurries() -> void:
 		d.vel = Vector2(0, 0.0 if d.grounded else -t.global.gravity)
 		if absf(d.pos.x - f.pos.x) > 4.0:
 			f.face = 1 if d.pos.x > f.pos.x else -1
-		if c.t % int(r.every) != 0:
+		c.fin = last and r.has("finish")
+		if c.fin and c.t == cuts * int(r.every) + int(r.sink):  # the blade is in; the throw comes when it is torn out
+			event("gash", {"pos": d.pos + Vector2(0, -68), "id": f.id, "n": n, "last": true, "stab": true})
+		if not due:
 			continue
 		var m: Dictionary = c.row.duplicate()
 		m.erase("flurry")
@@ -1050,13 +1054,16 @@ func _flurries() -> void:
 			if r.has("parts"):
 				m.part = r.parts[n - 1]
 		var dir: int = f.face if last and absf(spot[0]) > 4.0 else c.dir
-		event("gash", {"pos": d.pos + Vector2(0, -38), "id": f.id, "n": n, "last": last})
+		if not c.fin:
+			event("gash", {"pos": d.pos + Vector2(0, -38), "id": f.id, "n": n, "last": last})
 		var res: String = d.take_hit(m, f.move_id, dir, f.power(), self)
 		_landed(f, d, m, f.power(), res)
 		if last:
 			f.flurry = {}
 			f.vel = Vector2.ZERO
 			f.st = int(f.move.windup + f.move.active)
+			if r.has("finish"):  # he stays in the pose of the last blow
+				f.move = f.move.merged({"anim": r.end.anim, "wield": r.end.wield}, true)
 			f.air_jumps = 1
 			f.used_up = false
 			f.used_side = false
