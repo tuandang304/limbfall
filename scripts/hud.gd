@@ -21,7 +21,7 @@ const PART := {"head": "HEAD", "torso": "BODY", "arm_l": "ARM", "arm_r": "ARM", 
 const NEEDS := {"weapon": "needs the weapon arm", "off": "needs the other arm", "both": "needs both arms", "arm": "needs an arm", "legs": "needs both legs", "none": ""}
 const MOVE_ROWS := [
 	["J J J", "j3"], ["A/D+J", "jf"], ["W+J", "ju"], ["S+J", "jd"], ["AIR S+J", "jad"],
-	["K", "k"], ["A/D+K", "kf"], ["W+K", "ku"], ["S+K", "kd"], ["L+J", "throw"], ["J+K", "super"],
+	["K", "k"], ["A/D+K", "kf"], ["W+K", "ku"], ["S+K", "kd"], ["H+J", "throw"], ["L", "super"],
 ]
 
 var main
@@ -204,7 +204,7 @@ func _fight() -> void:
 
 
 func _controls() -> void:
-	var row := [["A", "D"], "Move", ["SPACE"], "Jump", ["J"], "Attack", ["K"], "Special", ["L"], "Block", ["U"], "Take, throw", ["S", "L"], "Heal", ["SHIFT"], "Dash", ["ESC"], "All moves"]
+	var row := [["A", "D"], "Move", ["SPACE"], "Jump", ["J"], "Attack", ["K"], "Special", ["L"], "Super", ["H"], "Block", ["U"], "Take, throw", ["S", "H"], "Heal", ["SHIFT"], "Dash", ["ESC"], "All moves"]
 	_tips.draw_rect(Rect2(48, 662, 1184, 42), Color(BASE, 0.88))
 	var x := 66.0
 	var labels := []
@@ -228,7 +228,7 @@ func _drill() -> void:
 	var d: Dictionary = main.drill
 	var x := 48.0
 	var labels := []
-	for b in [["1", "Power %d" % main.world.fighters[0].might, "power"], ["2", "Rival " + main.RIVALS[d.rival], "rival"], ["3", "No waiting: %s" % ("on" if d.free else "off"), "free"], ["4", "Break their limbs", "break"], ["5", "Reset", "reset"]]:
+	for b in [["1", "Upgrade: %s" % ("on" if main.world.fighters[0].might else "off"), "power"], ["2", "Rival " + main.RIVALS[d.rival], "rival"], ["3", "No waiting: %s" % ("on" if d.free else "off"), "free"], ["4", "Break their limbs", "break"], ["5", "Reset", "reset"]]:
 		var r := Rect2(x, 662, 60 + Text.width(b[1], 16), 42)
 		buttons.append([r, "drill:" + b[2]])
 		draw_rect(r, LIFT if _over(r) else Color(BASE, 0.9))
@@ -258,7 +258,7 @@ func _plate(ci: Node2D, side: int) -> void:
 	var badge := face.position + Vector2(0, 66)
 	ci.draw_rect(Rect2(badge, Vector2(82, 22)), Color(BASE, 0.94))
 	for k in 2:
-		Orbs.emblem(ci, badge + Vector2(10 + 41 * k, 11), "might" if k == 0 else "armor", 0.65, GOLD if k == 0 else Color("60f0d0"))
+		Orbs.emblem(ci, badge + Vector2(20 + 41 * k, 11), "might" if k == 0 else "armor", 0.7, Color("3d4a66") if (f.might if k == 0 else f.armor) == 0 else GOLD if k == 0 else Color("60f0d0"))
 	for i in int(main.tuning.global.lives):
 		var pip := Rect2(tx + 232 - i * 23, 30, 17, 14)
 		ci.draw_rect(pip, col if i < f.lives else LIFT)
@@ -280,7 +280,7 @@ func _plate(ci: Node2D, side: int) -> void:
 	_doll(ci, f, Vector2(x + (38 if right else 392), 21))
 	ci.draw_rect(Rect2(x + 5, 116, 420, 34), CARD)
 	var marks: bool = f.me.has("passive")
-	var values := [f.speed_mult(), f.power(), f.charges / float(f.me.passive.max) if marks else f.umbra / 100.0 if f.shady() else f.might / 2.0]
+	var values := [f.speed_mult(), f.power(), f.charges / float(f.me.passive.max) if marks else f.umbra / 100.0 if f.shady() else float(f.might)]
 	for i in 3:
 		var value := clampf(values[i], 0, 1)
 		var tint: Color = Shade.VIOLET if i == 2 and f.shady() else GOLD if i == 2 else LEVEL_COLOR[0] if value >= 0.95 else LEVEL_COLOR[1] if value >= 0.7 else LEVEL_COLOR[2]
@@ -288,12 +288,10 @@ func _plate(ci: Node2D, side: int) -> void:
 	for i in [1, 2]:
 		ci.draw_rect(Rect2(x + 5 + i * 140, 122, 2, 22), LIFT)
 	Text.put(ci, f.me.name, Vector2(tx, 20), 26, Color.WHITE, 0.0, true)
-	Text.put(ci, str(f.might), badge + Vector2(27, 2), 15, GOLD, 0.5, true)
-	Text.put(ci, str(f.armor), badge + Vector2(68, 2), 15, Color("60f0d0"), 0.5, true)
 	Text.put(ci, "BALANCE  %d%%" % roundi(balance * 100), Vector2(tx + 63, 58), 15, Color.WHITE, 0.5, true)
-	Text.put(ci, "SUPER READY   J+K" if full else "SUPER   %d%%" % int(f.meter), Vector2(tx + 124, 89), 15, BASE if full else Color.WHITE, 0.5, true)
+	Text.put(ci, "SUPER READY   L" if full else "SUPER   %d%%" % int(f.meter), Vector2(tx + 124, 89), 15, BASE if full else Color.WHITE, 0.5, true)
 	var stats := ["SPEED  %d%%" % roundi(values[0] * 100), "POWER  %d%%" % roundi(values[1] * 100),
-		"MARKS  %d / %d" % [f.charges, f.me.passive.max] if marks else "SHADOW  %d" % int(f.umbra) if f.shady() else "LIGHT  %d / 2" % f.might]
+		"MARKS  %d / %d" % [f.charges, f.me.passive.max] if marks else "SHADOW  %d" % int(f.umbra) if f.shady() else "UPGRADED" if f.might else "NO UPGRADE"]
 	for i in 3:
 		Text.put(ci, stats[i], Vector2(x + 75 + 140 * i, 124), 15, DIM if i < 2 else Shade.PALE if f.shady() else GOLD, 0.5, true)
 	var said := {}
@@ -310,7 +308,7 @@ func _plate(ci: Node2D, side: int) -> void:
 		var slot := Rect2(x + (168 if right else 0), y, 262, 26)
 		ci.draw_rect(slot, BASE)
 		Gear.icon(ci, f.stolen.cls, slot.position + Vector2(16, 13), 9, Color("52e6c1"))
-		var copy := "HOLD K   %s   %ds" % [f.stolen.name, ceili(f.stolen_left / 60.0)]
+		var copy := "PRESS L   %s   %ds" % [f.stolen.name, ceili(f.stolen_left / 60.0)]
 		Text.put(ci, copy, slot.position + Vector2(32, 5), 13, Color.WHITE, 0.0, true)
 		y += 30
 	var px := x + 430 if right else x
@@ -330,7 +328,7 @@ func _cooling(ci: Node2D, side: int) -> void:
 	var f = main.world.fighters[side]
 	var x := 835.0 if side == 1 else 25.0
 	var all := []
-	for k in [["K", "k"], ["A/D+K", "kf"], ["W+K", "ku"], ["S+K", "kd"], ["HOLD K", "kp"]]:
+	for k in [["K", "k"], ["A/D+K", "kf"], ["W+K", "ku"], ["S+K", "kd"], ["L" if f.cfg.moves.get("kp", {}).has("echo") else "HOLD L", "kp"]]:
 		if not f.cfg.moves.has(k[1]):
 			continue
 		var wait: float = f.cfg.moves[k[1]].get("cooldown", 0)
@@ -338,6 +336,8 @@ func _cooling(ci: Node2D, side: int) -> void:
 			all.append(["W+K", 0, 1.0, Color("38c8a0"), true, "AGAIN"])
 			continue
 		all.append([k[0], f.cool.get(k[1], 0), maxf(wait, 1.0), Color("6f8cff"), f.can_use(k[1])])
+		if f.cfg.moves[k[1]].has("echo") and f.stolen.is_empty() and f.might > 0:
+			all[-1].append("EMPTY")
 		if f.shady() and f.can_use(k[1]):  # what it takes, or what it would raise
 			if k[1] == "kd":
 				all[-1].append("FULL" if f.recruit.is_empty() else "%s %d" % [f.recruit.kind.to_upper(), ceili(f.recruit.price)])
@@ -345,7 +345,7 @@ func _cooling(ci: Node2D, side: int) -> void:
 				all[-1].append("NEEDS %d" % f.price(k[1]))
 			if f.price(k[1]) > f.umbra:
 				all[-1][3] = Color("3a3f5c")
-	all.append(["S+L HEAL", f.mend_cd, f.mender.cooldown, LEVEL_COLOR[0], f.able(f.mender.needs)])
+	all.append(["S+H HEAL", f.mend_cd, f.mender.cooldown, LEVEL_COLOR[0], f.able(f.mender.needs)])
 	var w := 420.0 / all.size()
 	for i in all.size():
 		var a: Array = all[i]
@@ -362,7 +362,7 @@ func _cooling(ci: Node2D, side: int) -> void:
 		if a[1] > 0:
 			status = ("%.1f s" if a[4] else "X %.1f s") % (ceilf(a[1] / 6.0) / 10.0)
 		elif not a[4]:
-			status = "LOCKED"
+			status = a[5] if a.size() > 5 else "LOCKED"
 		Text.put(ci, a[0], Vector2(mid, 157), 13, Color.WHITE, 0.5, true)
 		Text.put(ci, status, Vector2(mid, 177), 13 if Text.width(status, 13, true) < w - 6 else 11, Color("ffaf99") if not a[4] else GOLD if a[1] else Color.WHITE, 0.5, true)
 
@@ -472,7 +472,7 @@ func _person(side: int, r: Rect2) -> void:
 		var move: Dictionary = row.get("own", {}).get(key, main.tuning.classes[row.sub if key in row.sub_moves else row.main].moves[key])
 		var line := p + Vector2(0, 216 + 29 * index)
 		_card(Rect2(line, Vector2(58, 24)), col.darkened(0.52), 4)
-		Text.put(self, ["K", "W+K", "J+K"][index], line + Vector2(29, 3), 14, Color.WHITE, 0.5, true)
+		Text.put(self, ["K", "W+K", "L"][index], line + Vector2(29, 3), 14, Color.WHITE, 0.5, true)
 		Text.put(self, move.name.capitalize(), line + Vector2(68, 2), 16, GOLD if index == 2 else Color.WHITE, 0.0, true)
 		index += 1
 
@@ -513,7 +513,7 @@ func _pause() -> void:
 	for b in [["resume", "Resume"], ["restart", "Restart"], ["select", "Change fighters"], ["full", "Full screen"], ["sound", "Sound: %d%%" % roundi(main.volume * 100) if main.volume > 0 else "Sound: off"], ["fine", "Graphics: high" if main.fine else "Graphics: low"]]:
 		_button(Rect2(92, y, 220, 43), b[0], b[1], b[0] == "resume", 18)
 		y += 49
-	var tips := [["L"], "Block. In time: parry", ["L", "A/D"], "Roll", ["SPACE"], "Again in the air", ["S", "SPACE"], "Drop down", ["U"], "Take, lift, throw", ["M"], "Sound on or off"]
+	var tips := [["H"], "Block. In time: parry", ["H", "A/D"], "Roll", ["SPACE"], "Again in the air", ["S", "SPACE"], "Drop down", ["U"], "Take, lift, throw", ["M"], "Sound on or off"]
 	y += 6
 	for i in range(0, tips.size(), 2):
 		var x := 92.0
@@ -533,7 +533,7 @@ func _moves(f, r: Rect2) -> void:
 	draw_rect(Rect2(r.position + Vector2(16, 46), Vector2(814, 2)), LIFT)
 	var rows := MOVE_ROWS.duplicate()
 	if f.cfg.moves.has("kp"):
-		rows.insert(6, ["HOLD K", "kp"])
+		rows.push_back(["L AGAIN" if f.cfg.moves.kp.has("echo") else "HOLD L", "kp"])
 	if f.cfg.moves.ku.has("again"):
 		rows.insert(rows.find(["W+K", "ku"]) + 1, ["W+K AGAIN", f.cfg.moves.ku.again])
 	if f.me.has("passive"):
@@ -550,13 +550,13 @@ func _moves(f, r: Rect2) -> void:
 		_key(rows[i][0], Vector2(r.position.x + 16, y))
 		Gear.icon(self, m.cls, Vector2(r.position.x + 134, y + 13), 9, Color(main.tuning.classes[m.cls].color))
 		Text.put(self, m.name.capitalize(), Vector2(r.position.x + 156, y - 1), 18, Color.WHITE if ok else Color("a0abc3"))
-		Text.put(self, "needs power light %d" % m.level if locked else "nothing taken yet" if m.has("echo") and f.stolen.is_empty() else NEEDS[m.needs], Vector2(r.position.x + 370, y + 3), 14, DIM if ok else LEVEL_COLOR[2])
+		Text.put(self, "needs the power light" if locked else "nothing taken yet" if m.has("echo") and f.stolen.is_empty() else NEEDS[m.needs], Vector2(r.position.x + 370, y + 3), 14, DIM if ok else LEVEL_COLOR[2])
 		var info: String = "beats block" if rows[i][1] == "throw" else "hits the " + {"torso": "body"}.get(m.part, m.part)
 		var c := DIM
 		if m.has("realm"):
 			info = "bursts a weak head, breaks a rival's circle" if m.realm.has("weak_head") else "cuts every part, breaks a rival's circle"
 		elif m.has("cone"):
-			info = "hold K to draw, one great blast"
+			info = "hold L to draw, one great blast"
 		elif m.has("beasts"):
 			info = "Arito grabs, Maho adapts"
 		elif m.has("steal"):
@@ -594,7 +594,7 @@ func _moves(f, r: Rect2) -> void:
 	var heal: Dictionary = f.mender
 	var hy := r.position.y + 58 + rows.size() * gap
 	var can: bool = f.able(heal.needs)
-	_key("S+L", Vector2(r.position.x + 16, hy))
+	_key("S+H", Vector2(r.position.x + 16, hy))
 	Gear.icon(self, f.cls, Vector2(r.position.x + 134, hy + 13), 9, LEVEL_COLOR[0])
 	Text.put(self, heal.name.capitalize(), Vector2(r.position.x + 156, hy - 1), 18, Color.WHITE if can else Color("a0abc3"))
 	Text.put(self, NEEDS[heal.needs], Vector2(r.position.x + 370, hy + 3), 14, DIM if can else LEVEL_COLOR[2])

@@ -206,7 +206,7 @@ func _hear(e: Dictionary, world, at: Vector2) -> void:
 		"realm": play("shrine_open" if e.style == "shrine" else "sky_open", -1.0)
 		"force": play("red" if e.push else "blue", -7.0, at)
 		"gash": play("cross" if e.last else "cut", -4.0 if e.last else -9.0, at, 1.2)
-		"cooling", "locked", "starved":
+		"cooling", "locked", "starved", "unpaid":
 			if e.id == 0:
 				play("deny", -14.0, at)
 		"ko": play({"fall": "fall", "halves": "cut"}.get(e.how, "gore"), -1.0, at)

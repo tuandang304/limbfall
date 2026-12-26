@@ -36,7 +36,7 @@ var level := "normal"
 var brains := [null, null]  ## null = the player at the keyboard
 var pressed := {}
 ## Practice: what the rival does, whether specials and energy are free, my power, and the damage counted.
-var drill := {"rival": 0, "free": true, "power": 2, "last": 0.0, "sum": 0.0, "hits": 0, "best": 0.0, "seen": 0.0, "calm": 0, "broken": false}
+var drill := {"rival": 0, "free": true, "power": 1, "last": 0.0, "sum": 0.0, "hits": 0, "best": 0.0, "seen": 0.0, "calm": 0, "broken": false}
 var over_for := 0
 var length := 0
 var rounds := 0
@@ -127,12 +127,12 @@ func start_fight() -> void:
 	pressed.clear()
 
 
-## Everyone back in place and whole, me at the chosen power.
+## Everyone back in place and whole, me with or without the power light.
 func _drill_reset() -> void:
 	for f in world.fighters:
 		if f.held_by >= 0:
 			world.let_go(f, false)
-		f.might = drill.power if f.id == 0 else 2
+		f.might = drill.power if f.id == 0 else 1
 		f.item = {}
 		f._build()
 		f.heal()
@@ -149,7 +149,7 @@ func _drill_set(what: String) -> void:
 	var foe = world.fighters[1]
 	match what:
 		"power":
-			drill.power = (world.fighters[0].might + 1) % 3
+			drill.power = 1 - world.fighters[0].might
 			world.fighters[0].might = drill.power
 			world.fighters[0]._build()
 		"rival": drill.rival = (drill.rival + 1) % RIVALS.size()
@@ -319,11 +319,13 @@ func _keys() -> Dictionary:
 	inp.x = int(held.call(KEY_D)) - int(held.call(KEY_A))
 	inp.up = held.call(KEY_W)
 	inp.down = held.call(KEY_S)
-	inp.block = held.call(KEY_L)
+	inp.block = held.call(KEY_H)
 	inp.jump_held = inp.up or held.call(KEY_SPACE)
 	inp.j = pressed.has(KEY_J)
 	inp.k = pressed.has(KEY_K)
 	inp.k_held = held.call(KEY_K)
+	inp.l = pressed.has(KEY_L)
+	inp.l_held = held.call(KEY_L)
 	inp.jump = pressed.has(KEY_W) or pressed.has(KEY_SPACE)
 	inp.dash = pressed.has(KEY_SHIFT)
 	inp.grab = pressed.has(KEY_U)

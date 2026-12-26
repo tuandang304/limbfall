@@ -57,16 +57,16 @@ var aim := Vector2.ZERO    ## where a hurl goes
 var lift_at := Vector2.ZERO ## what the hands reach for
 var cool := {}             ## frames until a move can be used again
 var mend_cd := 0
-var mender: Dictionary     ## how it heals at this power level
-var might := 0             ## power lights taken: 0 bare hands, 1 armed, 2 peak
-var armor := 0             ## armour lights taken: 1 tougher, 2 a shell that eats one hit
+var mender: Dictionary     ## how it heals now
+var might := 0             ## 1 = the power light is taken: every move; 0 = bare hands
+var armor := 0             ## 1 = the armour light is taken: tougher, and a shell that eats one hit
 var shell_cd := 0
 var rooted := 0            ## frames pinned to the spot
 var shove := Vector2.ZERO  ## being drawn in or pushed by an orb, on top of its own movement
 var clash := 1.0           ## what is left of a blow after it beat another one
 var aura := 0              ## frames a great healing still shines; looks only
-var brewing := false       ## K itself is still cooling: this windup only leads to what a held K becomes
-var stolen := {}           ## a super taken from someone else, ready for a held K
+var l_t := 0               ## frames L has been down; 0 = up, or already answered
+var stolen := {}           ## a super taken from someone else, ready for the next L
 var stolen_left := 0       ## frames until it fades
 var leash := {}            ## a chain round someone, pulling its owner there: {foe, left, move}
 var charges := 0           ## marks from specials: each turns one J into the passive's move
@@ -99,7 +99,7 @@ var wounds := {}
 var lost := {}
 var crouch := false
 var drop := 0
-var buf := {"j": 0, "k": 0, "jump": 0, "dash": 0, "grab": 0}
+var buf := {"j": 0, "k": 0, "l": 0, "jump": 0, "dash": 0, "grab": 0}
 var prev_x := 0
 var slammed := false
 var cut_now := false       ## the last hit took a limb off
@@ -124,7 +124,7 @@ func use_tuning(tuning: Dictionary) -> void:
 	_build()
 
 
-## The move set at this power level.
+## The move set, with or without the power light.
 func _build() -> void:
 	cfg = t.classes[cls].duplicate(true)
 	for m in cfg.moves:
@@ -150,25 +150,15 @@ func _build() -> void:
 		cfg.merge(me.get("guard", {}), true)
 	for m in ["k", "kf", "kd", "super", "kp"]:
 		if cfg.moves.has(m):
-			cfg.moves[m].level = cfg.moves[m].get("level", 2 if m == "kp" else 1)
+			cfg.moves[m].level = 1
 	mender = me.mend.duplicate(true)
-	if might == 2:
-		var peak: Dictionary = me.peak
-		for m in peak:
-			_patch(mender if m == "mend" else cfg.moves[m], peak[m])
+	if might > 0:
+		mender.merge(me.get("mend_up", {}), true)
 	for m in t.shared:
 		cfg.moves[m] = t.shared[m].duplicate(true)
 		cfg.moves[m].cls = cls
 	if cfg.moves.has(move_id) and not move.has("from"):  # a copied move is not in the set
 		move = cfg.moves[move_id]
-
-
-func _patch(row: Dictionary, with: Dictionary) -> void:
-	for k in with:
-		if with[k] is Dictionary and row.has(k):
-			_patch(row[k], with[k])
-		else:
-			row[k] = with[k]
 
 
 ## Fighting without a weapon: nothing picked up yet, or by choice.
@@ -177,24 +167,24 @@ func bare() -> bool:
 
 
 func wants(kind: String) -> bool:
-	return (might if kind == "might" else armor) < 2
+	return (might if kind == "might" else armor) == 0
 
 
-## A light taken.
+## A light taken. Each kind only once.
 func gain(kind: String) -> void:
 	if kind == "might":
-		might = mini(2, might + 1)
+		might = 1
 	else:
-		armor = mini(2, armor + 1)
+		armor = 1
 		shell_cd = 0
 	_build()
 	shield = cfg.guard_max
 
 
-## A lost life takes one level of each.
+## A lost life takes both.
 func demote() -> void:
-	might = maxi(0, might - 1)
-	armor = maxi(0, armor - 1)
+	might = 0
+	armor = 0
 	_build()
 
 
@@ -325,7 +315,7 @@ func steal(d, keep: int, world) -> void:
 			if _worth(own[m]) > _worth(own[best]):
 				best = m
 	stolen = own[best].duplicate(true)
-	for k in ["fuse", "level", "cooldown", "again"]:
+	for k in ["level", "cooldown", "again"]:
 		stolen.erase(k)
 	stolen.from = best
 	stolen.needs = "arm"  # the chains do it, whatever its owner needed
@@ -453,7 +443,7 @@ func _box(b: Array, dir: int) -> Rect2:
 
 
 # ---- one frame ------------------------------------------------------------
-## inp: x, up, down, block, jump_held, and the presses j, k, jump, dash, grab.
+## inp: x, up, down, block, jump_held, k_held, l_held, and the presses j, k, l, jump, dash, grab.
 func step(inp: Dictionary, world) -> void:
 	if state == "burst":
 		st += 1
@@ -463,7 +453,8 @@ func step(inp: Dictionary, world) -> void:
 		return
 	var g: Dictionary = t.global
 	for b in buf:
-		buf[b] = int(g.input_buffer) if inp.get(b, false) else maxi(0, buf[b] - 1)
+		buf[b] = int(g.input_buffer) if inp.get(b, false) and b != "l" else maxi(0, buf[b] - 1)
+	_read_l(inp)
 	if freeze > 0:
 		freeze -= 1
 		prev_x = inp.x
@@ -542,7 +533,7 @@ func step(inp: Dictionary, world) -> void:
 			prev_x = inp.x
 			return
 		"hitstun", "daze":
-			if state == "daze" and buf.j > 0 and buf.k > 0 and meter >= 100.0 and world.may_answer(self) and start("super", inp, world):
+			if state == "daze" and buf.l > 0 and meter >= 100.0 and world.may_answer(self) and start("super", inp, world):
 				vel = Vector2.ZERO
 				prev_x = inp.x
 				return
@@ -569,7 +560,7 @@ func step(inp: Dictionary, world) -> void:
 			if veil > 0:
 				ease_out *= me.stealth.speed
 			vel = Vector2(face * g.dash_speed * speed_mult() * ease_out, 0.0 if not grounded else vel.y)
-			if buf.j > 0 or buf.k > 0 or buf.jump > 0 or st >= g.dash_frames:
+			if buf.j > 0 or buf.k > 0 or _wants_l() or buf.jump > 0 or st >= g.dash_frames:
 				if st >= g.dash_frames and grounded and bad_leg():
 					push = face
 					_stumble(face, world)
@@ -709,9 +700,44 @@ func _squat(inp: Dictionary, world) -> void:
 	set_state("free")
 
 
+## L let go quickly is the super, L kept down the held move. Only where there is
+## a choice does it wait to see which; a stolen super goes off at the press.
+func _read_l(inp: Dictionary) -> void:
+	var tap := int(t.global.tap_frames)
+	if inp.get("l", false):
+		l_t = 1
+		if state == "daze" or not cfg.moves.has("kp") or not can_use("kp") or cfg.moves.kp.has("echo"):
+			buf.l = int(t.global.input_buffer)
+			l_t = 0
+	elif l_t > 0 and inp.get("l_held", false):
+		l_t += 1
+	elif l_t > 0:
+		if l_t <= tap:
+			buf.l = int(t.global.input_buffer)
+		l_t = 0
+
+
+func _wants_l() -> bool:
+	return buf.l > 0 or l_t > t.global.tap_frames
+
+
+func _try_l(inp: Dictionary, world) -> bool:
+	var m := "kp" if l_t > t.global.tap_frames or not stolen.is_empty() else "super"
+	if m == "super" and can_use(m) and meter < 100.0:
+		buf.l = 0
+		world.event("unpaid", {"pos": pos, "id": id})
+		return false
+	return start(m, inp, world)
+
+
+## Which key a move answers to.
+func _key(m: String) -> String:
+	return "l" if m in ["super", "kp"] else "k" if m.begins_with("k") and m != "kick" else "j"
+
+
 func _try_attack(inp: Dictionary, world) -> bool:
-	if buf.j > 0 and buf.k > 0 and meter >= 100.0:
-		return start("super", inp, world)
+	if _wants_l():
+		return _try_l(inp, world)
 	if buf.j > 0:
 		if grounded:
 			return start("ju" if inp.up else "jd" if inp.down else "jf" if inp.x != 0 else "j1", inp, world)
@@ -728,37 +754,37 @@ func _try_attack(inp: Dictionary, world) -> bool:
 
 
 func start(m: String, inp: Dictionary, world) -> bool:
+	var key := _key(m)
 	if charges > 0 and m.begins_with("j") and can_use(me.passive.move):
 		m = me.passive.move
 	if not can_use(m):
 		if m in ["jd", "jad"]:  # what is left when the weapon arm is gone
 			m = "kick"
 		else:
-			buf["k" if m.begins_with("k") else "j"] = 0
-			if m == "super":
-				buf.k = 0
+			buf[key] = 0
+			l_t = 0
 			world.event("locked", {"pos": pos, "id": id})
 			return false
 	var left: int = cool.get(m, 0)
 	if m == "ku" and not grounded and absf(pos.x) > t.stage.half_width:  # the way back is never closed
 		left = 0
-	brewing = left > 0 and inp.get("k_held", false) and cfg.moves[m].has("fuse") and ready(cfg.moves[m].fuse)
-	if left > 0 and not brewing:  # a press just before it is ready is kept
-		if left >= buf.k:
-			buf.k = 0
+	if left > 0:  # a press just before it is ready is kept
+		l_t = 0
+		if left >= buf[key]:
+			buf[key] = 0
 			world.event("cooling", {"pos": pos, "id": id})
 		return false
-	if not brewing and price(m) > umbra:
-		buf.k = 0
+	if price(m) > umbra:
+		buf[key] = 0
+		l_t = 0
 		world.event("starved", {"pos": pos, "id": id, "full": cfg.moves[m].has("muster") and recruit.is_empty()})
 		return false
-	if not brewing:
-		cool[m] = int(cfg.moves[m].get("cooldown", 0) * (boon.get("cooldown", {}).get(m, 1.0) if reign > 0 else 1.0))
+	cool[m] = int(cfg.moves[m].get("cooldown", 0) * (boon.get("cooldown", {}).get(m, 1.0) if reign > 0 else 1.0))
 	if m == "super":
 		meter = 0.0
-		buf.j = 0
-		buf.k = 0
-	buf["k" if m.begins_with("k") and m != "kick" else "j"] = 0
+	buf[_key(m)] = 0
+	if key == "l":
+		l_t = 0
 	if not grounded:
 		used_up = used_up or m == "ku"
 		used_side = used_side or m == "kf"
@@ -767,6 +793,12 @@ func start(m: String, inp: Dictionary, world) -> bool:
 	set_state("attack")
 	move_id = m
 	move = cfg.moves[m]
+	if m == "kp":
+		if move.has("echo"):  # what the chain took
+			stolen.echo = move.echo
+			move = stolen
+			stolen = {}
+		world.event("fuse", {"pos": pos, "id": id})
 	if haste > 0 and m.begins_with("j"):
 		move = move.duplicate()
 		for k in ["windup", "recover"]:
@@ -812,55 +844,22 @@ func _attack(inp: Dictionary, world) -> void:
 	var g: Dictionary = t.global
 	if st <= move.windup:
 		_steer(inp)
-	var early: bool = st <= g.super_window and move_id != "super"
-	if early and meter >= 100.0 and move_id != "throw":
-		if (move_id.begins_with("j") and buf.k > 0) or (move_id.begins_with("k") and move_id != "kick" and buf.j > 0):
-			var was := move_id
-			var was_brewing := brewing
-			if start("super", inp, world):
-				if not was_brewing:
-					cool.erase(was)  # it never went off
-			return
-	if brewing and (not inp.get("k_held", false) or st >= move.windup and not ready(move.fuse)):
-		brewing = false
-		set_state("free")
-		world.event("cooling", {"pos": pos, "id": id})
-		return
-	if move.has("lurk") and st == int(move.windup) and inp.get("k_held", false) and hold_t < move.lurk:
-		hold_t += 1  # drawn, and waiting for K to come up
+	if move.has("lurk") and st == int(move.windup) and inp.get("l_held", false) and hold_t < move.lurk:
+		hold_t += 1  # drawn, and waiting for L to come up
 		vel.x *= 0.8
 		st -= 1
 		return
-	if st == int(move.windup) and inp.get("k_held", false):
-		if move.has("fuse") and ready(move.fuse):  # K still down: blue and red become one
-			var into: String = move.fuse
-			set_state("attack")
-			move_id = into
-			move = cfg.moves[into]
-			cool[into] = int(move.cooldown)
-			if move.has("echo"):  # what the chain took
-				if not brewing:
-					cool.erase("k")
-				var copy: Dictionary = stolen
-				stolen = {}
-				copy.echo = move.echo
-				move = copy
-			brewing = false
-			hit_ids = []
-			hold_t = 0
-			world.event("fuse", {"pos": pos, "id": id})
-			return
-		if move.has("overload"):
-			hold_t += 1
-			vel.x *= 0.85
-			if hold_t >= move.overload:
-				world.backfire(self)
-			else:
-				st -= 1
-			return
+	if move.has("overload") and st == int(move.windup) and inp.get("l_held", false):
+		hold_t += 1
+		vel.x *= 0.85
+		if hold_t >= move.overload:
+			world.backfire(self)
+		else:
+			st -= 1
+		return
 	if move.has("charge") and st < move.windup:
 		vel.x *= 0.8
-		if not inp.get("k_held", false):  # let go too soon: nothing comes
+		if not inp.get("l_held", false):  # let go too soon: nothing comes
 			cool[move_id] = 40
 			set_state("free")
 			return
@@ -926,7 +925,7 @@ func _attack(inp: Dictionary, world) -> void:
 		hit_ids = []
 	if move.has("muster") and st == int(done) and inp.get("k_held", false) and inp.down and price("kd") <= umbra:
 		st = int(move.windup) - int(move.muster.next)  # keys still down: another one
-	if connected and move_id.begins_with("j") and buf.k > 0 and _try_attack(inp, world):
+	if connected and move_id.begins_with("j") and (buf.k > 0 or _wants_l()) and _try_attack(inp, world):
 		return
 	if st >= done:
 		if move.has("next") and buf.j > 0 and not inp.up and not inp.down:
@@ -937,7 +936,7 @@ func _attack(inp: Dictionary, world) -> void:
 		if move_id != "super" and (connected or late):
 			var wants_jump: bool = buf.jump > 0 and (grounded or air_jumps > 0)
 			var wants_dash: bool = buf.dash > 0 and dash_cd == 0 and can_dash()
-			if wants_jump or wants_dash or (late and (buf.j > 0 or buf.k > 0 or (inp.block and grounded))):
+			if wants_jump or wants_dash or (late and (buf.j > 0 or buf.k > 0 or _wants_l() or (inp.block and grounded))):
 				set_state("free")
 				_free(inp, world)
 				return
@@ -1193,7 +1192,7 @@ func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world, at_
 		world.event("block", {"pos": pos, "id": id, "dmg": dmg})
 		return "block"
 
-	if armor == 2 and shell_cd == 0:
+	if armor > 0 and shell_cd == 0:
 		shell_cd = int(t.lights.shell_cooldown)
 		world.event("shell", {"pos": pos, "id": id})
 		return "block"

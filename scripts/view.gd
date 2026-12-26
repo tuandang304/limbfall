@@ -420,9 +420,9 @@ func _react(e: Dictionary) -> void:
 		"topple": label(e.pos + Vector2(0, -112), "LOST FOOTING!", Color("ff7a5a"), 60)
 		"upgrade":
 			var pal: Array = Orbs.LIGHT[e.what]
-			label(e.pos + Vector2(0, -126), ("POWER " if e.what == "might" else "ARMOR ") + str(e.level), pal[1], 80)
+			label(e.pos + Vector2(0, -126), "POWER UP" if e.what == "might" else "ARMOR UP", pal[1], 80)
 			shake = maxf(shake, 3.0)
-			fx.append({"kind": "ascend", "pos": e.pos, "vel": Vector2.ZERO, "age": 12, "life": 54, "col": pal[1], "id": e.id, "what": e.what, "level": e.level})
+			fx.append({"kind": "ascend", "pos": e.pos, "vel": Vector2.ZERO, "age": 12, "life": 54, "col": pal[1], "id": e.id, "what": e.what})
 			for i in 12:
 				puff(e.pos + Vector2(i * 6 - 33, -4), Vector2(0, -2.0 - i % 4), pal[1], 26, 4)
 		"absorb":
@@ -593,6 +593,7 @@ func _react(e: Dictionary) -> void:
 				var from: Vector2 = e.to + Vector2(0, -42) + Vector2.from_angle(i * 0.52) * 24.0
 				puff(from, (e.pos + Vector2(0, -44) - from) / 18.0, Color("7af0a0") if i % 2 else Color("e8fff0"), 18 + i % 5, 6)
 		"pinned": label(e.pos + Vector2(0, -112), "PINNED", Color("ff9a3c"), 45)
+		"unpaid": label(e.pos + Vector2(0, -112), "ENERGY NOT FULL", Color("ffd165"), 26)
 		"cooling": label(e.pos + Vector2(0, -112), "NOT READY", Color("a8b4d8"), 22)
 		"regrow":
 			label(e.pos + Vector2(0, -126 - 16 * world.fighters[e.id].LIMBS.find(e.limb)), e.limb.get_slice("_", 0).to_upper() + " GROWN BACK", Color("7af0a0") if world.fighters[e.id].revel == 0 else Color("e8f4ff") if world.fighters[e.id].me.get("halves", false) else Color("ff5060"), 70)
@@ -896,7 +897,7 @@ func _fighter(f) -> void:
 		var rim := Color(2.9, 2.4, 1.9, 0.72 * col.a)
 		if f.state == "hitstun" and f.freeze > 0:
 			rim = Color(5, 3, 2)
-		elif f.who == "saku" and f.might == 2:
+		elif f.who == "saku" and f.might > 0:
 			rim = Color(4, 0.45, 0.65, col.a)
 		elif f.reign > 0:
 			rim = Color(1.6, 0.9, 4.0, col.a)
@@ -1166,7 +1167,7 @@ func _effect(p: Dictionary) -> void:
 		"drop":
 			draw_circle(p.pos, 3.4, INK)
 			draw_circle(p.pos, 2.2, p.col)
-		"ascend": Orbs.ascend(self, at(world.fighters[p.id]), p.what, p.level, u, clock + a)
+		"ascend": Orbs.ascend(self, at(world.fighters[p.id]), p.what, u, clock + a)
 		"shard":
 			var pts := PackedVector2Array()
 			for q in p.pts:

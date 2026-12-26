@@ -30,23 +30,25 @@ godot --path .
 | Key | Does |
 |---|---|
 | A D, W or Space, S | move, jump (twice), crouch, or with jump drop through a platform |
-| J, K, L, Shift | attack, special, block, dash |
+| J, K, H, Shift | attack, special, block, dash |
+| L | super (full bar) |
+| L (hold) | the held move: Gozo's purple orb, Sukana's fire, Sun Jino's dance. Sylos: L takes a super, L again lets it go |
 | J | near an upgrade light, also in the air, with no rival near: take it |
 | U | take an upgrade light, lift a rival who cannot stand, or pick up a limb; U again throws it (hold a direction, W up, S down) |
-| S+L (hold) | stand still and heal; mages also grow limbs back; a hit breaks it off |
+| S+H (hold) | stand still and heal; mages also grow limbs back; a hit breaks it off |
 | direction + J or K | another move |
-| L+J, L+side, J+K | throw, roll, super (full bar) |
+| H+J, H+side | throw, roll |
 | mouse | works on every menu |
 | Esc, F5, F11 | pause and move list, reload `tuning.json`, full screen |
 | M | sound on or off; volume and high or low graphics are in the pause menu and are remembered |
 
 ## Practice
 
-Pick Practice in the CPU level row. Nobody loses a life there. Keys 1 to 5, or a click: my power level, what the rival does (stands, blocks, jumps, fights), specials without waiting and a full bar, break the rival's limbs, reset. The bar at the bottom counts the damage of the last hit, the combo and the best combo. The rival heals after 3 seconds of rest (15 if the limbs were broken with 4).
+Pick Practice in the CPU level row. Nobody loses a life there. Keys 1 to 5, or a click: with or without my upgrade, what the rival does (stands, blocks, jumps, fights), specials without waiting and a full bar, break the rival's limbs, reset. The bar at the bottom counts the damage of the last hit, the combo and the best combo. The rival heals after 3 seconds of rest (15 if the limbs were broken with 4).
 
 ## Tune
 
-Every number is in `tuning.json`: `fighters` says who carries which classes, `classes` holds the moves, `wounds` what an injury does; `carry` is lifting and throwing, `shared` the kick and the thrown limb; `cooldown` on a move, `mend` on a fighter (healing), `stray` and `toughness` for where blows land and how much a part takes; `lights`, `bare`, `peak` and `own` for the upgrades and for Gozo, Saku, Sylos and Sun Jino; `army` for the soldiers. `_help` at its top explains the fields. Save, then press F5 in the game. A broken file is reported on screen and the old numbers stay.
+Every number is in `tuning.json`: `fighters` says who carries which classes, `classes` holds the moves, `wounds` what an injury does; `carry` is lifting and throwing, `shared` the kick and the thrown limb; `cooldown` on a move, `mend` on a fighter (healing), `stray` and `toughness` for where blows land and how much a part takes; `lights`, `bare`, `mend_up` and `own` for the upgrades and for Gozo, Saku, Sylos and Sun Jino; `army` for the soldiers. `_help` at its top explains the fields. Save, then press F5 in the game. A broken file is reported on screen and the old numbers stay.
 
 ## Check
 
@@ -121,5 +123,7 @@ Twenty-first build (2026-12-26), by machine only: a clearer fight panel (bigger 
 Twenty-second build (2026-12-26), by machine only: Sun Jino added after the owner's design in 19 parts: two daggers, a bar of shadow energy won by fighting, four kinds of soldier with their own life and mind (`scripts/army.gd`), shadows left where limbs and beasts fall, a swap with a soldier, a pull, a dance of nine cuts, and a super of three waves and one marked blow. Drawn by `scripts/shade.gd`. His body is a plain stand-in (look `plain` in `scripts/rig.gd`): his looks are not decided. The first numbers won every CPU match against Valen, Gozo and Sylos; now he takes 17 of 24 when listed first and 15 of 24 when listed second. Without soldiers he won 7 of 18. Pictures of every move: `-s tests/shots.gd -- <folder> jino`.
 
 Twenty-third build (2026-12-26), by machine only: Sun Jino drawn after the owner's picture (look `hunter`: long navy hooded coat, white shirt, saw-toothed red daggers). His army is now three: Iris (quick swordsman who guards and answers), Ant (claws, leaps, three rakes) and Big Lion (slow; a whip that hauls in, pins and slows, and a wide sweep). Knight, hound, giant and wyvern are gone. Two soldiers at the first light, three at the second. CPU against CPU he takes 35 of 48 from Valen, Gozo and Sylos, and 0 of 16 from Sukana.
+
+Twenty-fourth build (2026-12-26), by machine only: each upgrade light is taken once. The power light gives every move at what used to be its second-level strength; the armour light gives the softer blows and the shell together. A lost life takes both. New keys: L is the super at a tap and the held move when kept down more than 10 frames (`tap_frames`), H blocks, S+H heals, H+J throws. J+K and the held K are gone, so K never waits for anything. A tap of L without a full bar says so; held while the move cools it does not spend the super by mistake. Sylos's stolen super goes off at the next press. CPU against CPU Sukana still wins every match against the others.
 
 Measure it: `godot --path . -s tests/bench.gd`. A fight with sound as a video: as above, with `reel` in place of `demo`.

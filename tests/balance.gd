@@ -60,7 +60,7 @@ func _init() -> void:
 							had[e.id] = 0.0
 						ups += int(e.kind == "upgrade")
 						backfires += int(e.kind == "backfire")
-						if e.kind == "upgrade" and e.what == "might" and e.level == 2 and first < 0:
+						if e.kind == "upgrade" and e.what == "might" and first < 0:
 							first = e.id
 						regrown += int(e.kind == "regrow")
 						cuts += int(e.kind == "sever")
@@ -76,7 +76,7 @@ func _init() -> void:
 	frames.sort()
 	print("match seconds: %d / %d / %d   damage at a fall: %d / %d / %d   limbs cut per match: %.1f   stumbled off: %.1f" % [frames[0] / 60, frames[frames.size() / 2] / 60, frames[-1] / 60, at[at.size() / 10], at[at.size() / 2], at[at.size() * 9 / 10], cuts / float(frames.size()), topples / float(frames.size())])
 	print("lives lost by: %s   healed %.1f times a match, limbs grown back %.1f" % [how, mends / float(frames.size()), regrown / float(frames.size())])
-	print("upgrades taken per match %.1f, backfires in all %d, first to power 2 won %d of %d" % [ups / float(frames.size()), backfires, lead[1], lead[0] + lead[1]])
+	print("upgrades taken per match %.1f, backfires in all %d, first to the power light won %d of %d" % [ups / float(frames.size()), backfires, lead[1], lead[0] + lead[1]])
 	for d in [["last blow", kos], ["damage", dealt]]:
 		var k: Array = d[1].keys()
 		k.sort_custom(func(x, y): return d[1][x] > d[1][y])

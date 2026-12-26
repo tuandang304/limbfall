@@ -507,7 +507,7 @@ func _feel(it: Dictionary, until: int) -> void:
 			if it.age <= r.grow:
 				it.spared.append(d.id)
 			continue
-		if d.armor == 2 and d.shell_cd == 0:
+		if d.armor > 0 and d.shell_cd == 0:
 			d.shell_cd = int(t.lights.shell_cooldown)
 			it.spared.append(d.id)
 			event("shell", {"pos": d.pos, "id": d.id})
@@ -839,7 +839,7 @@ func _pillar(f, row: Dictionary, x: float) -> void:
 
 # ---- specials meeting ------------------------------------------------------
 func _tier(f, m: String) -> int:
-	return int(t.clash.tier.get(f.move.get("from", m), 0)) + int(f.might == 2)
+	return int(t.clash.tier.get(f.move.get("from", m), 0))
 
 
 ## Shots and special blows of two fighters that touch: equal ones cancel out,
@@ -1388,7 +1388,7 @@ func _fly(l: Dictionary) -> void:
 	if u >= 1.0:
 		lights.erase(l)
 		f.gain(l.what)
-		event("upgrade", {"pos": f.pos, "id": f.id, "what": l.what, "level": f.might if l.what == "might" else f.armor})
+		event("upgrade", {"pos": f.pos, "id": f.id, "what": l.what})
 
 
 func _light(what: String, x: float) -> void:

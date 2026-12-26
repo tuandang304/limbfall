@@ -26,7 +26,6 @@ func _initialize() -> void:
 	main.brains = [Cpu.new(0, main.tuning.cpu.hard, 5), Cpu.new(1, main.tuning.cpu.normal, 9)]
 	for f in main.world.fighters:
 		f.gain("might")
-		f.gain("might")
 	main.set_physics_process(false)
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
 	var all := []

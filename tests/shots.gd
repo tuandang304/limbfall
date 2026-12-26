@@ -57,7 +57,7 @@ func run(frames: int, p := {}, q := {}) -> void:
 		for src in [p, q]:
 			var inp: Dictionary = Cpu.blank()
 			for k in src:
-				if i == 0 or k in ["x", "up", "down", "block", "k_held"]:
+				if i == 0 or k in ["x", "up", "down", "block", "k_held", "l_held"]:
 					inp[k] = src[k]
 			ins.append(inp)
 		main.view.remember()
@@ -105,7 +105,7 @@ func _feedback() -> void:
 	await snap("ready")
 	run(12)
 	await snap("fade")
-	run(47, {"j": true, "k": true})
+	run(47, {"l": true})
 	await snap("valen-super")
 
 
@@ -166,7 +166,7 @@ func _angle() -> void:
 	main.row = 0
 	await snap("select")
 	var list := [["idle", {}, 5], ["run", {"x": 1}, 20], ["back", {"x": -1}, 12], ["jab", {"j": true}, 7], ["blue", {"k": true}, 14], ["jump", {"jump": true}, 14], ["guard", {"block": true}, 20], ["aura", {"block": true, "down": true}, 50],
-		["seal", {"j": true, "k": true}, 15], ["crouch", {"j": true, "down": true}, 10], ["broken", {}, 5], ["severed", {}, 40], ["mirror", {}, 5], ["high", {"j": true, "up": true}, 9], ["side", {"k": true, "x": 1}, 18], ["fall", {"jump": true}, 40], ["hit", {}, 6], ["dash", {"dash": true, "x": 1}, 7], ["turn", {"x": -1}, 3]]
+		["seal", {"l": true}, 15], ["crouch", {"j": true, "down": true}, 10], ["broken", {}, 5], ["severed", {}, 40], ["mirror", {}, 5], ["high", {"j": true, "up": true}, 9], ["side", {"k": true, "x": 1}, 18], ["fall", {"jump": true}, 40], ["hit", {}, 6], ["dash", {"dash": true, "x": 1}, 7], ["turn", {"x": -1}, 3]]
 	for part in list:
 		begin(who, who if part[0] == "mirror" else "valen")
 		run(140)
@@ -174,7 +174,6 @@ func _angle() -> void:
 		w.next_light = 100000
 		var f = w.fighters[0]
 		for x in w.fighters:
-			x.gain("might")
 			x.gain("might")
 		f.pos.x = -60
 		w.fighters[1].pos.x = 60 if part[0] in ["mirror", "idle"] else 330
@@ -213,7 +212,6 @@ func _gozo() -> void:
 		if not what in ["bare", "lights", "take"]:
 			for x in w.fighters:
 				x.gain("might")
-				x.gain("might")
 		match what:
 			"bare": run(10)
 			"lights":
@@ -233,16 +231,16 @@ func _gozo() -> void:
 			"red-push":
 				d.pos.x = 20
 				run(36, {"k": true, "x": 1})
-			"merge1": run(27, {"k": true, "k_held": true})
-			"merge2": run(36, {"k": true, "k_held": true})
-			"charged": run(100, {"k": true, "k_held": true})
+			"merge1": run(27, {"l": true, "l_held": true})
+			"merge2": run(36, {"l": true, "l_held": true})
+			"charged": run(100, {"l": true, "l_held": true})
 			"purple":
-				run(70, {"k": true, "k_held": true})
+				run(70, {"l": true, "l_held": true})
 				run(24)
-			"backfire": run(128, {"k": true, "k_held": true})
+			"backfire": run(128, {"l": true, "l_held": true})
 			"purple-burst", "purple-burst2":
 				d.pos.x = 170
-				run(70, {"k": true, "k_held": true})
+				run(70, {"l": true, "l_held": true})
 				for i in 60:
 					run(1)
 					if w.shots.any(func(s): return s.kind == "boom"):
@@ -252,7 +250,7 @@ func _gozo() -> void:
 				f.meter = 100.0
 				if what in ["realm-head", "realm-body"]:
 					d.wounds.head = 80.0
-				run({"seal1": 8, "seal2": 15, "realm1": 24, "realm2": 45, "realm3": 80, "realm-head": 36, "realm-body": 60}[what], {"j": true, "k": true})
+				run({"seal1": 8, "seal2": 15, "realm1": 24, "realm2": 45, "realm3": 80, "realm-head": 36, "realm-body": 60}[what], {"l": true})
 			"surge":
 				f.wounds.torso = 60.0
 				f.lost.arm_l = true
@@ -275,7 +273,6 @@ func _gozo() -> void:
 					run(1)
 				run(3)
 			"armor":
-				f.gain("armor")
 				f.gain("armor")
 				d.gain("armor")
 				run(10)
@@ -317,9 +314,9 @@ func _saku() -> void:
 			"three":
 				f.gain("might")
 				run(18, {"k": true})
-			"charge": run(56, {"k": true, "k_held": true})
-			"fire1": run(74, {"k": true, "k_held": true})
-			"fire2": run(90, {"k": true, "k_held": true})
+			"charge": run(56, {"l": true, "l_held": true})
+			"fire1": run(74, {"l": true, "l_held": true})
+			"fire2": run(90, {"l": true, "l_held": true})
 			"call": run(32, {"k": true, "down": true})
 			"pair": run(62, {"k": true, "down": true})
 			"leap", "guard":
@@ -342,8 +339,8 @@ func _saku() -> void:
 			"duel1", "duel2", "duel3", "duel4", "duel5":
 				f.meter = 100.0
 				d.meter = 100.0
-				run(12, {"j": true, "k": true})
-				run({"duel1": 40, "duel2": 60, "duel3": 74, "duel4": 88, "duel5": 95}[what], {}, {"j": true, "k": true})
+				run(12, {"l": true})
+				run({"duel1": 40, "duel2": 60, "duel3": 74, "duel4": 88, "duel5": 95}[what], {}, {"l": true})
 			"halves1", "halves2", "halves3":
 				d.pos.x = 40
 				run(1)
@@ -373,7 +370,7 @@ func _saku() -> void:
 					run({"claw": 13, "raise": 20, "slam": 28}[what])
 			_:
 				f.meter = 100.0
-				run({"seal": 15, "shrine1": 24, "shrine2": 48, "shrine3": 90}[what], {"j": true, "k": true})
+				run({"seal": 15, "shrine1": 24, "shrine2": 48, "shrine3": 90}[what], {"l": true})
 		if not what in ["seal", "shrine1", "shrine2", "shrine3"] and not what.begins_with("duel"):
 			main.view.zoom = 1.3
 			main.view.cam = Vector2(-160 if taking else 0, -60)
@@ -389,7 +386,7 @@ func _sylos() -> void:
 	await snap("select")
 	var list := [["idle", {}, 5, 170.0], ["whirl", {"j": true}, 7, 90.0], ["whirl2", {"j": true}, 11, 90.0], ["x1", {"k": true}, 13, 150.0], ["x2", {"k": true}, 30, 150.0], ["x3", {"k": true}, 42, 150.0],
 		["dive", {"k": true, "x": 1}, 12, 230.0], ["diveHit", {"k": true, "x": 1}, 26, 230.0], ["slip", {"k": true, "up": true, "x": 1}, 7, 330.0], ["abduct", {"k": true, "up": true}, 18, 260.0], ["zip", {"k": true, "up": true}, 27, 260.0], ["zipHit", {"k": true, "up": true}, 38, 260.0],
-		["hijack", {"j": true, "k": true}, 21, 230.0], ["took", {"j": true, "k": true}, 44, 230.0], ["copy", {"k": true, "k_held": true}, 60, 190.0], ["floor", {"k": true, "down": true}, 21, 110.0]]
+		["hijack", {"l": true}, 21, 230.0], ["took", {"l": true}, 44, 230.0], ["copy", {"l": true, "l_held": true}, 60, 190.0], ["floor", {"k": true, "down": true}, 21, 110.0]]
 	for i in [4, 12, 18, 24, 30, 38]:
 		list.append(["fly%02d" % i, {"jump": true, "x": 1}, i, 420.0])
 	for i in [3, 7, 11, 15, 19]:
@@ -618,8 +615,8 @@ func _demo() -> void:
 	main.sound.loudness(0.8)  # whatever the player chose for himself
 	var blue := {"k": true}
 	var red := {"k": true, "x": 1}
-	var fused := {"k": true, "k_held": true}
-	var sky := {"j": true, "k": true}
+	var fused := {"l": true, "l_held": true}
+	var sky := {"l": true}
 	var call_pair := {"k": true, "down": true}
 	var saku := [
 		["Nhặt ánh sáng nâng cấp: hiệu ứng mới", 500.0, 130, [[20, {"grab": true}]], "light"],
@@ -627,7 +624,7 @@ func _demo() -> void:
 		["K: nhát chém không khí", 330.0, 90, [[15, blue]], "one"],
 		["K ở nâng cấp 2: ba nhát một lúc", 330.0, 90, [[15, blue]], ""],
 		["A/D+K: chém chéo, cắt tay đã gãy", 330.0, 100, [[15, red]], "one"],
-		["Giữ K đủ lâu: lửa hình nón", 230.0, 160, [[15, fused]], "let go"],
+		["Giữ L đủ lâu: lửa hình nón", 230.0, 160, [[15, fused]], "let go"],
 		["S+K: gọi chó săn và vệ binh", 420.0, 330, [[15, call_pair]], "shoots"],
 		["J+K khi đủ nộ: ngàn nhát chém", 320.0, 260, [[25, sky]], "limb"],
 		["Gozo: cầu xanh bay xa như cầu đỏ", 520.0, 120, [[20, blue]], "gozo"],
@@ -635,7 +632,7 @@ func _demo() -> void:
 	var gozo := [
 		["K: cầu xanh hút mạnh và nhanh", 460.0, 150, [[20, blue]], ""],
 		["A/D+K: cầu đỏ đẩy đối thủ tới điểm cuối", 150.0, 150, [[20, red]], ""],
-		["Giữ K rồi thả: cầu tím nhỏ, chạm là nổ to", 420.0, 190, [[20, fused]], "let go"],
+		["Giữ L rồi thả: cầu tím nhỏ, chạm là nổ to", 420.0, 190, [[20, fused]], "let go"],
 		["Không trúng ai thì nổ ở điểm cuối", 1000.0, 200, [[20, fused]], "let go"],
 		["Đứng quá gần: Gozo cũng dính nổ", 130.0, 170, [[20, fused]], "let go"],
 		["Đòn trúng mặt giờ làm đầu bị thương", 58.0, 110, [[10, {"jump": true}], [47, {"j": true}]], "face"],
@@ -649,12 +646,12 @@ func _demo() -> void:
 		["A/D+K: Đồ Vương, lao tới và hồi máu", 230.0, 100, [[15, red]], "sylos hurt"],
 		["W+K: Trốn. W+K lần nữa: Bắt", 420.0, 130, [[15, {"k": true, "up": true, "x": 1}], [50, {"k": true, "up": true}]], "sylos"],
 		["J+K khi đủ nộ: cướp chiêu cuối của Gozo", 230.0, 110, [[20, sky]], "sylos vsgozo"],
-		["Giữ K: tung chiêu vừa cướp", 230.0, 300, [[15, fused]], "sylos vsgozo copy let go"],
+		["Bấm L lần nữa: tung chiêu vừa cướp", 230.0, 300, [[15, fused]], "sylos vsgozo copy let go"],
 		["Cướp chiêu cuối của Valen rồi tung lại", 160.0, 260, [[15, sky], [100, fused]], "sylos valen again"],
 		["S+K: xích đất, ghim chân hai bên", 110.0, 110, [[15, call_pair]], "sylos"],
 		["Sukana: quái vật có máu, vệ binh ghim chân địch", 150.0, 230, [[15, call_pair]], "saku near"],
 		["Quái vật bị đánh chết", 260.0, 380, [[15, call_pair]], "saku beaten"],
-		["Gozo: K đang hồi vẫn giữ K ra cầu tím", 460.0, 150, [[10, blue], [60, fused]], "gozo again"],
+		["Gozo: K đang hồi, giữ L vẫn ra cầu tím", 460.0, 150, [[10, blue], [60, fused]], "gozo again"],
 		["J cũng nhặt được nâng cấp", 500.0, 80, [[20, {"j": true}]], "light"],
 		["Hoạt ảnh bay và nhào lộn", 900.0, 130, walk, "sylos"]]
 	var mend := {"block": true, "down": true}
@@ -667,13 +664,13 @@ func _demo() -> void:
 		["Sukana S+L: cũng mọc lại, nhưng chỉ còn 25% máu", 420.0, 110, [[50, mend]], "saku torn"],
 		["Thân Gozo bị phá hủy: chia đôi, không nổ", 300.0, 150, [[1, {}]], "gozo ends"]]
 	var twenty := [
-		["Sukana giữ K: một phát lửa, sát thương lớn", 250.0, 190, [[15, fused]], "saku hold on"],
+		["Sukana giữ L: một phát lửa, sát thương lớn", 250.0, 190, [[15, fused]], "saku hold on"],
 		["Maho tự đi săn", 420.0, 200, [[15, call_pair]], "saku"],
 		["Maho chết: vòng tròn bay về Sukana", 330.0, 330, [[15, call_pair]], "saku crown"],
 		["Sylos trên không: hướng + K quăng xích", 230.0, 110, [[12, {"k": true, "x": 1, "down": true}]], "sylos sky"],
 		["Quăng chéo lên", 230.0, 110, [[12, {"k": true, "x": 1, "up": true}]], "sylos sky high"],
 		["Đối thủ né kịp: trượt", 230.0, 80, [[12, {"k": true, "x": 1, "down": true}]], "sylos sky dodge"],
-		["J+K cướp chiêu, cũng chọn hướng", 230.0, 100, [[12, {"j": true, "k": true, "x": 1, "down": true}]], "sylos sky super vsgozo"]]
+		["L cướp chiêu, cũng chọn hướng", 230.0, 100, [[12, {"l": true, "x": 1, "down": true}]], "sylos sky super vsgozo"]]
 	var old: bool = OS.get_cmdline_user_args().has("gozo")
 	var new: bool = OS.get_cmdline_user_args().has("sylos")
 	for part in (twenty if OS.get_cmdline_user_args().has("twenty") else pact if OS.get_cmdline_user_args().has("pact") else gozo if old else sylos if new else saku):
@@ -743,9 +740,9 @@ func _demo() -> void:
 					if b.kind == "maho" and w.fighters[1].state == "free" and absf(w.fighters[1].pos.x - b.pos.x) > 58.0:
 						w.fighters[1].pos.x = move_toward(w.fighters[1].pos.x, b.pos.x + 55.0, 4.0)
 			if part[4] == "gozo again" and i > 60 and i < 112:
-				p = {"k_held": true}
+				p = {"l_held": true}
 			if part[4] == "sylos valen again" and i > 100 and i < 125:
-				p = {"k_held": true}
+				p = {"l_held": true}
 			for at in part[3]:
 				if i == at[0]:
 					p = at[1]
@@ -757,9 +754,9 @@ func _demo() -> void:
 			if part[4] == "saku crown" and i > 210 and i % 14 == 0:
 				w.fighters[0].take_hit(w.fighters[1].cfg.moves.j1, "k", -1, 1.0, w)
 			if part[4].ends_with("hold on") and i > part[3][0][0]:
-				p = {"k_held": true}
+				p = {"l_held": true}
 			if part[4].ends_with("let go") and i > part[3][0][0] and i < 85:
-				p = {"k_held": true}
+				p = {"l_held": true}
 			run(1, p, sky if part[4].contains("duel") and i in range(32, 36) else blue if part[4] == "shoots" and i in [80, 200] else {"j": true, "x": -1} if part[4] == "saku beaten" and i > 70 and i % 14 == 0 else {})
 			await process_frame
 		if part[4] == "saku beaten":
@@ -776,7 +773,6 @@ func _reel() -> void:
 	begin("saku", "gozo", true)
 	var w = main.world
 	for f in w.fighters:
-		f.gain("might")
 		f.gain("might")
 	w._light("armor", -60.0)
 	main.view.still = false
@@ -818,7 +814,6 @@ func _fps() -> void:
 	begin("gozo", "gozo", true)
 	for f in main.world.fighters:
 		f.gain("might")
-		f.gain("might")
 	main.view.still = false
 	main.set_physics_process(true)
 	if OS.get_cmdline_user_args().has("sky"):  # the dearest picture: the hollow sky, open all the time
@@ -846,17 +841,16 @@ func _jino() -> void:
 	var call_one := {"k": true, "down": true}
 	# [name, gap, [frames to look at], input, what to prepare]
 	for part in [["j3", 60.0, [30], {"j": true}, "combo"], ["thrust", 130.0, [12], {"j": true, "x": 1}, ""], ["rise", 40.0, [9], {"j": true, "up": true}, ""], ["sever", 90.0, [10], {"j": true, "down": true}, ""],
-			["air", 60.0, [8], {"j": true}, "sky"], ["dive", 70.0, [16, 26], {"j": true, "down": true}, "sky"], ["assault", 180.0, [13, 19, 25], {"k": true}, ""], ["dance", 200.0, [30, 58, 80, 116], {"k": true, "k_held": true}, "hold"],
+			["air", 60.0, [8], {"j": true}, "sky"], ["dive", 70.0, [16, 26], {"j": true, "down": true}, "sky"], ["assault", 180.0, [13, 19, 25], {"k": true}, ""], ["dance", 200.0, [30, 58, 80, 116], {"l": true, "l_held": true}, "hold"],
 			["step", 400.0, [14], {"k": true, "x": 1}, ""], ["swap", 500.0, [14], {"k": true, "x": 1}, "soldier"], ["pull", 260.0, [14], up, ""], ["push", 70.0, [13], up, "sky"], ["limb", 420.0, [16], up, "limb"],
 			["call", 500.0, [32], call_one, "echo"], ["army", 260.0, [70, 130, 190, 250], {}, "army"], ["veil", 500.0, [6, 22], {"dash": true, "x": 1}, ""], ["regrow", 260.0, [70], {"block": true, "down": true}, "torn"],
-			["night", 420.0, [30, 75, 215, 385, 640, 676, 690], {"j": true, "k": true}, "night"]]:
+			["night", 420.0, [30, 75, 215, 385, 640, 676, 690], {"l": true}, "night"]]:
 		begin("jino", "valen")
 		run(140)
 		var w = main.world
 		w.next_light = 100000
 		var f = w.fighters[0]
 		for x in w.fighters:
-			x.gain("might")
 			x.gain("might")
 		run(70)
 		f.pos.x = -part[1] / 2
@@ -882,7 +876,7 @@ func _jino() -> void:
 				f.lost.leg_r = true
 		for i in 700:
 			main.view.zoom = lerpf(main.view.zoom, 0.9 if part[4] == "night" else 1.5, 0.3)
-			var p: Dictionary = part[3] if i == 0 else {"k_held": true} if part[4] == "hold" and i < 42 else {"j": i % 6 == 0} if part[4] == "combo" else {"block": true, "down": true} if part[4] == "torn" else {}
+			var p: Dictionary = part[3] if i == 0 else {"l_held": true} if part[4] == "hold" and i < 42 else {"j": i % 6 == 0} if part[4] == "combo" else {"block": true, "down": true} if part[4] == "torn" else {}
 			run(1, p)
 			if i in part[2]:
 				await snap("%s-%d" % [part[0], i])

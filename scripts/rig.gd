@@ -178,7 +178,7 @@ func follow(f, clock: float, delta: float, spin: float, kick: float) -> void:
 	hide_shield = (f.state == "block" and f.cfg.guard == "shield") or not f.item.is_empty()
 	bare = f.bare()
 	casting = f.state == "attack" and (f.move_id.begins_with("k") or f.move_id == "super")
-	shine = 0.35 + 0.15 * sin(clock * 0.12) if f.might == 2 else 0.0
+	shine = 0.35 + 0.15 * sin(clock * 0.12) if f.might > 0 else 0.0
 	hands_full = f.state == "mend" and f.mender.kind == "bandage"
 	glow = Color.TRANSPARENT
 	fingers = f.state == "attack" and f.move.get("anim", "") == "seal" and f.st > 4 and f.st < f.move.windup + f.move.active

@@ -213,7 +213,7 @@ static func emblem(ci: CanvasItem, p: Vector2, what: String, k: float, c: Color)
 
 
 ## An upgrade taken: light falls in, bursts up as a column, winds round the body and leaves its sign overhead. u 0..1.
-static func ascend(ci: CanvasItem, foot: Vector2, what: String, level: int, u: float, clock: float) -> void:
+static func ascend(ci: CanvasItem, foot: Vector2, what: String, u: float, clock: float) -> void:
 	var pal: Array = LIGHT[what]
 	var mid := foot + Vector2(0, -40)
 	if u < 0.2:  # drawn in
@@ -235,11 +235,11 @@ static func ascend(ci: CanvasItem, foot: Vector2, what: String, level: int, u: f
 		if r > 0.0 and r < 1.0:
 			ci.draw_arc(Vector2.ZERO, 170.0 * r, 0, TAU, 48, Color(pal[1], 1.0 - r), 12.0 * (1.0 - r) + 2.0)
 	ci.draw_set_transform_matrix(ci.get_meta("cam"))
-	for strand in level + 1:  # ribbons winding upward, one more at level 2
+	for strand in 3:  # ribbons winding upward
 		var last := Vector2.ZERO
 		for i in 26:
 			var h := i / 25.0
-			var a := h * 9.0 + clock * 0.22 + strand * TAU / (level + 1.0)
+			var a := h * 9.0 + clock * 0.22 + strand * TAU / 3.0
 			var q := foot + Vector2(cos(a) * (36.0 - h * 10.0), -h * 118.0 * minf(1.0, v * 3.0) + sin(a) * 7.0)
 			if i > 0:
 				ci.draw_line(last, q, Color(pal[2 if sin(a) > 0.0 else 1], out * (0.95 if sin(a) > 0.0 else 0.35)), 4.0 * (1.0 - h * 0.6))
