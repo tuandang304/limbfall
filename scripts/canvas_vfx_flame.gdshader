@@ -3,7 +3,7 @@
 // Date: 2026-12-26
 // Fire in flat bands with bright veins, on the same coarse grid as the fighters. Compatibility renderer, 2D.
 // Each quad says what it is in its colour: r = how far it has spread, g = how far burnt out, b = seed,
-// a = kind: 1 a blast to the right, 0.75 flares off the front hand, 0.5 round the drawing hand, 0.25 a streak.
+// a = kind: 1 a normal blast, 0.94 white fire, 0.75 flares off the front hand, 0.5 round the drawing hand, 0.25 a streak.
 shader_type canvas_item;
 
 uniform float clock = 0.0;
@@ -104,6 +104,12 @@ void fragment() {
 	// veins: the lines along which the fire folds over itself
 	float vein = abs(fract(n * 6.0) - 0.5);
 	if (heat > 0.5 && heat < 1.3 && vein < 0.075) { col = mix(col, vec3(0.96, 0.44, 0.10), 0.75); }
+	if (what.a > 0.9 && what.a < 0.97) {
+		float streak = smoothstep(0.10, 0.48, vein);
+		col = mix(vec3(0.88, 0.06, 0.10), vec3(1.0, 0.64, 0.18), smoothstep(0.12, 0.74, heat));
+		col = mix(col, vec3(1.0, 0.99, 0.94), smoothstep(0.62, 1.25, heat + 0.35 * streak));
+		alpha *= (0.48 + 0.42 * streak) * (1.0 - 0.65 * smoothstep(0.0, 0.24, burnt));
+	}
 	if (what.a > 0.9 && heat < 0.02) {  // smoke, once it burns down
 		float smoke = smoothstep(-1.1, 0.0, heat) * smoothstep(0.12, 0.4, burnt) * (1.0 - smoothstep(0.55, 1.0, burnt));
 		col = vec3(0.13, 0.08, 0.12);

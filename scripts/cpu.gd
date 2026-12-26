@@ -47,7 +47,7 @@ func think(world) -> Dictionary:
 			foe = o
 	if foe == null or f.gone():
 		return out
-	seen.append({"pos": foe.pos, "state": foe.state, "move": foe.move_id, "face": foe.face, "air": not foe.grounded, "damage": foe.damage, "wounds": foe.wounds.duplicate(), "lost": foe.lost.duplicate()})
+	seen.append({"pos": foe.pos, "state": foe.state, "move": foe.move_id, "face": foe.face, "air": not foe.grounded, "damage": foe.damage, "bound": foe.rooted > 0 or foe.slowed > 0, "wounds": foe.wounds.duplicate(), "lost": foe.lost.duplicate()})
 	if seen.size() > int(d.react):
 		seen.pop_front()
 	var s: Dictionary = seen[0]
@@ -151,7 +151,7 @@ func think(world) -> Dictionary:
 		like = 44.0
 	elif not f.ready("k"):  # nothing to shoot yet: come closer
 		like -= 50.0 if f.cls != "warrior" else 0.0
-	elif f.me.has("own"):  # fists first, orbs in between
+	elif f.me.has("own") and not f.me.has("arsenal"):  # fists first, orbs in between
 		like = 70.0 if f.cfg.moves.kp.has("echo") else 95.0
 	if clock % 40 == 0:
 		drift = rng.randi_range(-1, 1)
@@ -247,8 +247,36 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 	var takes: bool = f.cfg.moves.super.has("steal")
 	if f.meter >= 100.0 and not (takes and not f.stolen.is_empty()) and dist < (330 if takes or f.cfg.moves.super.has("realm") else 420 if f.cfg.moves.super.has("night") and world_nights == 0 else 170) and absf(gap.y) < 60 and smart and f.can_use("super"):
 		holding = 0
-		_press("l", side, false, false)
+		_press("l", 0 if f.me.has("kiln") else side, false, false)
 		return true
+	if smart and f.might > 0 and absf(gap.y) < 52:
+		if f.me.has("kiln"):
+			if f.brands == 3 and f.ready("kp") and dist > 85 and dist < 410:
+				f.face = side
+				holding = 60
+				_press("l", 0, false, false)
+				return true
+			if f.brands == 1 and f.ready("kf") and dist < 290:
+				_press("k", side, false, false)
+				return true
+			if f.brands == 2 and f.ready("k") and dist < 330:
+				f.face = side
+				_press("k", 0, false, false)
+				return true
+		if takes and f.grounded:
+			if f.charges == f.me.passive.max and dist < 165 and f.can_use("jr"):
+				_press("j", 0, false, true)
+				return true
+			if s.bound and f.ready("kf") and dist < 220:
+				_press("k", side, false, false)
+				return true
+			if f.charges > 0 and dist < 85 and f.can_use("jp"):
+				_press("j", 0, false, false)
+				return true
+			if f.ready("k") and dist < f.cfg.moves.k.reach:
+				f.face = side
+				_press("k", 0, false, false)
+				return true
 	if f.focused() and smart:
 		var orb: Dictionary = world.anchor(f.id)
 		if not orb.is_empty() and absf(orb.pos.y - f.pos.y + 46) < 45:
@@ -316,6 +344,28 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 	if dist < 110 and rng.randf() < 0.55:
 		_press("j", side, false, false)
 		return true
+	if f.me.has("arsenal"):
+		var level: bool = absf(gap.y) < 45
+		if f.ready("kp") and f.reign == 0 and dist > 150 and rng.randf() < 0.15 + d.smart * 0.3:
+			holding = 30
+			_press("l", 0, false, false)
+			return true
+		if f.ready("kd") and level and dist > 85 and dist < 200 and rng.randf() < 0.25 + d.smart * 0.4:
+			f.face = side
+			_press("k", 0, false, true)
+			if rng.randf() < d.combo:
+				_press("k", side, false, false, 46)
+			return true
+		if f.ready("kf") and level and dist > 60 and dist < 215 and rng.randf() < 0.25 + d.smart * 0.4:
+			_press("k", side, false, false)
+			if rng.randf() < d.combo:
+				_press("k", 0, false, false, 34)
+			return true
+		if f.ready("k") and level and dist < 85 and rng.randf() < 0.5:
+			f.face = side
+			_press("k", 0, false, false)
+			return true
+		return false
 	if f.shady():
 		if f.ready("kd") and dist > 110 and rng.randf() < 0.35 + d.smart * 0.5:
 			_press("k", 0, false, true)
@@ -351,9 +401,16 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 	if f.cfg.moves.ku.has("slip") and f.ready("ku") and dist > 170 and dist < 420 and rng.randf() < 0.25 + d.smart * 0.3:
 		_press("k", side, true, false)
 		return true
-	if f.cfg.moves.kd.has("beasts") and called < 2 and f.ready("kd") and dist > 90 and rng.randf() < 0.3 + d.smart * 0.5:
-		_press("k", 0, false, true)
-		return true
+	if f.me.has("kiln"):
+		if dist > 140 and f.ready("ld") and rng.randf() < 0.4:
+			_press("l", 0, false, true)
+			return true
+		if f.ready("lf") and absf(gap.y) < 40 and dist < 650 and (s.bound or dist > 190) and rng.randf() < 0.35:
+			_press("l", side, false, false)
+			return true
+		if f.ready("kd") and dist < 175:
+			_press("k", 0, false, true)
+			return true
 	if f.cfg.moves.has("kp") and f.cfg.moves.kp.has("cone"):
 		if f.ready("kp") and dist > 80 and dist < 250 and absf(gap.y) < 60 and rng.randf() < 0.25 + d.smart * 0.4:
 			f.face = side

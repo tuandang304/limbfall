@@ -18,6 +18,7 @@ const INK := Color("20141c")
 const HOT := [Color("ff5a28"), Color("ffc83c"), Color("fff6d8")]
 const COLD := [Color("3878e8"), Color("78d8ff"), Color("f4ffff")]
 const AIR := [Color("dfeaff50"), Color("f2f7ff80"), Color("ffffffe0")]  ## Sukana cuts with the air itself
+const STEEL := [Color("aeb8c450"), Color("dde4ea70"), Color("ffffff90")]  ## blows with nothing magic in them
 const MINT := [Color("48d8a0"), Color("98ffd0"), Color("ffffff")]
 
 var world
@@ -274,7 +275,7 @@ func tick() -> void:
 					sp.t = -1
 	if world.strain > 0.0:
 		shake = maxf(shake, 3.0 + 6.0 * world.strain)
-	night = move_toward(night, 1.0 if not world.nights.is_empty() else 0.7 if world.fighters.any(func(f): return f.reign > 0) else 0.0, 0.035)
+	night = move_toward(night, 1.0 if not world.nights.is_empty() else 0.7 if world.fighters.any(func(f): return f.reign > 0 and f.boon.has("waves")) else 0.0, 0.035)
 	crowd = move_toward(crowd, 0.0 if world.nights.is_empty() else 1.0, 0.025)
 	for e in world.events:
 		_react(e)
@@ -288,7 +289,8 @@ func tick() -> void:
 		p.vel.y += p.get("g", 0.0)
 	fx = fx.filter(func(p): return p.age < p.life)
 	for f in world.fighters:
-		var fast: bool = f.state in ["dash", "roll", "hurl"] or f.state == "attack" and (f.move.has("slip") or f.move.has("seek") or not f.leash.is_empty()) or f.state == "hitstun" and f.vel.length() > 9.0 or f.shady() and f.state == "attack" and f.move.get("dash", 0.0) > 6.0
+		var fast: bool = f.state in ["dash", "roll", "hurl"] or f.state == "attack" and (f.move.has("slip") or f.move.has("seek") or not f.leash.is_empty()) or f.state == "hitstun" and f.vel.length() > 9.0 or (f.shady() or f.me.has("arsenal")) and f.state == "attack" and (f.move.get("dash", 0.0) > 6.0 or f.move.has("pass") or f.move.has("dive"))
+		fast = fast or f.me.has("arsenal") and f.reign > 0 and f.vel.length() > 5.0
 		if fast and fine:
 			trail[f.id].append(f.pos)
 		if trail[f.id].size() > ((9 if f.reign > 0 else 6) if fast else 0):
@@ -469,27 +471,37 @@ func _react(e: Dictionary) -> void:
 				fx.append({"kind": "streak", "pos": on, "vel": (e.pos - on) * 0.07, "age": 0, "life": 12, "col": Shade.CYAN if i % 2 else Shade.BLUE, "way": (e.pos - on) * 0.14})
 		"gash":
 			var turn: float = e.n * 2.39
+			var plain: bool = world.fighters[e.id].me.has("arsenal")
 			shake = maxf(shake, 9.0 if e.last else 2.0)
 			for i in 2 if e.last else 1:  # the last one leaves an X
 				var way := Vector2.from_angle(turn if not e.last else 0.7 + i * 1.75) * (150.0 if e.last else 95.0)
-				fx.append({"kind": "cutline", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 20 if e.last else 12, "col": Shade.VIOLET, "way": way * 1.15})
-				fx.append({"kind": "cutline", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 18 if e.last else 10, "col": Shade.FLASH, "way": way})
+				fx.append({"kind": "cutline", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 20 if e.last else 12, "col": Color("5a6470") if plain else Shade.VIOLET, "way": way * 1.15})
+				fx.append({"kind": "cutline", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 18 if e.last else 10, "col": Color.WHITE if plain else Shade.FLASH, "way": way})
 			if e.last:
 				bend(e.pos, 0.35, 18)
-				fx.append({"kind": "star", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 10, "col": Shade.PALE, "r": 54.0})
+				fx.append({"kind": "star", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 10, "col": Color("fff0c0") if plain else Shade.PALE, "r": 54.0})
 		"crash":
 			shake = maxf(shake, 10.0)
 			bend(e.pos, 0.35, 18)
+			var plain: bool = world.fighters[e.id].me.has("arsenal")
 			for i in 3:
-				fx.append({"kind": "crack", "pos": e.pos + Vector2((i - 1) * 44, -2), "vel": Vector2.ZERO, "age": 0, "life": 26, "col": Shade.VIOLET})
+				fx.append({"kind": "crack", "pos": e.pos + Vector2((i - 1) * 44, -2), "vel": Vector2.ZERO, "age": 0, "life": 26, "col": Color("8a8078") if plain else Shade.VIOLET})
 			for i in 10:
-				puff(e.pos + Vector2(i * 14 - 63, -3), Vector2((i - 5) * 0.5, -1.3 - i % 3), Shade.DARK if i % 2 else Shade.PALE, 20, 6)
+				puff(e.pos + Vector2(i * 14 - 63, -3), Vector2((i - 5) * 0.5, -1.3 - i % 3), (Color("a89c90") if plain else Shade.DARK) if i % 2 else (Color("e8e0d4") if plain else Shade.PALE), 20, 6)
 		"night":
 			shake = 16.0
 			bend(e.pos + Vector2(0, -40), 1.0, 40)
 			label(e.pos + Vector2(0, -150), "ETERNAL NIGHT", Shade.PALE, 90)
 			for i in 5:
 				fx.append({"kind": "crack", "pos": e.pos + Vector2((i - 2) * 60, -2), "vel": Vector2.ZERO, "age": 0, "life": 40, "col": Shade.VIOLET})
+		"mute":
+			label(e.pos + Vector2(0, -130), "SPECIALS CUT OFF", Color("e8e0d4"), 50)
+			fx.append({"kind": "cutline", "pos": e.pos + Vector2(0, -42), "vel": Vector2.ZERO, "age": 0, "life": 12, "col": Color.WHITE, "way": Vector2(110, 0)})
+		"frenzy":  # only a stamp of the foot and the dust off the floor
+			shake = maxf(shake, 6.0)
+			label(e.pos + Vector2(0, -126), e.name, Color("f0e8dc"), 60)
+			for i in 14:
+				puff(e.pos + Vector2(i * 9 - 58, -3), Vector2((i - 6.5) * 0.55, -0.5 - i % 3 * 0.4), Color("e8e0d4"), 20, 6)
 		"mark": label(e.pos + Vector2(0, -190), "GET OUT!", Shade.FLASH, 45)
 		"verdict":
 			shake = 24.0
@@ -514,10 +526,27 @@ func _react(e: Dictionary) -> void:
 		"immune":
 			label(e.pos + Vector2(0, -112), "NO EFFECT", Color("ffd850"), 24)
 			fx.append({"kind": "ring", "pos": e.pos + Vector2(0, -44), "vel": Vector2.ZERO, "age": 0, "life": 12, "col": Color("ffd850"), "r": 46.0})
+		"split":
+			shake = 14.0
+			bend(e.pos.lerp(e.to, 0.33), 0.55, 12)
+			fx.append({"kind": "split", "pos": e.pos, "to": e.to, "age": 0, "life": 21, "vel": Vector2.ZERO})
+		"web", "bolt", "blade":
+			fx.append(e.merged({"age": 0, "life": 24 if e.kind == "web" else 13, "vel": Vector2.ZERO}))
+		"renew":
+			fx.append({"kind": "plus", "pos": e.pos + Vector2(0,-50), "vel": Vector2(0,-1), "age": 0, "life": 35, "col": Color("5dffaa")})
+		"kindle":
+			var hue := Color("fff2ae") if e.full else Color("ff653d")
+			for i in 9:
+				puff(e.pos + Vector2(0, -40), Vector2.from_angle(i * TAU / 9) * 2.5, hue, 16, 4)
+			if e.full:
+				label(e.pos + Vector2(0, -108), "WHITE FIRE", hue, 38)
+		"reel":
+			fx.append({"kind": "reel", "pos": e.pos, "id": e.id, "foe": e.foe, "vel": Vector2.ZERO, "age": 0, "life": 18})
+			shake = maxf(shake, 4.0)
 		"blaze":
 			shake = maxf(shake, 15.0)
 			bend(e.pos, 0.9, 26)
-			fx.append({"kind": "blaze", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 74, "col": Color.WHITE, "face": e.face, "length": e.length, "spread": e.spread, "spreads": e.spreads, "seed": fmod(clock * 0.137, 1.0)})
+			fx.append({"kind": "blaze", "white": e.white, "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 74, "col": Color.WHITE, "face": e.face, "length": e.length, "spread": e.spread, "spreads": e.spreads, "seed": fmod(clock * 0.137, 1.0)})
 			fx.append({"kind": "star", "pos": e.pos + Vector2(e.face * 10, 0), "vel": Vector2.ZERO, "age": 0, "life": 9, "col": Color("fff0b0"), "r": 70.0})
 			for i in 34:  # embers, thrown out with it and left to float
 				var far: float = fmod(i * 0.618, 1.0)
@@ -696,6 +725,10 @@ func _draw() -> void:
 	for p in fx:
 		if p.kind in BEHIND:
 			_effect(p)
+	for f in world.fighters:
+		if f.shady() and f.reign > 0:
+			draw_circle(at(f), f.boon.domain, Color(Shade.VIOLET, 0.08))
+			draw_arc(at(f), f.boon.domain, 0, TAU, 80, Color(Shade.VIOLET, 0.55), 2)
 	for big in [true, false]:  # soldiers stand behind the fighters, Big Lion behind them all
 		for b in world.beasts:
 			if b.has("rank") and (b.kind == "lion") == big:
@@ -710,6 +743,8 @@ func _draw() -> void:
 		if b.has("rank"):
 			continue
 		draw_texture_rect(shadow, Rect2(b.pos + Vector2(-30, -4), Vector2(60, 14)), false)
+		if b.act == "storm":
+			draw_arc(b.aim, 38, 0, TAU, 28, Color("86f2ff"), 2)
 		Blades.beast(self, b, b.pos + b.vel * (a - 1.0), tint(b.owner), clock + a)
 	for f in world.fighters:
 		if not f.wheel.is_empty() and not f.gone():
@@ -727,7 +762,9 @@ func _draw() -> void:
 			Chains.line(self, hand, bound, clock + a, 0.0, 3.0, 0.7)
 		if not f.stolen.is_empty() and not f.gone():
 			Chains.held(self, at(f), f.stolen_left, clock + a)
-		if f.charges > 0 and not f.gone():
+		if f.brands > 0 and f.might > 0 and not f.gone():
+			Blades.seals(self, at(f), f.brands, clock + a)
+		if f.charges > 0 and f.might > 0 and not f.gone():
 			Chains.marks(self, at(f), f.charges, clock + a)
 		if f.slowed > 0 and not f.gone():
 			Chains.shackle(self, at(f), clock + a)
@@ -838,7 +875,7 @@ func _burn() -> void:
 	for p in fx:
 		if p.kind == "blaze":
 			var tall: float = (34.0 + p.length * p.spread) * 2.5
-			_flame(p.pos - Vector2(p.face * 10.0, 0), 0.0, Vector2(p.face * p.length * 1.2, tall), Color(_spread_of(p), smoothstep(16.0, float(p.life), p.age + a), p.seed, 1.0))
+			_flame(p.pos - Vector2(p.face * 10.0, 0), 0.0, Vector2(p.face * p.length * 1.2, tall), Color(_spread_of(p), smoothstep(16.0, 44.0 if p.white else float(p.life), p.age + a), p.seed, 0.94 if p.white else 1.0))
 
 
 func _white() -> ImageTexture:
@@ -885,6 +922,11 @@ func _box(r: Rect2, c: Color, line := 2.0) -> void:
 
 func _fighter(f) -> void:
 	var here := at(f)
+	if f.state == "attack" and f.move.has("split") and f.st < f.move.windup:
+		var line := here + Vector2(0, -43)
+		var progress: float = f.st / f.move.windup
+		draw_line(line, line + Vector2(f.face * f.move.split.reach, 0), Color("ff5757", 0.25 + progress * 0.75), 2)
+		draw_arc(line, 44 * (1 - progress) + 5, 0, TAU, 36, Color.WHITE, 1.5)
 	if f.grounded:
 		draw_texture_rect(shadow, Rect2(here + Vector2(-36, -5), Vector2(72, 16)), false)
 	var col := Color.WHITE
@@ -909,7 +951,7 @@ func _fighter(f) -> void:
 			rim = Color(5, 3, 2)
 		elif f.who == "saku" and f.might > 0:
 			rim = Color(4, 0.45, 0.65, col.a)
-		elif f.reign > 0:
+		elif f.reign > 0 and f.boon.has("waves"):
 			rim = Color(1.6, 0.9, 4.0, col.a)
 		draw_texture_rect(sprite, Rect2(here - Rig.FEET + Vector2(-1.5, -1.5), Rig.SIZE), false, rim)
 	draw_texture_rect(sprite, Rect2(here - Rig.FEET, Rig.SIZE), false, col)
@@ -1014,11 +1056,18 @@ func _swing(f) -> void:
 		if f.shady() and f.move_id != "throw":
 			Shade.slash(self, b, dir, f.move.get("anim", ""), (f.st - f.move.windup) / float(f.move.active), 1.35 if f.reign > 0 else 1.0)
 			continue
+		if f.move.has("chain") and f.me.has("arsenal"):
+			if f.connected:  # the pull draws it from here on
+				continue
+			var hand: Vector2 = at(f) + rigs[f.id].hands.r
+			var out := minf(1.0, (f.st - f.move.windup + 1) / 4.0)
+			Chains.hook(self, hand, hand.lerp(Vector2(b.end.x if dir > 0 else b.position.x, b.get_center().y), out), clock + a)
+			continue
 		if f.move.has("chain"):
 			Chains.lash(self, at(f) + rigs[f.id].hands["r" if i == 0 and not f.lost.arm_r or f.lost.arm_l else "l"], b, dir, f.move.angle, (f.st - f.move.windup) / float(f.move.active), clock + a)
 			continue
 		var u: float = (f.st - f.move.windup) / float(f.move.active)
-		var pal: Array = Chains.SOUL if f.move.has("seek") else AIR if f.who == "saku" else _palette(f.move.cls)
+		var pal: Array = Chains.SOUL if f.move.has("seek") else AIR if f.who == "saku" else STEEL if f.me.has("arsenal") else _palette(f.move.cls)
 		if f.focused():
 			pal = Orbs.RED if f.move_id in ["j3", "jad"] else Orbs.BLUE
 		var big := 1.0 if not f.move_id in ["throw"] else 0.6
@@ -1168,6 +1217,19 @@ func _shot(s: Dictionary) -> void:
 func _effect(p: Dictionary) -> void:
 	var u: float = p.age / float(p.life)
 	match p.kind:
+		"reel" when world.fighters[p.id].me.has("arsenal"):
+			var caster = world.fighters[p.id]
+			if not caster.gone() and not world.fighters[p.foe].gone() and caster.move.has("chain"):
+				Chains.hook(self, at(caster) + rigs[p.id].hands.r, at(world.fighters[p.foe]) + Vector2(0, -42), clock + a)
+		"split", "web", "bolt", "blade":
+			Blades.technique(self, p, u)
+		"reel":
+			var caster = world.fighters[p.id]
+			var foe = world.fighters[p.foe]
+			if not caster.gone() and not foe.gone():
+				var hand: Vector2 = at(caster) + rigs[p.id].hands.r
+				for side in [-1, 1]:
+					Chains.line(self, hand, at(foe) + Vector2(0, -42 + 19 * side), clock + a, side * 16.0 * u, 2.0, 1.0 - u)
 		"fold":
 			for i in 7:
 				var offset := Vector2(0, (i - 3) * 8)

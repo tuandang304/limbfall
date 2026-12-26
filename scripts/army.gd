@@ -28,7 +28,11 @@ static func recruit(w, f) -> Dictionary:
 		if not have.has(kind):
 			var near := {}
 			for e in w.echoes:
-				if e.pos.distance_to(f.pos) < w.t.army.echo_reach and (near.is_empty() or e.pos.distance_to(f.pos) < near.pos.distance_to(f.pos)):
+				if e.pos.distance_to(f.pos) >= w.t.army.echo_reach:
+					continue
+				if e.fallen:
+					return {"kind": kind, "price": 0.0, "echo": e}
+				if near.is_empty() or e.pos.distance_to(f.pos) < near.pos.distance_to(f.pos):
 					near = e
 			return {"kind": kind, "price": w.t.army[kind].price * (1.0 if near.is_empty() else w.t.army.echo_share), "echo": near}
 	return {}
@@ -84,11 +88,15 @@ static func _hit(w, b: Dictionary, foe, area: Rect2, what: String) -> bool:
 	if foe == null or not area.intersects(foe.hurtbox()):
 		return false
 	var m: Dictionary = b.row[what].merged({"shot": {}, "needs": "none", "cls": "mage", "quiet": true})
-	var res: String = foe.take_hit(m, b.kind + "_" + what, b.face, 1.0, w, area.get_center().y)
+	var master = w.fighters[b.owner]
+	var power := 1.0
+	if master.shady() and master.reign > 0 and master.pos.distance_to(b.pos) <= master.boon.domain:
+		power = master.boon.domain_power
+	var res: String = foe.take_hit(m, b.kind + "_" + what, b.face, power, w, area.get_center().y)
 	if res == "parry":
 		w._hurt_beast(b, 6.0, -b.face, 9.0)
 	elif res != "none":
-		w._landed(w.fighters[b.owner], foe, m, 1.0, res)
+		w._landed(master, foe, m, power, res)
 		foe.freeze = 2
 	return res != "none"
 

@@ -3,7 +3,7 @@
 # Date: 2026-12-25
 extends SceneTree
 ## Balance report after a tuning change, CPU against CPU. It judges nothing.
-## Run: godot --headless --path . -s tests/balance.gd [-- valen|gozo|...]
+## Run: godot --headless --path . -s tests/balance.gd [-- saku|gozo|... [rival]]
 ## All of them at once, one process each, is much faster than one run without a name.
 
 const World := preload("res://scripts/world.gd")
@@ -32,6 +32,8 @@ func _init() -> void:
 			continue
 		var wins := []
 		for b in people:
+			if only.size() > 1 and only[1] != b:
+				continue
 			var won := 0
 			for s in SEEDS:
 				var w = World.new(t, [a, b], s)

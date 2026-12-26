@@ -16,6 +16,8 @@ const VOICES := 20
 
 ## event -> [sound, decibels]. Those that need a closer look are in _hear().
 const PLAIN := {"take": ["full", -15], "jump": ["jump", -13], "land": ["land", -11], "dash": ["dash", -9], "blink": ["blink", -8], "ledge": ["ledge", -9],
+	"split": ["cross", 0], "web": ["cut", -4], "bolt": ["clash", -6], "renew": ["regrow", -12], "blade": ["swing_big", -5],
+	"kindle": ["fuse", -10], "mute": ["guard_break", -7], "frenzy": ["power", -5], "reel": ["chain", -5],
 	"intercept": ["shell", -8], "fold": ["blink", -6], "anchor": ["blue", -11],
 	"block": ["block", -7], "parry": ["parry", -4], "break": ["guard_break", -3], "slam": ["slam", -3], "stumble": ["stumble", -8], "topple": ["stumble", -5],
 	"lift": ["lift", -7], "hurl": ["hurl", -5], "escape": ["free", -7], "slip": ["stumble", -6], "pinned": ["trap", -5], "clash": ["clash", -3],

@@ -46,6 +46,16 @@ static func lash(ci: CanvasItem, hand: Vector2, box: Rect2, dir: int, angle: flo
 	line(ci, hand, end, clock, 0.0, 9.0 * (1.0 - u), 0.35)
 
 
+## A hook on a plain chain, thrown and drawn back. Nothing lights it.
+static func hook(ci: CanvasItem, hand: Vector2, tip: Vector2, clock: float) -> void:
+	line(ci, hand, tip, clock, 0.0, 3.0)
+	var d := (tip - hand).normalized()
+	var n := d.orthogonal()
+	var bend := PackedVector2Array([tip - d * 4, tip + d * 8, tip + d * 13 - n * 7, tip + d * 8 - n * 13, tip - d * 1 - n * 11])
+	ci.draw_polyline(bend, INK, 8.0)
+	ci.draw_polyline(bend, IRON, 4.0)
+
+
 ## The super he carries: one flame circling him, low and flickering in its last seconds.
 static func held(ci: CanvasItem, p: Vector2, left: int, clock: float) -> void:
 	if left < 150 and int(clock) / 6 % 2 == 0:

@@ -329,3 +329,63 @@ static func wheel(ci: CanvasItem, mid: Vector2, b: Dictionary, up := 1.0) -> voi
 	for q in balls:
 		if q.y >= 0.0:
 			_ball(ci, mid + q * flat * 1.38, gold)
+
+
+## Split and rend occupy opposite sides. The second cut lights both edges.
+static func seals(ci: CanvasItem, foot: Vector2, brands: int, clock: float) -> void:
+	for i in 2:
+		if (brands & (1 << i)) == 0:
+			continue
+		var dir := 2 * i - 1
+		var mid := foot + Vector2(32 * dir, -50 + sin(clock * 0.1 + i) * 4)
+		var tip := Vector2(5 * dir, -15)
+		stroke(ci, mid - tip, mid + tip, 5.0, Color("810f26"), 3.0)
+		stroke(ci, mid - tip, mid + tip, 2.4, Color("fff4ab") if brands == 3 else Color("ff8840"), 3.0)
+		for j in 4:
+			var u := fposmod(clock * 0.025 + j * 0.25, 1.0)
+			ci.draw_circle(mid + Vector2(dir * sin(u * 5) * 6, -u * 24), 2.4 * (1.0 - u), Color("ffbd50"))
+
+
+## The cut is a white fissure with black edges and fragments flying off both faces.
+static func technique(ci: CanvasItem, p: Dictionary, u: float) -> void:
+	var fade := 1.0 - u
+	match p.kind:
+		"split":
+			var axis: Vector2 = p.to - p.pos
+			var ink := Color(INK, fade)
+			var paper := Color(Color.WHITE, fade)
+			var forward := axis.normalized()
+			for side in [-1, 1]:
+				for i in 44:
+					# Keep each fragment's trajectory stable as the cut opens.
+					var seed_angle: float = i * 13.71 + side * 4.3
+					var origin: Vector2 = p.pos + axis * ((i + 0.5) / 44.0)
+					var ray := Vector2(forward.x * (0.65 + sin(seed_angle)), float(side))
+					var tip := origin + ray * (18 + 135 * pow(absf(cos(seed_angle * 4)), 3)) * sqrt(u)
+					var edge := forward * (1.0 + 7.0 * absf(sin(seed_angle * 7))) * fade
+					ci.draw_colored_polygon([origin - edge, tip, origin + edge], ink)
+					ci.draw_line(origin, tip, paper, 1.4 * fade)
+					if i % 3 == 0:
+						var chip := tip + ray * 9
+						ci.draw_colored_polygon([chip - edge, chip + edge, chip + ray * 11 * fade], ink)
+			# A tapering white blade between two heavy ink strokes.
+			var width := Vector2.DOWN * (26 * fade)
+			ci.draw_colored_polygon([p.pos - width, p.to, p.pos + width], ink)
+			ci.draw_colored_polygon([p.pos - width * 0.8, p.to, p.pos + width * 0.8], paper)
+			ci.draw_line(p.pos, p.to, ink, 2)
+		"web":
+			var radius: float = p.wide * minf(1.0, u * 5)
+			for i in 16:
+				var a := Vector2.from_angle(i * PI / 8) * Vector2(radius, radius * 0.15)
+				var b := Vector2.from_angle((i + 1) * PI / 8) * Vector2(radius, radius * 0.15)
+				ci.draw_line(p.pos, p.pos + a, Color(Color.WHITE, fade), 2)
+				for j in [0.35, 0.68, 1.0]:
+					ci.draw_line(p.pos + a * j, p.pos + b * j, Color("fc425a", fade), 2.4)
+		"bolt":
+			var path := PackedVector2Array()
+			for i in 13:
+				path.append(p.pos + Vector2(sin(i * 9.6 + p.age) * 12, -i * 16))
+			ci.draw_polyline(path, Color("5396ff", fade), 10)
+			ci.draw_polyline(path, Color(Color.WHITE, fade), 3)
+		"blade":
+			stroke(ci, p.pos + Vector2(0, -40), p.pos + Vector2(p.dir * 82, 32), 8.0 * fade, Color.WHITE, 16.0)

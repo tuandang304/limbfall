@@ -82,9 +82,13 @@ func _init() -> void:
 		_head_blows()
 		_realm()
 		_saku()
+		_pact_moves()
+		_kiln()
+		_links()
 		_beasts()
 		_sylos()
 		_jino()
+		_tojill()
 		_taking()
 		_practice()
 		t.global.stray = stray
@@ -328,7 +332,7 @@ func _upgrades() -> void:
 	for who in t.fighters:
 		w = World.new(t, [who, "warrior"])
 		w.fighters[0].gain("might")
-		w.fighters[1].pos.x = w.fighters[0].pos.x + 130
+		w.fighters[1].pos.x = w.fighters[0].pos.x + (70 if who == "tojill" else 130)  # his is a short thrust
 		play(w, 90, {"k": true})
 		check(w.fighters[1].damage > 0.0, who + "'s K lands")
 
@@ -691,6 +695,151 @@ func _realm() -> void:
 	check(w.over and w.winner == 0 and y <= 0.0, "it can take the last life")
 
 
+func _kiln() -> void:
+	var w = _versus("saku", "warrior", 1, 1, 130.0)
+	var f = w.fighters[0]
+	play(w, 36, {"k": true})
+	check(f.brands == 1, "three projectiles of one kind only light one seal")
+	play(w, 44, {"k": true, "x": 1})
+	check(f.brands == 3, "a second kind of cut opens white fire")
+	play(w, 20, {"l": true, "l_held": true})
+	play(w, 45)
+	check(f.brands == 3 and f.cool.kp == 0, "cancelled fire preserves both seals")
+	var target = w.fighters[1]
+	target.pos = f.pos + Vector2(435, 0)
+	target.vel = Vector2.ZERO
+	target.set_state("free")
+	var before: float = target.damage
+	play(w, 70, {"l": true, "l_held": true})
+	check(is_equal_approx(target.damage - before, f.cfg.moves.kp.kindled.dmg), "white fire reaches beyond ordinary fire")
+	check(f.brands == 0 and f.cfg.moves.kp.dmg == 21, "only that cast spends both seals")
+	w = _versus("saku", "warrior", 1, 1, 140.0)
+	f = w.fighters[0]
+	play(w, 45, {"k": true}, {"block": true})
+	check(f.brands == 0, "blocked cuts cannot light the kiln")
+	f.kindle(2, w)
+	play(w, int(f.me.kiln.window))
+	check(f.brands == 0, "unused seals expire")
+	f.meter = 100
+	play(w, 160, {"l": true})
+	check(f.brands == 3, "the fourth domain cut opens the kiln")
+	f.heal()
+	check(f.brands == 0 and f.heat_left == 0, "a fresh life clears both seals")
+	var wheel := {"seen": {}, "adapt": 6, "memory": 2, "turn": 0}
+	for key in ["j1", "k", "j2", "kf"]:
+		w.adapt(wheel, key, Vector2.ZERO)
+	check(wheel.seen == {"j": 2, "kf": 1}, "the inherited wheel forgets the least recent family")
+
+
+func _links() -> void:
+	var w = _versus("sylos", "warrior", 1, 1, 150.0)
+	var f = w.fighters[0]
+	f.charges = 3
+	play(w, 2, {"j": true, "x": 1})
+	check(f.move_id == "jf" and f.charges == 3 and f.move.windup < f.cfg.moves.jf.windup, "directional attacks save marks and gain haste")
+	for side in [-1, 1]:
+		w = _versus("sylos", "warrior", 1, 1, 150.0)
+		f = w.fighters[0]
+		var d = w.fighters[1]
+		f.face = side
+		f.charges = 3
+		play(w, 22, {"j": true, "down": true})
+		check(f.charges == 0 and d.damage == 11 and absf(f.pos.x - d.pos.x) < 90, "three marks reel from either side")
+	w = _versus("sylos", "warrior", 1, 1, 180.0)
+	f = w.fighters[0]
+	play(w, 14, {"k": true})
+	check(w.shots.size() == 1 and is_equal_approx(w.shots[0].pos.x, 90.0), "chains cross at the rival's position")
+	w.fighters[1].pos.x += 125
+	play(w, 3)
+	check(w.shots[0].pos.x == 90.0, "the blast stays where the chains crossed")
+	w = _versus("sylos", "warrior", 1, 1, 65.0)
+	f = w.fighters[0]
+	f.steal(w.fighters[1], 100, w)
+	f.charges = 1
+	play(w, 12, {"j": true})
+	check(f.charges == 0 and f.stolen_left > 170, "a whirl buys time for a stolen super")
+	var restored := []
+	for bind in [0, 100]:
+		w = _versus("sylos", "warrior", 1, 1, 90.0)
+		f = w.fighters[0]
+		f.wounds.torso = 50
+		w.fighters[1].rooted = bind
+		play(w, 24, {"k": true, "x": 1})
+		restored.append(50.0 - f.wounds.torso)
+	check(is_equal_approx(restored[1] - restored[0], f.cfg.moves.kf.drain.bound), "life debt rewards binding first")
+
+
+func _pact_moves() -> void:
+	var w = _versus("saku", "warrior", 1, 1, 140.0)
+	var f = w.fighters[0]
+	f.meter = 100
+	play(w, 50, {"l": true, "down": true, "l_held": true})
+	check(f.pair_called and f.meter == 100 and w.beasts.size() == 2, "S+L calls once without spending the domain")
+	w.lose_life(f, "fall")
+	f.gain("might")
+	f.cool.clear()
+	play(w, 70, {"l": true, "down": true})
+	check(not f.can_use("ld") and w.beasts.is_empty(), "pact stays spent after respawn and refill")
+	w = _versus("saku", "warrior", 1, 1, 140.0)
+	f = w.fighters[0]
+	check(f.can_use("ld"), "a new match restores the pact")
+	play(w, 22, {"k": true, "down": true})
+	check(w.beasts.is_empty() and w.fighters[1].rooted > 0 and f.brands == 2, "the web binds a grounded rival")
+	for side in [-1, 1]:
+		w = _versus("saku", "gozo", 1, 1, 360.0)
+		f = w.fighters[0]
+		f.pos.x *= side
+		w.fighters[1].pos.x *= side
+		f.meter = 100
+		play(w, 1, {"l": true, "l_held": true, "x": side})
+		play(w, 55, {}, {"block": true})
+		check(f.meter == 100 and w.fighters[1].lives == 2 and w.items.any(func(i): return i.limb == "top"), "split bypasses guard and cuts once in direction %d" % side)
+	w = _versus("saku", "warrior", 1, 1, 200.0)
+	play(w, 30, {"l": true, "x": 1})
+	play(w, 20, {}, {"jump": true})
+	check(w.fighters[1].lives == 3, "jumping over the cut saves a life")
+	w = _versus("saku", "warrior", 1, 1, 55.0)
+	play(w, 7, {"j": true})
+	play(w, 15, {"j": true, "up": true})
+	check(w.fighters[0].move_id == "ju" and w.fighters[0].brands == 2, "jab cancels into the launcher")
+	w = _versus("saku", "warrior", 1, 1, 55.0)
+	play(w, 10, {"j": true, "down": true})
+	play(w, 22, {"j": true})
+	check(w.fighters[0].brands == 3, "heel cut into split palm lights both seals")
+	w = _versus("saku", "warrior", 1, 1, 400.0)
+	play(w, 60, {"l": true, "down": true})
+	var spirit: Dictionary = w.beasts[0]
+	spirit.hp -= 6
+	spirit.age = 119
+	spirit.act = "run"
+	spirit.pos = w.fighters[1].pos - Vector2(130, 0)
+	spirit.grounded = true
+	spirit.storm_at = 120
+	play(w, 22)
+	check(spirit.hp == spirit.full - 4 and w.events.any(func(e): return e.kind == "bolt"), "Arito heals and calls a delayed bolt")
+	w = _versus("jino", "warrior", 1, 1, 110.0)
+	f = w.fighters[0]
+	w.lose_life(w.fighters[1], "cleave")
+	f.umbra = 0
+	play(w, 32, {"k": true, "down": true})
+	check(w.echoes.is_empty() and w.beasts.size() == 1 and f.umbra == 0, "a defeated enemy supplies one free extraction")
+	w = _versus("jino", "warrior", 1, 1, 530.0)
+	f = w.fighters[0]
+	f.umbra = 40
+	for offset in [130, 440]:
+		w.Army.raise(w, f, "iris", f.pos + Vector2(offset,0), false)
+		w.beasts.back().act = "run"
+	play(w, 9, {"k": true, "x": 1})
+	check(f.pos.x > 100, "exchange reaches the farthest soldier ahead")
+	var soldier: Dictionary = w.beasts[0]
+	f.reign = 120
+	f.boon = f.cfg.moves.super.night
+	soldier.pos = f.pos
+	var d = w.fighters[1]
+	w.Army._hit(w, soldier, d, d.hurtbox(), "cut")
+	check(d.damage == soldier.row.cut.dmg * 1.5, "domain strengthens soldiers in range")
+
+
 func _saku() -> void:
 	# blue now flies as red does
 	var ends := {}
@@ -754,8 +903,8 @@ func _saku() -> void:
 		check(w.fighters[1].damage == 0.0, "the cone misses someone " + spot[2])
 
 	w = _versus("saku", "warrior", 1, 1, 420.0)
-	play(w, 30, {"k": true, "down": true})
-	check(w.beasts.map(func(b): return b.kind) == ["arito", "maho"], "S+K calls the pair")
+	play(w, 30, {"l": true, "down": true})
+	check(w.beasts.map(func(b): return b.kind) == ["arito", "maho"], "S+L calls the pair")
 	play(w, 200)
 	check(w.fighters[1].damage > 0.0 and w.fighters[0].stats.dealt > 0.0, "Arito attacks on its own")
 	var guard: Dictionary = w.beasts[1]
@@ -780,14 +929,14 @@ func _saku() -> void:
 	w._hurt_beast(guard, 99.0, 1)
 	check(w.beasts.is_empty(), "until it is beaten")
 	w = _versus("saku", "warrior", 1, 1, 600.0)
-	play(w, 30, {"k": true, "down": true})
+	play(w, 30, {"l": true, "down": true})
 	w.fighters[1].lives = 99
 	for b in w.beasts:
 		b.hp = 9999.0
 	play(w, 2400, {}, {"block": true})
 	check(w.beasts.size() == 2, "they stay for as long as they live")
 	w = _versus("saku", "warrior", 1, 1, 420.0)
-	play(w, 30, {"k": true, "down": true})
+	play(w, 30, {"l": true, "down": true})
 	w.lose_life(w.fighters[0], "fall")
 	check(w.beasts.is_empty(), "or with their master")
 
@@ -809,7 +958,7 @@ func _saku() -> void:
 func _beasts() -> void:
 	var called := func():
 		var w = _versus("saku", "warrior", 1, 1, 420.0)
-		play(w, 60, {"k": true, "down": true})
+		play(w, 60, {"l": true, "down": true})
 		return w
 	var w = called.call()
 	var hound: Dictionary = w.beasts[0]
@@ -852,7 +1001,7 @@ func _beasts() -> void:
 	play(w, 34, {}, {"block": true})
 	check(d.rooted == 0, "a block holds against the slam")
 	w = _versus("saku", "gozo", 1, 1, 420.0)
-	play(w, 60, {"k": true, "down": true})
+	play(w, 60, {"l": true, "down": true})
 	w.beasts = [w.beasts[1]]
 	w.beasts[0].cd = 9999
 	x = w.beasts[0].pos.x
@@ -880,9 +1029,8 @@ func _beasts() -> void:
 	play(w, 60)
 	f.cool.clear()
 	f.set_state("free")
-	play(w, 40, {"k": true, "down": true})
-	check(f.wheel.is_empty() and w.beasts[1].seen.get("k", 0) == 6, "a new Maho takes it back and remembers")
-	w._hurt_beast(w.beasts[1], 999.0, 1)
+	play(w, 40, {"l": true, "down": true})
+	check(not f.wheel.is_empty() and w.beasts.is_empty(), "the wheel stays and the pact cannot be repeated")
 	w.beasts.clear()
 	w.lose_life(f, "fall")
 	check(w.crowns.is_empty() and f.wheel.is_empty(), "it is lost with his life")
@@ -908,7 +1056,7 @@ func _beasts() -> void:
 	check(hound.hp == 500.0 - 48.0, "Arito learns nothing")
 	# with real blows and shots
 	w = _versus("saku", "gozo", 1, 1, 420.0)
-	play(w, 60, {"k": true, "down": true})
+	play(w, 60, {"l": true, "down": true})
 	guard = w.beasts[1]
 	w.beasts = [guard]
 	guard.cd = 99999
@@ -922,15 +1070,15 @@ func _beasts() -> void:
 	w.fighters[1].face = -1
 	play(w, 60, {}, {"k": true})
 	check(guard.seen.get("k", 0) >= 1, "and shots: %s" % [guard.seen])
-	# a second call brings back only the fallen
+	# the pair cannot be replaced
 	w = called.call()
 	guard = w.beasts[1]
 	guard.hp = 11.0
 	guard.seen = {"k": 3}
 	w._hurt_beast(w.beasts[0], 999.0, 1)
 	w.fighters[0].cool.clear()
-	play(w, 60, {"k": true, "down": true})
-	check(w.beasts.size() == 2 and w.beasts.has(guard) and guard.hp <= 11.0 and guard.seen.k == 3, "a second call brings Arito back and leaves Maho as he was")
+	play(w, 60, {"l": true, "down": true})
+	check(w.beasts == [guard] and guard.seen.k == 3, "S+L does not replace Arito")
 	# claws up close
 	w = called.call()
 	hound = w.beasts[0]
@@ -1379,12 +1527,12 @@ func _sylos() -> void:
 		play(w, 460 if who == "jino" else 200, {"l": true, "l_held": who != "gozo"})  # a great night takes its time
 		check(d.damage > 10.0 or d.lives < 3 or d.state == "burst", "L again lets %s's go: %.1f" % [who, d.damage])
 		check(f.stolen.is_empty() and not f.can_use("kp") and f.state != "attack", "once, and then it is gone")
-	w = _versus("sylos", "valen", 1, 1, 180.0)
+	w = _versus("sylos", "warrior", 1, 1, 180.0)
 	f = w.fighters[0]
 	f.steal(w.fighters[1], 90, w)
 	play(w, 95)
 	check(f.stolen.is_empty(), "unused, it fades")
-	w = _versus("sylos", "valen", 1, 1, 180.0)
+	w = _versus("sylos", "warrior", 1, 1, 180.0)
 	f = w.fighters[0]
 	f.meter = 100.0
 	play(w, 45, {"l": true}, {"block": true})
@@ -1392,6 +1540,153 @@ func _sylos() -> void:
 
 
 ## J beside a light takes it, unless there is someone to hit. And both keys are quick about it.
+func _tojill() -> void:
+	var bare = _versus("tojill", "warrior", 0, 1, 60.0)
+	play(bare, 2, {"k": true})
+	check(bare.fighters[0].state != "attack", "bare-handed he has no specials")
+	check(bare.fighters[0].dash_time() > int(t.global.dash_frames), "but always the longer dash")
+	# the three hits, bare chain of weapons
+	var w = _versus("tojill", "warrior", 1, 1, 52.0)
+	var f = w.fighters[0]
+	var d = w.fighters[1]
+	var used := []
+	for i in 70:
+		play(w, 1, {"j": i % 8 == 0})
+		if f.state == "attack" and not f.move_id in used:
+			used.append(f.move_id)
+	check(used == ["j1", "j2", "j3"] and d.damage > 14.0, "elbow, dagger, kick: %s %.1f" % [used, d.damage])
+	for m in [["jf", {"j": true, "x": 1}], ["ju", {"j": true, "up": true}], ["jd", {"j": true, "down": true}], ["ku", {"k": true, "up": true}]]:
+		w = _versus("tojill", "warrior", 1, 1, 48.0)
+		play(w, 1, m[1])
+		check(w.fighters[0].move_id == m[0], m[0] + " starts")
+		play(w, 30)
+		check(w.fighters[1].damage > 0.0, m[0] + " lands")
+	for m in [["ja", {"j": true}, -40.0], ["jad", {"j": true, "down": true}, -110.0]]:
+		w = _versus("tojill", "warrior", 1, 1, 24.0)
+		w.fighters[0].pos.y = m[2]
+		w.fighters[0].grounded = false
+		play(w, 40, m[1])
+		check(w.fighters[1].damage > 0.0, m[0] + " lands from the air")
+	# hurt limbs hurt more
+	var worn := []
+	for before in [0.0, 50.0]:
+		w = _versus("tojill", "warrior", 1, 1, 60.0)
+		w.fighters[1].wounds.arm_l = before
+		w.fighters[1].wounds.arm_r = before
+		play(w, 26, {"j": true, "x": 1})
+		worn.append(w.fighters[1].damage)
+	check(is_equal_approx(worn[1], worn[0] * t.fighters.tojill.instinct.prey), "a hurt limb takes more: %s" % [worn])
+	check(not _versus("tojill", "warrior", 1, 1).fighters[0].regrows(), "his own never come back")
+	# Null Fang
+	for foe in ["gozo", "saku"]:
+		w = _versus("tojill", foe, 1, 1, 60.0)
+		d = w.fighters[1]
+		play(w, 10, {}, {"block": true})
+		play(w, 20, {"k": true}, {"block": true})
+		check(d.damage > 0.0 and d.cool.kf > 0 and not d.ready("k"), foe + ": the fang goes through a ward and stops specials")
+		play(w, int(f.cfg.moves.k.mute) + 5)
+		check(d.ready("k") and d.ready("kf"), foe + ": they come back")
+	w = _versus("tojill", "gozo", 1, 1, 60.0)
+	check(w.fighters[1].barrier(), "Gozo's barrier is up")
+	play(w, 20, {"k": true})
+	check(w.fighters[1].damage > 0.0, "and the fang pierces it")
+	w = _versus("tojill", "warrior", 1, 1, 60.0)
+	play(w, 10, {}, {"block": true})
+	play(w, 20, {"k": true}, {"block": true})
+	check(w.fighters[1].damage == 0.0, "a plain shield still stops it")
+	# Blind Spot
+	for side in [-1, 1]:
+		w = _versus("tojill", "warrior", 1, 1, 180.0 * side)
+		f = w.fighters[0]
+		d = w.fighters[1]
+		var far := 0.0
+		var was: float = f.pos.x
+		play(w, 1, {"k": true, "x": side})
+		for i in 34:
+			play(w, 1)
+			far = maxf(far, absf(f.pos.x - was))
+			was = f.pos.x
+		check(d.damage > 0.0 and (f.pos.x - d.pos.x) * side > 0.0 or d.vel.x * side < 0.0, "side %d: cut from behind" % side)
+		check(far <= f.cfg.moves.kf["pass"].speed + 0.1, "on foot, never by a jump in place: %.1f" % far)
+	w = _versus("tojill", "warrior", 1, 1, 700.0)
+	play(w, 60, {"k": true, "x": 1})
+	check(w.fighters[0].state == "free" and w.fighters[1].damage == 0.0, "with nobody there it only leaves him open")
+	w = _versus("tojill", "warrior", 1, 1, 60.0)
+	w.fighters[1].pos.x = t.stage.half_width - 4.0
+	w.fighters[0].pos.x = w.fighters[1].pos.x - 120.0
+	play(w, 50, {"k": true, "x": 1})
+	check(w.fighters[0].grounded and w.fighters[0].pos.y == 0.0, "at the edge he stays on the stage")
+	# Iron Leash
+	w = _versus("tojill", "warrior", 1, 1, 190.0)
+	d = w.fighters[1]
+	play(w, 18, {"k": true, "down": true})
+	check(d.damage == f.cfg.moves.kd.dmg, "the hook lands first: %.1f" % d.damage)
+	play(w, 26)
+	check(d.damage == f.cfg.moves.kd.dmg + f.cfg.moves.kd.twice.dmg, "then the knee: %.1f" % d.damage)
+	w = _versus("tojill", "warrior", 1, 1, 500.0)
+	play(w, 23, {"k": true, "down": true})
+	check(w.fighters[0].st >= w.fighters[0].move.windup + w.fighters[0].move.active, "a missed hook goes straight to the recovery")
+	# one special into another, only if it landed
+	w = _versus("tojill", "warrior", 1, 1, 60.0)
+	f = w.fighters[0]
+	play(w, 18, {"k": true})
+	play(w, 10, {"k": true, "x": 1})
+	check(f.move_id == "kf", "a special that lands runs into the next: " + f.move_id)
+	w = _versus("tojill", "warrior", 1, 1, 500.0)
+	f = w.fighters[0]
+	play(w, 18, {"k": true})
+	play(w, 6, {"k": true, "x": 1})
+	check(f.move_id == "k", "a missed one does not")
+	# Execution Hunt
+	w = _versus("tojill", "warrior", 1, 1, 150.0)
+	f = w.fighters[0]
+	d = w.fighters[1]
+	f.meter = 100.0
+	play(w, 130, {"l": true})
+	var hit := 0
+	for l in d.LIMBS:
+		hit += int(d.wounds[l] > 0.0 or d.lost[l])
+	check(hit >= 4 and d.damage > 25.0 and d.damage < 48.0 and w.events.any(func(e): return e.kind == "gash" and e.last), "the hunt: %d parts, %.1f" % [hit, d.damage])
+	w = _versus("tojill", "warrior", 1, 1, 150.0)
+	w.fighters[0].meter = 100.0
+	play(w, 10, {}, {"block": true})
+	play(w, 60, {"l": true}, {"block": true})
+	check(w.fighters[1].damage == 0.0 and w.fighters[0].meter < 100.0, "a block stops all of it")
+	# Apex Predator
+	w = _versus("tojill", "warrior", 1, 1, 500.0)
+	f = w.fighters[0]
+	f.meter = 100.0
+	var calm: int = f.dash_time()
+	play(w, 45, {"l": true, "l_held": true})
+	check(f.reign > 0 and f.meter == 100.0 and f.dash_time() > calm and f.speed_mult() > 1.0 and w.nights.is_empty(), "held L: faster, and the super is kept")
+	play(w, 9, {"j": true})
+	check(f.state == "attack", "a blow at the air")
+	play(w, 2, {"dash": true, "x": 1})
+	check(f.state == "dash", "is broken off into a dash")
+	play(w, 400)
+	check(f.reign == 0 and f.dash_time() == calm and f.speed_mult() == 1.0, "it wears off")
+	w = _versus("tojill", "warrior", 1, 1, 500.0)
+	f = w.fighters[0]
+	play(w, 9, {"j": true})
+	play(w, 2, {"dash": true, "x": 1})
+	check(f.state == "attack", "without it a missed blow is not")
+	# every copy and every rival's CPU copes with him
+	for foe in t.fighters:
+		w = World.new(t, ["tojill", foe], 5)
+		for x in w.fighters:
+			x.gain("might")
+		var brains := [Cpu.new(0, t.cpu.hard, 1), Cpu.new(1, t.cpu.hard, 2)]
+		var moves := {}
+		for i in 2400:
+			w.step([brains[0].think(w), brains[1].think(w)])
+			moves[w.fighters[0].move_id] = true
+			w.events.clear()
+			if not w.fighters[0].pos.is_finite():
+				check(false, "lost in space against " + foe)
+				break
+		check(moves.size() > 6, "the CPU plays him against %s: %s" % [foe, moves.keys()])
+
+
 func _taking() -> void:
 	for near in [false, true]:
 		var w = duel("warrior", "warrior", 60.0 if near else 400.0)
@@ -1454,12 +1749,12 @@ func _the_l_key() -> void:
 	w.fighters[0].meter = 100.0
 	play(w, 20, {"j": true, "k": true})
 	check(w.fighters[0].move_id != "super" and w.fighters[0].meter == 100.0, "J and K together are no super any more")
-	for who in ["valen", "sylos"]:  # no held move, or nothing taken yet: no need to wait and see
+	for who in ["warrior", "sylos"]:  # no held move, or nothing taken yet: no need to wait and see
 		w = _versus(who, "warrior", 1, 1, 700.0)
 		w.fighters[0].meter = 100.0
 		play(w, 1, {"l": true, "l_held": true})
 		check(w.fighters[0].move_id == "super", who + ": the super at the press itself")
-	w = _versus("sylos", "valen", 1, 1, 700.0)
+	w = _versus("sylos", "warrior", 1, 1, 700.0)
 	w.fighters[0].meter = 100.0
 	w.fighters[0].steal(w.fighters[1], 600, w)
 	play(w, 1, {"l": true, "l_held": true})
@@ -1503,11 +1798,11 @@ func _second_class() -> void:
 	for p in t.fighters:
 		var row: Dictionary = t.fighters[p]
 		check(t.classes.has(row.main) and row.sub != row.main and (row.sub == "" or t.classes.has(row.sub)), p + " has a main class and at most one other")
-	var w = World.new(t, ["valen", "mage"])
+	var w = World.new(t, ["archer", "mage"])
 	for f in w.fighters:
 		f.gain("might")
 	var kit: Dictionary = w.fighters[0].cfg.moves
-	check(kit.j1.name == "SLASH" and kit.k.name == "PIERCING FIREBALL", "a battle mage has the blade and the fire in one move set")
+	check(kit.j1.name == t.classes.archer.moves.j1.name and kit.kd.name == t.classes.mage.moves.kd.name, "a second class lends its moves to one move set")
 	check(w.fighters[1].cfg.moves.values().all(func(m): return m.cls == "mage"), "a fighter with one class has only that class's moves")
 	check(t.classes.mage.moves.j1.name == "STAFF POKE", "building a move set leaves the class itself alone")
 

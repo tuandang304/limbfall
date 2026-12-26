@@ -87,7 +87,7 @@ func _melee() -> void:
 			for b in beasts.duplicate():
 				if b.owner != a.id and not a.hit_ids.has(-b.n) and box.intersects(_beast_box(b)):
 					a.hit_ids.append(-b.n)
-					if b.kind == "maho" and absf(b.pos.x - fighters[b.owner].pos.x) < 80.0 and (b.pos.x - a.pos.x) * (fighters[b.owner].pos.x - a.pos.x) > 0.0:
+					if b.kind == "maho" and not a.move.has("whirl") and absf(b.pos.x - fighters[b.owner].pos.x) < 80.0 and (b.pos.x - a.pos.x) * (fighters[b.owner].pos.x - a.pos.x) > 0.0:
 						a.hit_ids.append(b.owner)  # it took the blow for its master
 					a.freeze = int(t.global.hit_pause)
 					a.connected = true
@@ -129,7 +129,7 @@ func _cones() -> void:
 		var from: Vector2 = a.pos + Vector2(a.face * 26.0, -46)
 		if not a.hit_ids.has(LOOSED):
 			a.hit_ids.append(LOOSED)
-			event("blaze", {"pos": from, "id": a.id, "face": a.face, "length": c.length, "spread": c.spread, "spreads": c.spreads})
+			event("blaze", {"white": a.move.has("white_fire"), "pos": from, "id": a.id, "face": a.face, "length": c.length, "spread": c.spread, "spreads": c.spreads})
 		var reach: float = c.length * minf(1.0, (since + 1) / float(c.spreads)) + 12.0
 		var inside := func(p: Vector2) -> bool:
 			var ahead: float = (p.x - from.x) * a.face
@@ -156,22 +156,30 @@ func _cones() -> void:
 			_landed(a, d, m, a.power(), res)
 
 
-## Both hunt on their own. They stay until they are killed or their master dies.
-## A new call brings back the one that fell; the one still standing comes to his side as it is.
+## A horizontal cut resolves once. Jump above the line, roll, or interrupt the sign.
+func split_line(f) -> void:
+	var r: Dictionary = f.move.split
+	var start: Vector2 = f.pos + Vector2(0, -43)
+	var end: Vector2 = start + Vector2(f.face * r.reach, 0)
+	var area := Rect2(start.min(end) - Vector2(0, r.height * 0.5), Vector2(r.reach, r.height))
+	event("split", {"pos": start, "to": end, "id": f.id})
+	for b in beasts.duplicate():
+		if b.owner != f.id and area.intersects(_beast_box(b)):
+			_hurt_beast(b, f.move.dmg, f.face, 12.0, "lf")
+	for d in fighters:
+		if d.id == f.id or d.gone() or d.invuln > 0 or not area.intersects(d.hurtbox()):
+			continue
+		f.stats.dealt += f.move.dmg
+		lose_life(d, "cleave", f.face)
+
+
+## Both hunt until killed or their master falls. Each fighter gets one pact per match.
 func call_beasts(f) -> void:
 	for kind in ["arito", "maho"]:
-		var here := beasts.filter(func(b): return b.owner == f.id and b.kind == kind)
-		if not here.is_empty():
-			here[0].merge({"pos": f.pos + Vector2(f.face * (62 if kind == "maho" else -40), -6), "vel": Vector2.ZERO, "act": "rise", "st": 0}, true)
-			event("beast", {"pos": here[0].pos, "id": f.id})
-			continue
 		shot_count += 1
 		beasts.append({"n": shot_count, "owner": f.id, "kind": kind, "pos": f.pos + Vector2(f.face * (62 if kind == "maho" else -40), -6), "vel": Vector2.ZERO, "face": f.face, "adapt": int(f.move.beasts.adapt), "seen": {}, "turn": 0, "wheel": 0.0, "hug_cd": 60,
 			"hp": f.move.beasts[kind + "_hp"], "row": f.move.beasts, "age": 0, "cd": 30, "act": "rise", "st": 0, "flash": 0, "grounded": false, "bit": false, "full": f.move.beasts[kind + "_hp"]})
 		event("beast", {"pos": beasts[-1].pos, "id": f.id})
-		if kind == "maho" and not f.wheel.is_empty():  # there is only one wheel, and it forgets nothing
-			beasts[-1].merge(f.wheel, true)
-			f.wheel = {}
 
 
 func _beast_box(b: Dictionary) -> Rect2:
@@ -188,6 +196,11 @@ func adapt(wearer: Dictionary, by: String, at: Vector2, learn := true) -> float:
 	var full := int(wearer.adapt)
 	var same: int = wearer.seen.get(by, 0)
 	if learn:
+		# Once inherited, the wheel retains only the most recently used attack families.
+		if wearer.has("memory"):
+			wearer.seen.erase(by)
+			while wearer.seen.size() >= wearer.memory:
+				wearer.seen.erase(wearer.seen.keys()[0])
 		wearer.seen[by] = mini(same + 1, full)
 		if same > 0:
 			wearer.turn += 1
@@ -248,7 +261,9 @@ func _step_crowns() -> void:
 		c.pos += c.vel
 		if c.age > 18 and to.length() < 14.0:
 			crowns.erase(c)
-			f.wheel = {"adapt": c.adapt, "seen": c.seen, "turn": c.turn, "wheel": c.wheel}
+			f.wheel = {"memory": maxi(1, int(f.me.kiln.memory)), "adapt": c.adapt, "seen": c.seen, "turn": c.turn, "wheel": c.wheel}
+			while f.wheel.seen.size() > f.wheel.memory:
+				f.wheel.seen.erase(f.wheel.seen.keys()[0])
 			event("crown", {"pos": c.pos, "id": f.id})
 	for f in fighters:
 		if not f.wheel.is_empty():
@@ -283,8 +298,21 @@ func _step_beasts() -> void:
 		for d in fighters:
 			if d.id != b.owner and not d.gone() and (foe == null or d.pos.distance_to(b.pos) < foe.pos.distance_to(b.pos)):
 				foe = d
+		if b.kind == "arito" and b.age % int(b.row.regen_every) == 0 and b.hp < b.full:
+			b.hp = minf(b.full, b.hp + b.row.regen)
+			event("renew", {"pos": b.pos, "id": b.owner})
 		var want := 0.0
 		match b.act:
+			"storm":
+				if b.st == 20:
+					event("bolt", {"pos": b.aim, "id": f.id})
+					if foe != null and Rect2(b.aim - Vector2(38, 170), Vector2(76, 184)).intersects(foe.hurtbox()):
+						var res: String = foe.take_hit(b.row.lightning, "bolt", b.face, 1.0, self)
+						if res == "hit":
+							_landed(f, foe, b.row.lightning, 1.0, res)
+				if b.st >= 34:
+					b.act = "run"
+					b.cd = int(b.row.claw_every)
 			"rise":
 				if b.st > 24:
 					b.act = "run"
@@ -347,16 +375,25 @@ func _step_beasts() -> void:
 					for d in fighters:
 						if d.id == b.owner or not d.hug.is_empty() or not Rect2(b.pos + Vector2(-10 if b.face > 0 else -b.row.slam_reach, -50), Vector2(b.row.slam_reach + 10, 54)).intersects(d.hurtbox()):
 							continue
-						var res: String = d.take_hit(b.row.slam, "slam", b.face, 1.0, self)
+						var counter: bool = b.turn > 0
+						var strike: Dictionary = b.row.blade if counter else b.row.slam
+						if counter:
+							event("blade", {"pos": b.pos + Vector2(0, -40), "id": f.id, "dir": b.face})
+						var res: String = d.take_hit(strike, "blade" if counter else "slam", b.face, 1.0, self)
 						if res == "parry":
 							_hurt_beast(b, 4.0, -b.face)
 						elif res != "none":
-							_landed(f, d, b.row.slam, 1.0, res)
+							_landed(f, d, strike, 1.0, res)
 				if b.act == "raise" and b.st > b.row.slam_windup + 18:
 					b.act = "run"
 					b.cd = int(b.row.slam_every)
 			"run":
-				if b.kind == "maho" and foe != null and foe.hug.is_empty() and b.cd == 0 and b.grounded and absf(foe.pos.x - b.pos.x) < b.row.slam_reach and absf(foe.pos.y - b.pos.y) < 40.0:
+				if b.kind == "arito" and foe != null and b.grounded and b.age >= b.get("storm_at", 150) and b.pos.distance_to(foe.pos) < 360 and foe.hug.is_empty():
+					b.aim = foe.pos
+					b.act = "storm"
+					b.st = 0
+					b.storm_at = b.age + int(b.row.volt_every)
+				elif b.kind == "maho" and foe != null and foe.hug.is_empty() and b.cd == 0 and b.grounded and absf(foe.pos.x - b.pos.x) < b.row.slam_reach and absf(foe.pos.y - b.pos.y) < 40.0:
 					b.face = 1 if foe.pos.x >= b.pos.x else -1
 					b.act = "raise"
 					b.st = 0
@@ -543,6 +580,10 @@ func _feel(it: Dictionary, until: int) -> void:
 		if share == 0.0:
 			continue
 		f.stats.dealt += f.move.dmg * share
+		if f.me.has("kiln") and r.get("style") == "shrine":
+			it.slices = it.get("slices", 0) + 1
+			if it.slices == f.me.kiln.shrine_hits:
+				f.kindle(3, self)
 		if not r.has("weak_head"):  # cuts from everywhere: any part, and one broken limb comes off
 			var left: Array = d.LIMBS.filter(func(l): return not d.lost[l])
 			if d.sear(f.move.dmg * share, false, self, left[rng.randi() % left.size()], not answers and not it.has("cut")):
@@ -613,9 +654,9 @@ func rival(id: int, from: Vector2):
 
 
 ## A shadow stays where something fell, if there is anyone here to use it.
-func echo(at: Vector2) -> void:
+func echo(at: Vector2, fallen := false) -> void:
 	if absf(at.x) < t.stage.half_width and at.y < 4.0 and fighters.any(func(f): return f.shady()):
-		echoes.append({"pos": at, "age": 0})
+		echoes.append({"pos": at, "age": 0, "fallen": fallen})
 
 
 ## One blow to everyone in a box, beasts too. Those already hit by the running move are left out.
@@ -667,6 +708,8 @@ func _flurries() -> void:
 		m.merge(r.end if last else r.cut, true)
 		if not last:
 			m.quiet = true
+			if r.has("parts"):
+				m.part = r.parts[n - 1]
 		var dir: int = f.face if last and absf(spot[0]) > 4.0 else c.dir
 		event("gash", {"pos": d.pos + Vector2(0, -38), "id": f.id, "n": n, "last": last})
 		var res: String = d.take_hit(m, f.move_id, dir, f.power(), self)
@@ -721,7 +764,7 @@ func exchange(f) -> void:
 	var best := {}
 	for b in Army.kept(self, f.id) + beasts.filter(func(x): return x.owner == f.id and x.get("temp", false)):
 		var gap: Vector2 = b.pos - f.pos
-		if gap.x * f.face > 20.0 and gap.length() <= r.range and b.act != "rise" and (best.is_empty() or gap.length() < f.pos.distance_to(best.pos)):
+		if gap.x * f.face > 20.0 and gap.length() <= r.range and b.act != "rise" and (best.is_empty() or gap.length() > f.pos.distance_to(best.pos)):
 			best = b
 	if not best.is_empty() and f.umbra >= r.cost:
 		f.umbra -= r.cost
@@ -1057,6 +1100,8 @@ func lose_life(f, how: String, dir := 0) -> void:
 		how = "halves"
 	if not practice:
 		f.lives -= 1
+		if how != "fall" and fighters.any(func(other): return other.id != f.id and other.shady()):
+			echo(f.pos, true)
 	for b in beasts.duplicate():
 		if b.owner == f.id:
 			_end_beast(b)
@@ -1133,7 +1178,7 @@ func _step_items() -> void:
 
 
 func _landed(a, d, m: Dictionary, power: float, res: String) -> void:
-	var pause := int(t.global.hit_pause) + int(m.dmg / 5.0)
+	var pause := int(t.global.hit_pause) + int(m.dmg / 5.0) + int(m.get("impact", 0))
 	d.freeze = pause
 	if a == d:  # caught in their own blast: nothing to be proud of
 		return
@@ -1143,6 +1188,22 @@ func _landed(a, d, m: Dictionary, power: float, res: String) -> void:
 	if res == "hit":
 		a.meter = minf(100.0, a.meter + m.dmg * power * t.global.meter_per_damage_dealt * (0.0 if m.get("sever", "") == "any" or m.has("quiet") else 1.0))
 		a.stats.dealt += m.dmg * power
+		if m.has("brand"):
+			a.kindle(int(m.brand), self)
+		if m.has("mute") and not d.gone():  # the way back to the stage stays open, as with any cooldown
+			for key in ["k", "kf", "ku", "kd", "kp", "lf", "ld"]:
+				if d.cfg.moves.has(key):
+					d.cool[key] = maxi(d.cool.get(key, 0), int(m.mute))
+			d.again = 0
+			event("mute", {"pos": d.pos, "id": d.id})
+		if m.has("reel") and not d.gone():
+			# Friction removes 16% of shove per frame. Stop short of the caster.
+			var gap: float = a.pos.x - d.pos.x
+			d.vel.x = 0.0
+			d.shove.x = signf(gap) * maxf(0.0, absf(gap) - m.reel) * 0.16
+			event("reel", {"pos": a.pos, "id": a.id, "foe": d.id})
+		if m.has("extend") and not a.stolen.is_empty():
+			a.stolen_left = mini(int(a.cfg.moves.super.steal), a.stolen_left + int(m.extend))
 		if a.focused() and a.move_id.begins_with("j") and not m.has("shot") and a.move == m:
 			a.focus = minf(100.0, a.focus + a.me.focus.hit)
 			if m.has("draw_in") and not d.gone():
@@ -1164,7 +1225,8 @@ func _landed(a, d, m: Dictionary, power: float, res: String) -> void:
 			var key: String = m.refund.move
 			a.cool[key] = maxi(0, a.cool.get(key, 0) - int(m.refund.frames))
 		if m.has("drain"):
-			a.restore(m.drain.least + m.drain.more * a.frail())
+			var bonus: float = m.drain.bound if d.rooted > 0 or d.slowed > 0 else 0.0
+			a.restore(m.drain.least + m.drain.more * a.frail() + bonus)
 			event("drain", {"pos": a.pos, "id": a.id, "to": d.pos})
 		a.stats.cut += int(d.cut_now)
 		a.stats.broken += int(d.broke_now)
@@ -1174,6 +1236,10 @@ func spawn_shot(f) -> void:
 	var s: Dictionary = f.move.shot
 	var aim := deg_to_rad(s.get("aim", 0.0))
 	var p: Vector2 = f.pos + Vector2(f.face * s.get("x", 30.0), s.y)
+	if s.has("snap"):
+		var foe = rival(f.id, f.pos)
+		if foe != null and (foe.pos.x - f.pos.x) * f.face > 0:
+			p.x = f.pos.x + f.face * clampf(absf(foe.pos.x - f.pos.x), s.snap[0], s.snap[1])
 	if s.has("aimed"):
 		_cast(f, s)
 		return

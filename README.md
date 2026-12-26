@@ -32,7 +32,7 @@ godot --path .
 | A D, W or Space, S | move, jump (twice), crouch, or with jump drop through a platform |
 | J, K, H, Shift | attack, special, block, dash |
 | L | super (full bar) |
-| L (hold) | the held move: Gozo's purple orb, Sukana's fire, Sun Jino's dance. Sylos: L takes a super, L again lets it go |
+| L (hold) | the held move: Gozo's purple orb, Sukana's fire, Tojill's Apex Predator, Sun Jino's dance. Sylos: L takes a super, L again lets it go |
 | J | near an upgrade light, also in the air, with no rival near: take it |
 | U | take an upgrade light, lift a rival who cannot stand, or pick up a limb; U again throws it (hold a direction, W up, S down) |
 | S+H (hold) | stand still and heal; mages also grow limbs back; a hit breaks it off |
@@ -65,11 +65,62 @@ Two arcs orbit Gozo when he has enough Focus to intercept two attacks. Each inte
 | Tap L at full meter | The domain locks foes in place and wounds the head. A full cast leaves 42 frames of stun. Closing the domain empties Focus and puts K, side+K, S+K and held L on cooldown for at least 3 seconds. |
 | S+H while injured | Restore limbs and heal wounds. Completing the surge restores 60 Focus. It leaves cooldowns in place. |
 
-### Other fighters
+### Sukana
 
-- Sukana — A/D+K deals 15 damage in the first five frames of flight, 18 against armour before mitigation. An intact shell still blocks the hit. At range it deals 10.
-- Sylos — Follow a special with J. Each fighter hit by the whirl takes 45 frames off the cooldown of A/D+K, the healing dive.
-- Sun Jino — A/D+K swaps places with a soldier ahead for 10 shadow energy. You get 36 frames of stealth for a stronger melee attack, especially from behind. A solo step gives no stealth.
+Land two different cuts to ignite White Fire. The timer starts at eight seconds and resets on gaining a new seal. Repeating the same cut gives no extra time. A block gives no seal.
+
+| Input | Effect |
+|---|---|
+| K or third J | Gain Split with a fan of cuts or a palm strike. |
+| A/D+K | Gain Rend. Deals 15 damage in the first five frames of flight, 18 against armour before mitigation, 10 at range. An intact shell still blocks it. |
+| W+K or air J | Gain Rend with a rising cut or an aerial slash. |
+| A/D+J, S+J | Rush and strike twice, or sweep a broken leg. |
+| Hold L | Normal fire charges for 56 frames and deals 21. Both seals change the next blast to White Fire, which charges for 38 frames and deals 39 at up to 470 pixels. Releasing early keeps the seals. |
+| Tap L at full meter | The fourth successful domain cut lights both seals. |
+| S+K | Spread a web on both sides. A grounded hit roots the rival for 54 frames and grants Rend. |
+| S+L | Call Maho and Arito together once per match, even across respawns. Maho adapts to repeated attacks and uses a blade. Arito heals itself, grabs and calls lightning. A successful summon marks the command USED. |
+| A/D+L | World Split needs both arms. After 43 frames the cut travels 730 pixels in the chosen direction, bypasses guard and takes one life. Interrupt the windup, jump or roll through it. Cooldown is 20 seconds. |
+
+Both directional L moves leave the super bar intact. Try S+J → J → hold L to light both seals and fire, or J → W+J → air J → J to launch and dive.
+
+### Tojill
+
+No magic at all: steel, speed and timing. He runs fastest, dashes 30% longer and deals 25% more to a limb that is already hurt. His own lost limbs never grow back. He has no specials until he takes the power light.
+
+| Input | Effect |
+|---|---|
+| J, J, J | Elbow, reverse dagger, spinning kick. |
+| A/D+J, W+J, S+J | Lunging stab, rising knee, low sweep that cuts a broken leg. |
+| J or S+J in the air | Spinning slash, or a falling heel. |
+| K | Null Fang: goes through Gozo's barrier and mages' wards, then locks the rival's specials for 1.5 seconds. A plain shield or a parry still stops it. Supers and the way back to the stage stay open. |
+| A/D+K | Blind Spot: runs past a rival within 230 pixels and cuts from behind. With nobody there he is left open. |
+| W+K | Sky Hunter: leaps up with the heavy blade. |
+| S+K | Iron Leash: a hook, a pull, then a knee. The knee only comes if the hook lands. |
+| Tap L at full meter | Execution Hunt: if the rush lands, six cuts at different limbs and one heavy cleave. Can be blocked. |
+| Hold L | Apex Predator: 6 seconds of more speed, longer dashes, faster blows and 50% more on hurt limbs. Any J or K can be broken off into a dash. Cooldown 21 seconds. |
+
+A special that lands can run straight into another one that is ready. Try S+K, then A/D+K, then K.
+
+### Sylos
+
+Specials bank up to three marks. J attacks start and recover faster while a mark is held and for one second after spending it. Directional attacks preserve marks except for the full three-mark pull.
+
+| Input | Effect |
+|---|---|
+| K | Cross chains at the rival's position in front, 72–195 pixels away. The initial lash slows. The crossing stays in place and explodes. |
+| J without direction | Spend a mark on a whirl. Each fighter hit cuts 45 frames off the dive cooldown and adds 90 frames to a stolen super, up to the original 16 seconds. |
+| S+J on the ground with three marks | Spend all three and pull from both sides. Follow up with J or a dive. |
+| S+K then A/D+K | Pin the legs and dive. A dive heals 7 extra wound points against a slowed or rooted rival. |
+| W+K twice | Dodge, then throw a chain to pull yourself in and launch the target. Aim the second cast with a direction and K in the air. |
+| Tap L, then L again | Steal the rival's super and cast it once before time runs out. |
+
+### Sun Jino
+
+- S+K near a defeated rival's shadow raises the next available soldier for free within 300 pixels. Falls and Practice leave no such shadow.
+- A/D+K swaps places with the farthest soldier ahead within 1,300 pixels for 10 shadow energy. You get 36 frames of stealth for a stronger melee attack, especially from behind. A solo step gives no stealth.
+- During Eternal Night, soldiers within 260 pixels of Sun Jino deal 50% extra damage.
+
+Sylos and Sun Jino remain playable. Their kits are frozen.
 
 ## Tune
 
