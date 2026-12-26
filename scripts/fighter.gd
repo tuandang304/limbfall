@@ -44,6 +44,9 @@ var freeze := 0
 var dash_cd := 0
 var holds := -1            ## the fighter carried overhead
 var held_by := -1
+var revel := 0             ## frames left of enjoying the limbs that just came back
+var fresh := []            ## those limbs
+var hug := {}              ## the beast that has its arms round this fighter
 var item := {}             ## a severed limb in the hand
 var struggle := 0
 var told := false          ## said once per press that the shield arm is gone
@@ -179,6 +182,7 @@ func demote() -> void:
 
 
 func heal() -> void:
+	revel = 0
 	damage = 0.0
 	shield = cfg.guard_max
 	cool.clear()
@@ -203,6 +207,8 @@ func set_state(s: String) -> void:
 	state = s
 	st = 0
 	lag = 0.0
+	if s != "held":
+		hug = {}
 	if s != "attack":
 		move_id = ""
 
@@ -318,12 +324,40 @@ func ready(m: String) -> bool:
 	return can_use(m) and cool.get(m, 0) == 0
 
 
+## Frames until whoever is held comes loose by themselves.
+func grip() -> float:
+	return t.carry.hold_frames if hug.is_empty() else hug.row.hug.hold
+
+
 func can_mend() -> bool:
 	return grounded and mend_cd == 0 and able(mender.needs) and _hurt()
 
 
 func _hurt() -> bool:
-	return LIMBS.any(func(l): return mender.regrow > 0 if lost[l] else wounds[l] > 0.0)
+	return LIMBS.any(func(l): return mender.regrow > 0 if lost[l] else wounds[l] > 0.0 and _mends(l))
+
+
+## Whoever grows limbs back at once pays with a head that never heals.
+func _mends(l: String) -> bool:
+	return l != "head" or not mender.has("whole")
+
+
+const REVEL := 90
+
+
+func _start_mend(world) -> void:
+	set_state("mend")
+	if not mender.has("whole"):
+		return
+	fresh = []
+	for l in LIMBS:
+		if lost[l] and wounds.head + mender.whole.head < 100.0:
+			lost[l] = false
+			wounds[l] = float(mender.whole.wound)
+			wounds.head += mender.whole.head
+			fresh.append(l)
+			revel = REVEL
+			world.event("regrow", {"pos": pos, "id": id, "limb": l})
 
 
 func can_guard() -> bool:
@@ -396,6 +430,7 @@ func step(inp: Dictionary, world) -> void:
 	rooted = maxi(0, rooted - 1)
 	slowed = maxi(0, slowed - 1)
 	haste = maxi(0, haste - 1)
+	revel = maxi(0, revel - 1)
 	again = maxi(0, again - 1)
 	stolen_left = maxi(0, stolen_left - 1)
 	if stolen_left == 0 and not stolen.is_empty():
@@ -453,11 +488,15 @@ func step(inp: Dictionary, world) -> void:
 		"held":  # every press loosens the grip
 			for b in buf:
 				struggle += int(inp.get(b, false))
-			if st + struggle * t.carry.struggle >= t.carry.hold_frames:
+			if st + struggle * t.carry.struggle >= grip():
 				world.let_go(self, true)
 			prev_x = inp.x
 			return
 		"hitstun", "daze":
+			if state == "daze" and buf.j > 0 and buf.k > 0 and meter >= 100.0 and world.may_answer(self) and start("super", inp, world):
+				vel = Vector2.ZERO
+				prev_x = inp.x
+				return
 			if grounded:
 				vel.x *= 0.80 if state == "daze" else 0.93
 			if st >= stun:
@@ -520,7 +559,7 @@ func _free(inp: Dictionary, world) -> void:
 			set_state("lift")
 			return
 	if inp.block and inp.down and can_mend():
-		set_state("mend")
+		_start_mend(world)
 		return
 	if inp.block and grounded and not can_guard():
 		if not told:
@@ -680,7 +719,6 @@ func start(m: String, inp: Dictionary, world) -> bool:
 	if m == cfg.moves.ku.get("again", ""):
 		again = 0
 	hit_ids = []
-	hold_t = 0
 	clash = 1.0
 	connected = false
 	world.event("move", {"id": id, "move": m, "pos": pos})
@@ -736,13 +774,6 @@ func _attack(inp: Dictionary, world) -> void:
 			cool[move_id] = 40
 			set_state("free")
 			return
-	if move.has("hover") and st < move.windup + move.active and not grounded:
-		vel = Vector2(vel.x * 0.9, -g.gravity)
-	if move.has("plunge") and st == int(move.windup) and not grounded and hold_t < 50 and absf(pos.x) < t.stage.half_width:
-		hold_t += 1  # down to the floor first
-		vel = Vector2(vel.x * 0.9, move.plunge)
-		st -= 1
-		return
 	if move.has("realm") and st >= move.windup and st < move.windup + move.active and not grounded:
 		vel = Vector2(0, -g.gravity)  # hangs in the air while the space is open
 	if st == int(move.windup):
@@ -772,8 +803,6 @@ func _attack(inp: Dictionary, world) -> void:
 				grounded = false
 		if move.has("dash"):
 			vel.x = face * move.dash * lerpf(1.0, speed_mult(), 0.6)
-		if move.has("steer") and inp.x != 0:
-			vel.x = inp.x * move.steer * lerpf(1.0, speed_mult(), 0.6)
 		if move.has("shot"):
 			world.spawn_shot(self)
 	var done: float = move.windup + move.active
@@ -838,7 +867,7 @@ func _guard_left() -> float:
 func _block(inp: Dictionary, world) -> void:
 	vel.x *= t.global.ground_friction
 	if inp.down and can_mend():
-		set_state("mend")
+		_start_mend(world)
 		return
 	if buf.j > 0 and can_throw():
 		start("throw", inp, world)
@@ -857,22 +886,24 @@ func _block(inp: Dictionary, world) -> void:
 func _mend(inp: Dictionary, world) -> void:
 	var m: Dictionary = mender
 	vel.x *= 0.7
-	if not (inp.block and inp.down and grounded and _hurt()) or st >= m.max:
+	if not (inp.block and inp.down and grounded and (_hurt() or revel > 0)) or st >= m.max:
 		set_state("free")
 		return
 	if st <= m.start:
 		return
 	if m.has("surge"):  # all at once
-		for l in LIMBS:
-			wounds[l] = maxf(0.0, wounds[l] - m.surge)
-			lost[l] = false
-		aura = 110
-		world.event("surge", {"pos": pos, "id": id})
-		set_state("free")
+		if st == int(m.start) + 1:
+			for l in LIMBS:
+				if _mends(l):
+					wounds[l] = maxf(0.0, wounds[l] - m.surge)
+			aura = 110
+			world.event("surge", {"pos": pos, "id": id})
+		if revel == 0:  # with a limb just back, he may stand there and enjoy it
+			set_state("free")
 		return
 	var worst := ""
 	for l in LIMBS:
-		if not lost[l] and (worst == "" or wounds[l] > wounds[worst]):
+		if not lost[l] and _mends(l) and (worst == "" or wounds[l] > wounds[worst]):
 			worst = l
 	wounds[worst] = maxf(0.0, wounds[worst] - m.rate)
 	if m.regrow > 0 and (st - int(m.start)) % int(m.regrow) == 0:

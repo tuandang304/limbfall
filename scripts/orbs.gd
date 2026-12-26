@@ -4,7 +4,7 @@
 extends RefCounted
 ## Light: Gozo's orbs, explosions and the upgrade lights. Only draws.
 
-const BLUE := [Color("1838e8"), Color("48a0ff"), Color("e8f8ff")]
+const BLUE := [Color("0a1cb4"), Color("1f54f0"), Color("9cc8ff")]
 const RED := [Color("e01828"), Color("ff6a4a"), Color("fff0e0")]
 const PURPLE := [Color("8a18d8"), Color("e060ff"), Color("fff0ff")]
 const LIGHT := {"might": [Color("f09018"), Color("ffd850"), Color("fffbe0")], "armor": [Color("10a890"), Color("60f0d0"), Color("f0fffa")]}
@@ -18,6 +18,10 @@ static func ball(ci: CanvasItem, p: Vector2, r: float, pal: Array, clock: float)
 	ci.draw_circle(p, r * 0.78 * beat, Color(pal[0], 0.9))
 	ci.draw_circle(p, r * 0.52 * beat, pal[1])
 	ci.draw_circle(p, r * 0.28 * beat, pal[2])
+	for side in 0 if pal == BLUE else 2:  # the blue one stays dark and plain
+		var start := clock * 0.14 + side * PI
+		ci.draw_arc(p, r * (1.18 + 0.12 * sin(start)), start, start + 2.1, 16, Color(pal[2], 0.85), 1.7)
+	ci.draw_circle(p, r * (0.1 if pal == BLUE else 0.16), Color.WHITE)
 	for i in 2:  # a glint across it
 		var d := Vector2.from_angle(clock * 0.03 + i * PI / 2.0) * r * (1.5 - i * 0.5)
 		ci.draw_line(p - d, p + d, Color(pal[2], 0.55), 1.5)

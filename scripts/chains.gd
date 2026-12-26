@@ -12,11 +12,12 @@ const SOUL := [Color("0f5a50"), Color("38e0b8"), Color("e8fff6")]
 ## Links from a to b. sag hangs the middle down, wave runs along it, lit = how much stolen light is in it.
 static func line(ci: CanvasItem, a: Vector2, b: Vector2, clock: float, sag := 0.0, wave := 0.0, lit := 0.0) -> void:
 	var n := maxi(2, int(a.distance_to(b) / 9.0))
+	var weight := minf(12.0, absf(b.x - a.x) * 0.055) * (1.0 - lit)
 	var side := (b - a).orthogonal().normalized()
 	var pts := PackedVector2Array()
 	for i in n + 1:
 		var u := i / float(n)
-		pts.append(a.lerp(b, u) + Vector2(0, sin(u * PI) * sag) + side * sin(u * 9.0 - clock * 0.7) * wave * sin(u * PI))
+		pts.append(a.lerp(b, u) + Vector2(0, sin(u * PI) * (sag + weight)) + side * sin(u * 9.0 - clock * 0.7) * wave * sin(u * PI))
 	ci.draw_polyline(pts, INK, 7.0)
 	if lit > 0.0:
 		ci.draw_polyline(pts, Color(SOUL[1], 0.35 * lit), 13.0)
@@ -36,7 +37,7 @@ static func cuff(ci: CanvasItem, p: Vector2, way: Vector2, shut: float, lit: flo
 	var on := way.angle()
 	var gap := lerpf(1.0, 0.1, shut)
 	for pass_no in 2:
-		var c: Color = INK if pass_no == 0 else IRON.lerp(SOUL[1], lit)
+		var c: Color = INK if pass_no == 0 else Color("d6af66").lerp(SOUL[1], lit)
 		ci.draw_arc(p + way * 9.0, 11.0, on + gap, on + TAU - gap, 20, c, 9.0 if pass_no == 0 else 4.5)
 	for s in [-1, 1]:
 		ci.draw_circle(p + way * 9.0 + Vector2.from_angle(on + gap * s) * 11.0, 3.6, INK)
@@ -73,6 +74,9 @@ static func held(ci: CanvasItem, p: Vector2, left: int, clock: float) -> void:
 ## Marks of the passive: small shining links above the head.
 static func marks(ci: CanvasItem, p: Vector2, n: int, clock: float) -> void:
 	for i in n:
+		var angle := clock * 0.065 + i * TAU / n
+		var orbit := Vector2(cos(angle) * 33, -39 + sin(angle) * 13)
+		ci.draw_arc(p + orbit, 4, 0, TAU, 8, Color(SOUL[1], 0.72), 2)
 		var q := p + Vector2((i - (n - 1) / 2.0) * 15.0, -88.0 + sin(clock * 0.1 + i) * 1.5)
 		for k in 2:
 			ci.draw_colored_polygon(PackedVector2Array([q + Vector2(0, -7 + k * 2.5), q + Vector2(6 - k * 2.2, 0), q + Vector2(0, 7 - k * 2.5), q + Vector2(-6 + k * 2.2, 0)]), INK if k == 0 else SOUL[1])
@@ -103,6 +107,12 @@ static func cross(ci: CanvasItem, p: Vector2, size: Vector2, dir: float, u: floa
 		cuff(ci, from.lerp(to, out), (to - from).normalized(), u, 0.3 + 0.7 * u)
 	if out < 1.0:
 		return
+	if u > 0.72:
+		var blast := (u - 0.72) / 0.28
+		for i in 8:
+			var axis := Vector2.from_angle(i * PI / 4)
+			ci.draw_line(p + axis * blast * 18, p + axis * blast * 45, Color(SOUL[2], 1.0 - blast * 0.75), 3)
+		ci.draw_circle(p, 10 * (1 - blast), Color.WHITE)
 	ci.draw_arc(p, lerpf(46.0, 8.0, u), 0, TAU, 28, Color(SOUL[1], 0.8 * u), 3.0)
 	ci.draw_circle(p, 4.0 + 10.0 * u, Color(SOUL[1], 0.8))
 	ci.draw_circle(p, 2.0 + 6.0 * u, SOUL[2])

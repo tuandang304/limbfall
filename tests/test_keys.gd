@@ -78,10 +78,17 @@ func _initialize() -> void:
 	check(main.screen == "select", "starts on the fighter select")
 	await tap(KEY_D)
 	check(main.picks[0] == "gozo", "D changes my fighter")
+	await tap(KEY_K)
+	check(main.look(0) == "freed" and main.look(1) == "monk" and not main.alike(), "K puts on Gozo's second outfit, for my side only")
+	await click("skin:0")
+	check(main.look(0) == "monk" and main.alike(), "a click takes it off again")
 	await tap(KEY_A)
 	await tap(KEY_S)
 	await tap(KEY_S)
 	await tap(KEY_A)
+	main.second[0] = true
+	check(main.look(0) == "duelist", "one with a single outfit keeps it")
+	main.second[0] = false
 	check(main.picks[0] == "valen" and main.level == "easy", "S goes down the rows, A changes the CPU")
 	await click("pick:saku")
 	check(main.picks[0] == "saku", "a click picks my fighter")
@@ -254,6 +261,8 @@ func _initialize() -> void:
 		await wait(3)
 	check(main.screen == "fight" and foe.lives == 3, "nobody loses a practice")
 	print("%d failed" % fails)
+	main.queue_free()
+	await create_timer(0.35, true, false, true).timeout  # let the audio thread release its players
 	quit(1 if fails else 0)
 
 

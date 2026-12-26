@@ -83,7 +83,9 @@ func backdrop(ci: CanvasItem, eye: Vector2, near: float, clock: float) -> void:
 			var p := SUN + Vector2(sin(i * 5.1) * (14.0 + y * 70.0), HORIZON - SUN.y + 3.0 + y * y * 150.0)
 			ci.draw_rect(Rect2(from + p.floor() * k, Vector2((4.0 + y * 16.0) * on, 1.0 + roundf(y)) * k), Color(1.0, 0.86, 0.62, 0.75 - y * 0.35))
 	put.call("ruins", 0.22, 0.26)
-	put.call("rocks", 0.42, 0.5)
+	# Atmospheric separation between the baked silhouettes.
+	ci.draw_rect(Rect2(0, 0, 1280, 720), Color(0.28, 0.28, 0.56, 0.12))
+	put.call("rocks", 0.52, 0.54)
 
 
 ## The island and its platforms, in world units.
@@ -107,6 +109,9 @@ func _sky(n: Node2D) -> void:
 		var u := pow(y / HORIZON, 1.25) * (SKY.size() - 1)
 		var i := mini(int(u), SKY.size() - 2)
 		n.draw_rect(Rect2(0, y, WIDE.x, 2), SKY[i].lerp(SKY[i + 1], roundf((u - i) * 5.0) / 5.0))
+	for i in 12:
+		var ray := Vector2.from_angle(-PI + i * 0.25)
+		n.draw_colored_polygon(PackedVector2Array([SUN, SUN + ray * 320, SUN + ray.rotated(0.08) * 320]), Color(1, 0.8, 0.49, 0.045))
 	for i in 70:
 		var p := Vector2(_rng.randf() * WIDE.x, pow(_rng.randf(), 1.6) * 130.0).floor()
 		n.draw_rect(Rect2(p, Vector2.ONE), Color(1, 0.95, 0.9, _rng.randf_range(0.3, 0.9)))

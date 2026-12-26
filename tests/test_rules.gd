@@ -83,7 +83,6 @@ func _init() -> void:
 		_saku()
 		_beasts()
 		_sylos()
-		_varro()
 		_taking()
 		_practice()
 		t.global.stray = stray
@@ -423,7 +422,53 @@ func _orbs() -> void:
 	w.fighters[0].lost.arm_l = true
 	w.fighters[0].lost.leg_r = true
 	play(w, 12, {"block": true, "down": true})
+	play(w, 1)  # lets go
 	check(w.fighters[0].wounds.torso <= 70.0 - t.fighters.gozo.peak.mend.surge and not w.fighters[0].lost.arm_l and not w.fighters[0].lost.leg_r and w.fighters[0].mend_cd > 1000, "S+L at power 2 heals and regrows at once, then a long wait")
+	_whole()
+
+
+## Limbs back at the press of a button, paid for by a head that never heals.
+func _whole() -> void:
+	for who in ["gozo", "saku"]:
+		var back: float = {"gozo": 50.0, "saku": 75.0}[who]
+		var w = _versus(who, "warrior", 0, 1, 500.0)
+		var f = w.fighters[0]
+		f.lost.arm_l = true
+		f.lost.leg_r = true
+		f.wounds.head = 20.0
+		play(w, 2, {"block": true, "down": true})
+		check(not f.lost.arm_l and not f.lost.leg_r and absf(f.wounds.arm_l - back) < 1.0 and absf(f.wounds.leg_r - back) < 1.0, "%s: both limbs back at once, worn to %.0f" % [who, back])
+		check(f.wounds.head == 44.0, "%s: the head pays for each" % who)
+		check(f.revel > 0 and f.fresh == ["arm_l", "leg_r"], "%s: and shows it off" % who)
+		play(w, 340, {"block": true, "down": true})
+		check(f.wounds.head == 44.0 and f.wounds.arm_l < back, "%s: the arm heals on, the head does not" % who)
+		w = _versus(who, "warrior", 0, 1, 500.0)
+		f = w.fighters[0]
+		f.wounds.head = 60.0
+		check(not f.can_mend(), "%s: a head alone cannot be healed" % who)
+		f.wounds.head = 95.0
+		f.lost.arm_l = true
+		play(w, 2, {"block": true, "down": true})
+		check(f.lost.arm_l and f.lives == 3, "%s: it never costs the last of the head" % who)
+	var g = _gozo(2, 500.0)
+	g.fighters[0].lost.arm_l = true
+	g.fighters[0].wounds.torso = 90.0
+	play(g, 40, {"block": true, "down": true})
+	check(g.fighters[0].state == "mend" and g.fighters[0].wounds.torso == 50.0, "at full power he heals once, and may go on showing off: %s, %.0f" % [g.fighters[0].state, g.fighters[0].wounds.torso])
+	play(g, 80, {"block": true, "down": true})
+	check(g.fighters[0].state != "mend", "but not for ever")
+	# the way a body ends
+	for who in ["gozo", "saku", "sylos"]:
+		var w = _versus(who, "warrior", 0, 1, 300.0)
+		w.events.clear()
+		w.lose_life(w.fighters[0], "blast")
+		var bits: Array = w.items.map(func(i): return i.limb)
+		if who == "gozo":
+			play(w, 90)
+			var gap: float = (w.items[1].pos.x - w.items[0].pos.x) * w.items[1].way
+			check(w.items[0].way == w.items[1].way and gap > 15.0 and w.items.all(func(i): return i.still and i.turn == 0.0), "his halves lie in one line, head at one end, feet at the other: %.0f" % gap)
+		check((bits == ["bottom", "top"]) == (who == "gozo") and w.events.any(func(e): return e.kind == "ko" and e.how == ("halves" if who == "gozo" else "blast")), "%s ends as %s" % [who, bits])
+
 
 
 func _versus(a: String, b: String, la: int, lb: int, gap := 300.0):
@@ -497,6 +542,49 @@ func _head_blows() -> void:
 	check(w.fighters[1].wounds.head > 0.0, "so does a fireball at head height: %s" % w.fighters[1].wounds)
 
 
+## Two round spaces: how far one reaches, and what happens when they meet.
+func _circles() -> void:
+	for who in ["gozo", "saku"]:
+		var alone := 0.0
+		for late in [-1, 0, 6, 20, 34]:  # frames the rival answers after; -1 = never
+			var w = _versus(who, "saku" if who == "gozo" else "gozo", 1, 1, 260.0)
+			var a = w.fighters[0]
+			var d = w.fighters[1]
+			a.meter = 100.0
+			d.meter = 100.0 if late >= 0 else 0.0
+			var both := 0
+			for i in 150:
+				var press := {"j": true, "k": true}
+				play(w, 1, press if i == 0 else {}, press if late >= 0 and i >= late and i < late + 3 else {})
+				both += int(w.realms.size() == 2)
+			var broke: int = w.events.filter(func(e): return e.kind == "shatter").size()
+			if late < 0:
+				alone = d.damage
+				check(broke == 0 and alone > 20.0, "%s alone: the whole of it, %.1f" % [who, alone])
+			elif late == 0:
+				check(broke == 1 and a.damage == 0.0 and d.damage == 0.0, "%s: opened together, nobody is hurt and both break" % who)
+			else:
+				check(broke == 1 and both > 10 and w.realms.is_empty() and a.damage == 0.0 and absf(d.damage / alone - 0.5) < 0.06, "%s: the slower by %d takes half, then both break: %.2f, %d frames" % [who, late, d.damage / alone, both])
+	var w = _versus("gozo", "saku", 1, 1, 800.0)
+	w.fighters[0].meter = 100.0
+	play(w, 40, {"j": true, "k": true})
+	check(w.fighters[1].damage == 0.0 and w.fighters[1].state == "free", "outside the circle nothing happens")
+	w = _versus("gozo", "saku", 1, 1, 300.0)
+	w.fighters[0].meter = 100.0
+	var reached := []  # its edge takes time to get there
+	for i in 45:
+		play(w, 1, {"j": true, "k": true} if i == 0 else {})
+		if w.fighters[1].state == "daze":
+			reached.append(i)
+	check(reached[0] > 28 and reached[0] < 42, "it spreads from the caster: reaches the far side after %d frames" % reached[0])
+	w = _versus("gozo", "saku", 1, 1, 800.0)
+	w.fighters[0].meter = 100.0
+	play(w, 45, {"j": true, "k": true})
+	w.fighters[1].pos.x = w.fighters[0].pos.x + 280.0
+	play(w, 20)
+	check(w.fighters[1].damage > 0.0 and w.fighters[1].state == "daze", "whoever walks in is caught")
+
+
 func _realm() -> void:
 	var cast := func(gap: float, ready: Callable):
 		var w = _gozo(1, gap)
@@ -507,7 +595,7 @@ func _realm() -> void:
 	var w = cast.call(300.0, func(_w): pass)
 	var d = w.fighters[1]
 	check(d.lives == 3 and d.wounds.head > 20.0 and d.wounds.head < 60.0 and d.wounds.torso == 0.0, "the hollow sky wounds only the head: %s" % d.wounds)
-	check(d.pos.x == 150.0 and w.realm.is_empty() and w.fighters[0].state == "free" and d.state == "free", "holds them on the spot, then lets go")
+	check(d.pos.x == 150.0 and w.realms.is_empty() and w.fighters[0].state == "free" and d.state == "free", "holds them on the spot, then lets go")
 	w = cast.call(300.0, func(x): x.fighters[1].wounds.head = t.fighters.gozo.own.super.realm.weak_head)
 	var ko: Array = w.events.filter(func(e): return e.kind == "ko")
 	check(w.fighters[1].lives == 2 and ko.size() == 1 and ko[0].how == "head" and w.items.any(func(i): return i.limb == "body" and i.gone.head), "a head already hurt bursts, the body stays")
@@ -529,10 +617,11 @@ func _realm() -> void:
 	check(w.fighters[1].wounds.head > 0.0, "a block does not help")
 	w = _gozo(1, 300.0)
 	w.fighters[0].meter = 100.0
-	play(w, 20, {"j": true, "k": true})
+	play(w, 8, {"j": true, "k": true})
 	w.fighters[0].take_hit(w.fighters[1].cfg.moves.j3, "j3", -1, 1.0, w)
 	play(w, 60)
-	check(w.realm.is_empty() and w.fighters[1].damage == 0.0, "hit during the sign, it never opens")
+	check(w.realms.is_empty() and w.fighters[1].damage == 0.0, "hit during the sign, it never opens")
+	_circles()
 	w = _gozo(1, 300.0)
 	w.fighters[0].meter = 100.0
 	w.fighters[0].pos.y = -90.0
@@ -582,9 +671,9 @@ func _saku() -> void:
 
 	w = _versus("saku", "warrior", 1, 1, 420.0)
 	play(w, 30, {"k": true, "down": true})
-	check(w.beasts.map(func(b): return b.kind) == ["hound", "guard"], "S+K calls the pair")
+	check(w.beasts.map(func(b): return b.kind) == ["arito", "maho"], "S+K calls the pair")
 	play(w, 200)
-	check(w.fighters[1].damage > 0.0 and w.fighters[0].stats.dealt > 0.0, "the hound bites on its own")
+	check(w.fighters[1].damage > 0.0 and w.fighters[0].stats.dealt > 0.0, "Arito attacks on its own")
 	var guard: Dictionary = w.beasts[1]
 	check(guard.pos.x > w.fighters[0].pos.x + 20.0 and guard.pos.x < w.fighters[0].pos.x + 75.0, "the guard stands in front")
 	w.beasts = [guard]
@@ -605,8 +694,11 @@ func _saku() -> void:
 	check(w.beasts.is_empty(), "until it is beaten")
 	w = _versus("saku", "warrior", 1, 1, 600.0)
 	play(w, 30, {"k": true, "down": true})
-	play(w, 1200, {}, {"block": true})
-	check(w.beasts.is_empty(), "they leave after a while")
+	w.fighters[1].lives = 99
+	for b in w.beasts:
+		b.hp = 9999.0
+	play(w, 2400, {}, {"block": true})
+	check(w.beasts.size() == 2, "they stay for as long as they live")
 	w = _versus("saku", "warrior", 1, 1, 420.0)
 	play(w, 30, {"k": true, "down": true})
 	w.lose_life(w.fighters[0], "fall")
@@ -679,6 +771,111 @@ func _beasts() -> void:
 	x = w.beasts[0].pos.x
 	play(w, 26, {}, {"k": true})
 	check(w.beasts.is_empty() or w.beasts[0].pos.x > x + 10.0 or w.beasts[0].hp < w.beasts[0].full, "Gozo's blue orb works on it too")
+
+	# Maho learns: the same blow does less each time, nothing after six
+	w = called.call()
+	guard = w.beasts[1]
+	guard.hp = 500.0
+	var took := []
+	for i in 8:
+		var was: float = guard.hp
+		w._hurt_beast(guard, 6.0, 1, 2.0, ["j1", "j2", "j3"][i % 3])
+		took.append(snappedf(was - guard.hp, 0.01))
+	check(took == [6.0, 5.0, 4.0, 3.0, 2.0, 1.0, 0.0, 0.0], "the same blow on Maho fades to nothing: %s" % [took])
+	check(guard.turn == 7, "and every repeat turns the wheel")
+	var was: float = guard.hp
+	w._hurt_beast(guard, 6.0, 1, 2.0, "kf")
+	check(was - guard.hp == 6.0, "another blow lands in full")
+	hound = w.beasts[0]
+	hound.hp = 500.0
+	for i in 8:
+		w._hurt_beast(hound, 6.0, 1, 2.0, "j1")
+	check(hound.hp == 500.0 - 48.0, "Arito learns nothing")
+	# with real blows and shots
+	w = _versus("saku", "gozo", 1, 1, 420.0)
+	play(w, 60, {"k": true, "down": true})
+	guard = w.beasts[1]
+	w.beasts = [guard]
+	guard.cd = 99999
+	guard.hp = 500.0
+	w.fighters[1].pos.x = guard.pos.x + 45.0
+	for i in 5:
+		w.fighters[1].face = -1
+		play(w, 40, {}, {"j": true})
+	check(guard.seen.get("j", 0) == 5, "real blows teach him: %s" % [guard.seen])
+	w.fighters[1].pos.x = guard.pos.x + 200.0
+	w.fighters[1].face = -1
+	play(w, 60, {}, {"k": true})
+	check(guard.seen.get("k", 0) >= 1, "and shots: %s" % [guard.seen])
+	# a second call brings back only the fallen
+	w = called.call()
+	guard = w.beasts[1]
+	guard.hp = 11.0
+	guard.seen = {"k": 3}
+	w._hurt_beast(w.beasts[0], 999.0, 1)
+	w.fighters[0].cool.clear()
+	play(w, 60, {"k": true, "down": true})
+	check(w.beasts.size() == 2 and w.beasts.has(guard) and guard.hp <= 11.0 and guard.seen.k == 3, "a second call brings Arito back and leaves Maho as he was")
+	# claws up close
+	w = called.call()
+	hound = w.beasts[0]
+	w.beasts = [hound]
+	hound.cd = 0
+	d = w.fighters[1]
+	d.pos = Vector2(hound.pos.x + 45.0, 0)
+	w.fighters[0].pos.x = -500.0
+	var clawed := false
+	for i in 30:
+		play(w, 1)
+		clawed = clawed or hound.act == "claw"
+	check(clawed and d.wounds.torso > 0.0, "Arito claws whoever stands close")
+	# Arito's hug: past a block, until he is struck, killed, or they fight free
+	var times := []
+	for how in ["wait", "mash", "block", "kill", "jump"]:
+		w = called.call()
+		hound = w.beasts[0]
+		w.beasts = [hound]
+		hound.hp = 999.0
+		hound.cd = 0
+		hound.hug_cd = 0
+		w.fighters[0].pos.x = -500.0
+		d = w.fighters[1]
+		d.pos = Vector2(hound.pos.x + 45.0, 0)
+		var held := 0
+		for i in 200:
+			play(w, 1, {}, {"block": how == "block" and d.state != "held", "jump": how == "jump" and i == 8, "j": how == "mash" and d.state == "held" and i % 6 == 0})
+			held += int(d.state == "held")
+			if how == "kill" and held == 10:
+				w._hurt_beast(hound, 9999.0, 1)
+			if held > 0 and d.state != "held":
+				break
+		times.append(held)
+		check(d.state != "held" and d.hug.is_empty(), "nobody stays in the hug for ever (%s)" % how)
+	check(times[0] > 80 and times[1] < times[0] * 0.7 and times[1] > 0 and times[2] > 80 and times[3] == 10 and times[4] == 0, "Arito holds on; mashing, his death or a jump ends it: %s" % [times])
+	w = called.call()
+	hound = w.beasts[0]
+	guard = w.beasts[1]
+	hound.merge({"cd": 0, "hug_cd": 0, "hp": 999.0, "pos": Vector2(guard.pos.x + 10.0, 0)}, true)
+	guard.cd = 12
+	w.fighters[1].pos = Vector2(hound.pos.x + 45.0, 0)
+	var longest := 0
+	for i in 120:
+		play(w, 1)
+		longest += int(w.fighters[1].state == "held")
+	check(longest > 80, "Maho does not strike whoever Arito is holding: %d" % longest)
+	# it does not leap to its own death
+	w = called.call()
+	hound = w.beasts[0]
+	w.beasts = [hound]
+	hound.hp = 9999.0
+	hound.pos = Vector2(w.t.stage.half_width - 60.0, 0)
+	hound.act = "run"
+	for i in 400:
+		w.fighters[1].pos = Vector2(w.t.stage.half_width + 45.0, -10.0)
+		w.fighters[1].vel = Vector2.ZERO
+		hound.cd = mini(hound.cd, 5)
+		play(w, 1)
+	check(w.beasts.has(hound) and hound.pos.y <= 0.5, "Arito stays on the stage when his prey hangs over the edge")
 
 
 func _sylos() -> void:
@@ -802,107 +999,6 @@ func _sylos() -> void:
 	f.meter = 100.0
 	play(w, 45, {"j": true, "k": true}, {"block": true})
 	check(f.stolen.is_empty() and w.fighters[1].stolen.is_empty(), "a block or a parry keeps the super where it was")
-
-
-## The steel man: palm beam, rockets, jets, the shock, the ray and the great ray.
-func _varro() -> void:
-	var w = _versus("varro", "warrior", 1, 1, 420.0)
-	var f = w.fighters[0]
-	var d = w.fighters[1]
-	var x: float = d.pos.x
-	play(w, 60, {"k": true})
-	check(is_equal_approx(d.damage, f.cfg.moves.k.dmg) and d.pos.x > x + 10.0, "the palm beam hits from 420 px and shoves %.0f px" % (d.pos.x - x))
-	w = _versus("varro", "saku", 1, 1, 420.0)
-	play(w, 60, {}, {"k": true, "down": true})
-	w.fighters[1].damage = 0.0
-	w.beasts = w.beasts.filter(func(b): return b.kind == "hound")
-	w.beasts[0].merge({"pos": Vector2(20, 0), "act": "rise", "st": -40}, true)  # it stays put for this
-	var hp: float = w.beasts[0].hp
-	play(w, 45, {"k": true})
-	check(w.beasts.is_empty() or w.beasts[0].hp < hp, "the beam wounds what stands in its way")
-	var left: float = w.fighters[1].damage
-	check(left > 0.0 and left < w.fighters[0].cfg.moves.k.dmg, "and goes on through it, weaker: %.1f" % left)
-
-	w = _versus("varro", "warrior", 1, 1, 360.0)
-	f = w.fighters[0]
-	d = w.fighters[1]
-	d.pos.y = -150.0  # above him: only a shot that turns gets there
-	play(w, 20, {"k": true, "x": 1})
-	check(w.shots.size() == 4 and f.state == "attack", "four rockets leave the shoulders")
-	for i in 60:
-		d.pos = Vector2(180, -150)
-		d.vel = Vector2.ZERO
-		play(w, 1)
-	check(d.damage >= f.cfg.moves.kf.boom.dmg * 2.0, "they turn after a rival in the air: %.1f" % d.damage)
-	check(f.damage == 0.0, "and do not hurt him")
-
-	w = _versus("varro", "warrior", 1, 1, 500.0)
-	f = w.fighters[0]
-	x = f.pos.x
-	var top := 0.0
-	play(w, 1, {"k": true, "up": true, "x": 1})
-	for i in 40:
-		play(w, 1, {"x": 1})
-		top = minf(top, f.pos.y)
-	check(top < -120.0 and f.pos.x - x > 120.0, "W+K and D: up %.0f and across %.0f" % [-top, f.pos.x - x])
-	w = _versus("varro", "warrior", 1, 1, 30.0)
-	play(w, 12, {"k": true, "up": true})
-	check(w.fighters[1].damage > 0.0 and w.fighters[1].damage < 8.0, "the jets singe whoever stands below: %.1f" % w.fighters[1].damage)
-
-	for side in [-1, 1]:
-		w = _versus("varro", "warrior", 1, 1, 400.0)
-		w.fighters[1].pos.x = w.fighters[0].pos.x + side * 70.0
-		play(w, 24, {"k": true, "down": true})
-		check(w.fighters[1].vel.x * side > 0.0 and w.fighters[1].damage > 0.0 and not w.fighters[1].grounded, "the shock throws off whoever is on side %d" % side)
-	w = _versus("varro", "warrior", 1, 1, 60.0)
-	f = w.fighters[0]
-	f.pos.y = -170.0
-	f.grounded = false
-	play(w, 1, {"k": true, "down": true})
-	var struck := -1.0
-	for i in 60:
-		play(w, 1)
-		if struck < 0.0 and w.fighters[1].damage > 0.0:
-			struck = f.pos.y
-	check(struck == 0.0, "from the air he strikes the floor first: %.0f" % struck)
-
-	w = _versus("varro", "warrior", 1, 1, 400.0)
-	f = w.fighters[0]
-	d = w.fighters[1]
-	play(w, 90, {"k": true, "k_held": true})
-	check(d.damage > 10.0 and d.lives == 3 and f.cool.kp > 0, "a held K becomes the ray: %.1f" % d.damage)
-	w = _versus("varro", "warrior", 1, 1, 400.0)
-	play(w, 30, {"k": true, "k_held": true})
-	play(w, 60)
-	check(w.fighters[1].damage == 0.0 and w.fighters[0].state == "free", "let go too soon, nothing comes")
-
-	w = _versus("varro", "warrior", 1, 1, 200.0)
-	f = w.fighters[0]
-	d = w.fighters[1]
-	f.meter = 100.0
-	x = d.pos.x
-	play(w, 34, {"j": true, "k": true})
-	var early: float = d.damage
-	play(w, 30)
-	check(early > 0.0 and d.damage > early * 2.0, "the great ray burns on and on: %.1f, then %.1f" % [early, d.damage])
-	check(d.pos.x - x > 40.0, "and drives them back %.0f px" % (d.pos.x - x))
-	w = _versus("varro", "warrior", 1, 1, 200.0)
-	f = w.fighters[0]
-	w.fighters[1].pos = Vector2(100, -190)
-	w.fighters[1].plat = w.t.stage.platforms[0]
-	f.pos.y = -150.0
-	f.grounded = false
-	f.meter = 100.0
-	play(w, 60, {"j": true, "k": true})
-	check(f.state == "attack" and f.pos.y < -120.0, "in the air he hangs there while it lasts: %.0f" % f.pos.y)
-
-	w = _versus("varro", "warrior", 1, 1, 60.0)
-	f = w.fighters[0]
-	f.wounds.torso = 60.0
-	play(w, 60, {"block": true, "down": true})
-	check(f.state == "mend" and f.wounds.torso < 60.0, "S+L restarts the core")
-	play(w, 30, {"block": true, "down": true}, {"j": true})
-	check(f.state != "mend" and f.mend_cd > 0, "a blow stops it")
 
 
 ## J beside a light takes it, unless there is someone to hit. And both keys are quick about it.

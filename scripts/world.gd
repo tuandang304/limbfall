@@ -14,8 +14,9 @@ var frame := 0
 var items: Array = []      ## severed limbs lying around: {n, id, limb, pos, vel, turn, still}
 var lights: Array = []     ## upgrades to take: {n, what, pos, age, still}
 var next_light := 0
-var beasts: Array = []     ## Saku's pair: {n, owner, kind hound|guard, pos, vel, face, hp, age, cd, act, st, flash, grounded}
-var realm := {}            ## the space Gozo opens: {owner, age, pos, caught}; empty = none
+var beasts: Array = []     ## Sukana's pair: {n, owner, kind arito|maho, pos, vel, face, hp, age, cd, act, st, flash, grounded}
+var realms := []           ## the round spaces a super opens, oldest first: {owner, id, age, pos, r, caught, spared}
+var strain := 0.0          ## two of them pressing on each other: 1 = about to shatter
 var shot_count := 0
 var rng := RandomNumberGenerator.new()
 var practice := false       ## a training fight: no life is lost and no level either
@@ -50,7 +51,7 @@ func step(inputs: Array) -> void:
 	for i in fighters.size():
 		fighters[i].step(inputs[i], self)
 	_holding()
-	_step_realm()
+	_step_realms()
 	_leashes()
 	_clashes()
 	_melee()
@@ -71,11 +72,11 @@ func _melee() -> void:
 			for b in beasts.duplicate():
 				if b.owner != a.id and not a.hit_ids.has(-b.n) and box.intersects(_beast_box(b)):
 					a.hit_ids.append(-b.n)
-					if b.kind == "guard" and absf(b.pos.x - fighters[b.owner].pos.x) < 80.0 and (b.pos.x - a.pos.x) * (fighters[b.owner].pos.x - a.pos.x) > 0.0:
+					if b.kind == "maho" and absf(b.pos.x - fighters[b.owner].pos.x) < 80.0 and (b.pos.x - a.pos.x) * (fighters[b.owner].pos.x - a.pos.x) > 0.0:
 						a.hit_ids.append(b.owner)  # it took the blow for its master
 					a.freeze = int(t.global.hit_pause)
 					a.connected = true
-					_hurt_beast(b, a.move.dmg * a.power(), a.face, a.move.kb)
+					_hurt_beast(b, a.move.dmg * a.power(), a.face, a.move.kb, a.move_id)
 			for d in fighters:
 				if d.id != a.id and not a.hit_ids.has(d.id) and box.intersects(d.hurtbox()):
 					a.hit_ids.append(d.id)
@@ -114,9 +115,9 @@ func _cones() -> void:
 		var covered := {}
 		for b in beasts.duplicate():
 			if b.owner != a.id and inside.call(b.pos + Vector2(0, -20)):
-				if b.kind == "guard" and (b.pos.x - a.pos.x) * (fighters[b.owner].pos.x - b.pos.x) > 0.0:
+				if b.kind == "maho" and (b.pos.x - a.pos.x) * (fighters[b.owner].pos.x - b.pos.x) > 0.0:
 					covered[b.owner] = true
-				_hurt_beast(b, a.move.dmg * a.power(), a.face, a.move.kb)
+				_hurt_beast(b, a.move.dmg * a.power(), a.face, a.move.kb, a.move_id, last)  # one breath is one blow
 		var m: Dictionary = a.move.duplicate()
 		m.shot = {}  # it is not a blow of the hand: the caster does not pause with it
 		if last:
@@ -131,29 +132,45 @@ func _cones() -> void:
 				break
 			if res != "none":
 				_landed(a, d, m, a.power(), res)
-				if c.get("look", "") == "ray" and not last:  # it shoves, so nobody is stopped by it
-					d.freeze = 0
 
 
-## A hound that hunts and a guard that stays in front of its master. A new pair replaces the old one.
+## Arito hunts, Maho stays in front of his master. They stay until they are killed or he dies.
+## A new call brings back the one that fell; the one still standing comes to his side as it is.
 func call_beasts(f) -> void:
-	beasts = beasts.filter(func(b): return b.owner != f.id)
-	for kind in ["hound", "guard"]:
+	for kind in ["arito", "maho"]:
+		var here := beasts.filter(func(b): return b.owner == f.id and b.kind == kind)
+		if not here.is_empty():
+			here[0].merge({"pos": f.pos + Vector2(f.face * (62 if kind == "maho" else -40), -6), "vel": Vector2.ZERO, "act": "rise", "st": 0}, true)
+			event("beast", {"pos": here[0].pos, "id": f.id})
+			continue
 		shot_count += 1
-		beasts.append({"n": shot_count, "owner": f.id, "kind": kind, "pos": f.pos + Vector2(f.face * (62 if kind == "guard" else -40), -6), "vel": Vector2.ZERO, "face": f.face,
+		beasts.append({"n": shot_count, "owner": f.id, "kind": kind, "pos": f.pos + Vector2(f.face * (62 if kind == "maho" else -40), -6), "vel": Vector2.ZERO, "face": f.face, "seen": {}, "turn": 0, "wheel": 0.0, "hug_cd": 60,
 			"hp": f.move.beasts[kind + "_hp"], "row": f.move.beasts, "age": 0, "cd": 30, "act": "rise", "st": 0, "flash": 0, "grounded": false, "bit": false, "full": f.move.beasts[kind + "_hp"]})
 		event("beast", {"pos": beasts[-1].pos, "id": f.id})
 
 
 func _beast_box(b: Dictionary) -> Rect2:
-	return Rect2(b.pos + Vector2(-26, -34), Vector2(52, 34)) if b.kind == "hound" else Rect2(b.pos + Vector2(-22, -58), Vector2(44, 58))
+	return Rect2(b.pos + Vector2(-24, -64), Vector2(48, 64)) if b.kind == "arito" else Rect2(b.pos + Vector2(-22, -84), Vector2(44, 84))
 
 
-func _hurt_beast(b: Dictionary, dmg: float, dir: int, kb := 3.0) -> void:
+## by: the move that struck. Maho learns it: every repeat turns the wheel and hurts less, down to nothing.
+func _hurt_beast(b: Dictionary, dmg: float, dir: int, kb := 3.0, by := "", learn := true) -> void:
+	if b.kind == "maho" and by != "":
+		if by in ["j1", "j2", "j3"]:
+			by = "j"
+		var same: int = b.seen.get(by, 0)
+		dmg *= 1.0 - same / float(b.row.adapt)
+		if same >= b.row.adapt:
+			kb = 0.0
+		if learn:
+			b.seen[by] = mini(same + 1, int(b.row.adapt))
+			if same > 0:
+				b.turn += 1
+				event("adapt", {"pos": b.pos + Vector2(b.face * 3, -104), "id": b.owner, "done": same + 1 == int(b.row.adapt)})
 	b.hp -= dmg
 	b.flash = 8
-	if b.kind == "hound" or kb >= 6.0:  # only a heavy blow moves the guard
-		b.vel = Vector2(dir * (2.0 + kb * (0.8 if b.kind == "hound" else 0.4)), -3.0)
+	if b.kind == "arito" or kb >= 6.0:  # only a heavy blow moves the guard
+		b.vel = Vector2(dir * (2.0 + kb * (0.8 if b.kind == "arito" else 0.4)), -3.0)
 		b.act = "reel"
 		b.st = 0
 	event("beast_hit", {"pos": b.pos + Vector2(0, -26), "dir": dir, "dmg": dmg})
@@ -162,8 +179,16 @@ func _hurt_beast(b: Dictionary, dmg: float, dir: int, kb := 3.0) -> void:
 
 
 func _end_beast(b: Dictionary) -> void:
+	_loosen(b)
 	beasts.erase(b)
 	event("beast_gone", {"pos": b.pos})
+
+
+## Whoever it was hugging is free.
+func _loosen(b: Dictionary) -> void:
+	for d in fighters:
+		if d.hug.get("n", -1) == b.n:
+			let_go(d, false)
 
 
 func _step_beasts() -> void:
@@ -173,7 +198,11 @@ func _step_beasts() -> void:
 		b.st += 1
 		b.cd = maxi(0, b.cd - 1)
 		b.flash = maxi(0, b.flash - 1)
-		if b.age > b.row.life or f.gone() or b.pos.y > t.stage.blast_bottom:
+		b.wheel = move_toward(b.wheel, b.turn, 0.07)
+		b.hug_cd = maxi(0, b.hug_cd - 1)
+		if b.act != "hug":  # struck while holding on
+			_loosen(b)
+		if f.gone() or b.pos.y > t.stage.blast_bottom:
 			_end_beast(b)
 			continue
 		var foe = null
@@ -209,11 +238,40 @@ func _step_beasts() -> void:
 				if b.act == "leap" and b.st > 6 and b.grounded:
 					b.act = "run"
 					b.cd = int(b.row.every)
+			"grasp":  # arms wide, then shut. No block helps; a jump, a roll or a dash does
+				if b.st == int(b.row.hug.windup) and foe != null and foe.invuln == 0 and foe.state in ["free", "squat", "attack", "block", "hitstun", "daze", "stumble", "mend"] \
+						and Rect2(b.pos + Vector2(-4 if b.face > 0 else -58, -60), Vector2(62, 58)).intersects(foe.hurtbox()) and foe.pos.y > b.pos.y - 24.0:
+					foe.set_state("held")
+					foe.hug = b
+					foe.struggle = 0
+					foe.grounded = false
+					foe.face = -b.face
+					b.act = "hug"
+					b.st = 0
+					event("hug", {"pos": foe.pos, "id": foe.id})
+				elif b.st > b.row.hug.windup + 20:
+					b.act = "run"
+					b.cd = int(b.row.claw_every)
+			"hug":
+				b.cd = int(b.row.claw_every)
+				if foe == null or foe.hug.get("n", -1) != b.n:  # knocked out of its arms
+					b.act = "run"
+			"claw":  # left, then right
+				want = b.face * 2.0
+				if b.st in [10, 22] and foe != null and Rect2(b.pos + Vector2(-8 if b.face > 0 else -62, -66), Vector2(70, 60)).intersects(foe.hurtbox()):
+					var res: String = foe.take_hit(b.row.claw, "claw", b.face, 1.0, self, b.pos.y - 46.0)
+					if res == "parry":
+						_hurt_beast(b, 4.0, -b.face)
+					elif res != "none":
+						_landed(f, foe, b.row.claw, 1.0, res)
+				if b.act == "claw" and b.st > 34:
+					b.act = "run"
+					b.cd = int(b.row.claw_every)
 			"raise":
 				if b.st == int(b.row.slam_windup):
 					event("beast_slam", {"pos": b.pos + Vector2(b.face * 34, 0)})
 					for d in fighters:
-						if d.id == b.owner or not Rect2(b.pos + Vector2(-10 if b.face > 0 else -b.row.slam_reach, -50), Vector2(b.row.slam_reach + 10, 54)).intersects(d.hurtbox()):
+						if d.id == b.owner or not d.hug.is_empty() or not Rect2(b.pos + Vector2(-10 if b.face > 0 else -b.row.slam_reach, -50), Vector2(b.row.slam_reach + 10, 54)).intersects(d.hurtbox()):
 							continue
 						var res: String = d.take_hit(b.row.slam, "slam", b.face, 1.0, self)
 						if res == "parry":
@@ -224,11 +282,11 @@ func _step_beasts() -> void:
 					b.act = "run"
 					b.cd = int(b.row.slam_every)
 			"run":
-				if b.kind == "guard" and foe != null and b.cd == 0 and b.grounded and absf(foe.pos.x - b.pos.x) < b.row.slam_reach and absf(foe.pos.y - b.pos.y) < 40.0:
+				if b.kind == "maho" and foe != null and foe.hug.is_empty() and b.cd == 0 and b.grounded and absf(foe.pos.x - b.pos.x) < b.row.slam_reach and absf(foe.pos.y - b.pos.y) < 40.0:
 					b.face = 1 if foe.pos.x >= b.pos.x else -1
 					b.act = "raise"
 					b.st = 0
-				elif b.kind == "guard":  # between its master and the foe
+				elif b.kind == "maho":  # between its master and the foe
 					var side: int = f.face if foe == null else (1 if foe.pos.x >= f.pos.x else -1)
 					b.face = side
 					want = clampf((f.pos.x + side * 46.0 - b.pos.x) * 0.2, -b.row.speed - 1.0, b.row.speed + 1.0)
@@ -240,7 +298,9 @@ func _step_beasts() -> void:
 						b.face = 1 if gap.x > 0.0 else -1
 					if absf(gap.x) < 110.0 and absf(gap.y) < 60.0 and b.grounded:
 						if b.cd == 0:
-							b.act = "crouch"
+							b.act = "crouch" if absf(gap.x) >= 58.0 else "grasp" if b.hug_cd == 0 else "claw"
+							if b.act == "grasp":
+								b.hug_cd = int(b.row.hug.every)
 							b.st = 0
 					else:
 						want = b.face * b.row.speed
@@ -251,17 +311,23 @@ func _step_beasts() -> void:
 		b.vel.x = move_toward(b.vel.x, want, 0.9)
 		b.vel.y = minf(b.vel.y + t.global.gravity, t.global.max_fall)
 		var from: float = b.pos.y
+		var inside: bool = absf(b.pos.x) <= t.stage.half_width and from <= 0.0
 		b.pos += b.vel
+		if inside and b.act != "reel":  # only a blow takes it over the edge
+			b.pos.x = clampf(b.pos.x, 8.0 - t.stage.half_width, t.stage.half_width - 8.0)
 		b.grounded = false
-		if b.kind == "guard":
+		if b.kind == "maho":
 			_stand_firm(b)
 		for p in [[0.0, 0.0, t.stage.half_width]] + t.stage.platforms:
-			var through: bool = p[1] < 0.0 and b.act == "run" and (f if b.kind == "guard" or foe == null else foe).pos.y > p[1] + 40.0
+			var through: bool = p[1] < 0.0 and b.act == "run" and (f if b.kind == "maho" or foe == null else foe).pos.y > p[1] + 40.0
 			if b.vel.y > 0.0 and not through and from <= p[1] + 0.01 and b.pos.y >= p[1] and absf(b.pos.x - p[0]) <= p[2]:
 				b.pos.y = p[1]
 				b.vel.y = 0.0
 				b.grounded = true
 				break
+		if b.act == "hug" and foe != null:
+			foe.pos = b.pos + Vector2(b.face * 25.0, -3.0)
+			foe.vel = Vector2.ZERO
 
 
 ## The guard is a body: a rival on foot is pushed back out of it. A roll or a dash slips past.
@@ -282,65 +348,135 @@ func _into_beasts(s: Dictionary, box: Rect2) -> bool:
 		if s.move.has("shot") and s.move.shot.get("burst", false):
 			return true
 		s.hits.append(-b.n)
-		_hurt_beast(b, s.move.dmg * s.power, s.face, s.move.kb)
-		s.power *= s.move.get("shot", {}).get("fade", 1.0)
-		if s.kind != "boom" and not _stays(s) and (b.kind == "guard" or not s.pierce):
+		_hurt_beast(b, s.move.dmg * s.power, s.face, s.move.kb, s.id)
+		if s.kind != "boom" and not _stays(s) and (b.kind == "maho" or not s.pierce):
 			return true
 	return false
 
 
 # ---- the hollow sky --------------------------------------------------------
 ## Everyone near enough is held where they are. A full armour shell saves its wearer, once.
+const HEART := Vector2(0, -56)  ## the middle of a space, seen from its owner's feet
+
+
 func open_realm(f) -> void:
 	var r: Dictionary = f.move.realm
-	realm = {"owner": f.id, "age": 0, "pos": f.pos, "caught": []}
-	event("realm", {"pos": f.pos, "id": f.id, "style": r.get("style", "sky")})
+	var it := {"owner": f.id, "id": f.move_id, "age": 0, "pos": f.pos + HEART, "r": r, "caught": [], "spared": []}
+	realms.append(it)
+	event("realm", {"pos": it.pos, "id": f.id, "style": r.get("style", "sky"), "radius": r.radius, "grow": r.grow})
+
+
+## How much of its full size a space has reached. It spreads from its owner, fast and then slower.
+static func grown(age: float, grow: float) -> float:
+	return 1.0 - pow(1.0 - minf(age / grow, 1.0), 2.0)
+
+
+func _within(it: Dictionary, p: Vector2) -> bool:
+	return it.pos.distance_to(p + Vector2(0, -40)) <= it.r.radius * grown(it.age, it.r.grow)
+
+
+static func _signing(f) -> bool:
+	return f.state == "attack" and f.move.has("realm")
+
+
+## Someone caught may answer with a space of their own, for a short while.
+func may_answer(d) -> bool:
+	return d.cfg.moves.super.has("realm") and realms.size() == 1 and realms[0].caught.has(d.id) and realms[0].age <= realms[0].r.answer
+
+
+func _step_realms() -> void:
+	for it in realms.duplicate():
+		var f = fighters[it.owner]
+		it.age += 1
+		if not _signing(f) or f.move_id != it.id or it.age >= f.move.active:
+			realms.erase(it)
+			event("realm_end", {"id": it.owner})
+	strain = 0.0
+	if realms.size() == 2 and realms[0].pos.distance_to(realms[1].pos) < realms[0].r.radius + realms[1].r.radius:
+		var first: Dictionary = realms[0]
+		var need: int = first.r.crush
+		var half := _half_way(first)
+		var left := maxi(need - realms[1].age, 0 if first.age == realms[1].age else half - first.age)
+		strain = clampf(1.0 - left / float(need), 0.05, 1.0)
+		if left <= 0:
+			_shatter()
+			return
+		if first.age != realms[1].age:  # the faster one is felt, the slower one is not
+			_feel(first, half)
+		return
+	for it in realms:
+		_feel(it, 100000)
+
+
+## The age at which half of a space's blows have fallen.
+func _half_way(it: Dictionary) -> int:
+	var blows := ceili((fighters[it.owner].move.active - it.r.opens) / float(it.r.every))
+	return int(it.r.opens + it.r.every * (blows / 2))
+
+
+## What a space does to whoever stands in it, up to a given age.
+func _feel(it: Dictionary, until: int) -> void:
+	var f = fighters[it.owner]
+	var r: Dictionary = it.r
+	var since: int = it.age - int(r.opens)
+	var blow: bool = since >= 0 and since % int(r.every) == 0 and it.age < until
+	if blow:
+		for b in beasts.duplicate():
+			if b.owner != f.id and _within(it, b.pos):
+				_hurt_beast(b, f.move.dmg, 0, 0.0, "super", since == 0)
 	for d in fighters:
-		if d.id == f.id or d.gone() or d.invuln > 0 or d.held_by >= 0 or d.pos.distance_to(f.pos) > r.radius:
+		if d.id == f.id or d.gone() or d.held_by >= 0 or it.spared.has(d.id) or it.caught.has(d.id) or not _within(it, d.pos):
+			continue
+		if d.invuln > 0:  # rolling as its edge goes by is a way out
+			if it.age <= r.grow:
+				it.spared.append(d.id)
 			continue
 		if d.armor == 2 and d.shell_cd == 0:
 			d.shell_cd = int(t.lights.shell_cooldown)
+			it.spared.append(d.id)
 			event("shell", {"pos": d.pos, "id": d.id})
 			continue
-		realm.caught.append(d.id)
-
-
-func _step_realm() -> void:
-	if realm.is_empty():
-		return
-	var f = fighters[realm.owner]
-	realm.age += 1
-	if f.state != "attack" or not f.move.has("realm") or realm.age >= f.move.active:
-		realm = {}
-		event("realm_end", {})
-		return
-	var r: Dictionary = f.move.realm
-	if realm.age >= r.opens and (realm.age - int(r.opens)) % int(r.every) == 0:
-		for b in beasts.duplicate():
-			if b.owner != f.id and b.pos.distance_to(realm.pos) <= r.radius:
-				_hurt_beast(b, f.move.dmg, 0, 0.0)
-	for id in realm.caught.duplicate():
+		it.caught.append(d.id)
+	for id in it.caught.duplicate():
 		var d = fighters[id]
 		if d.gone():
-			realm.caught.erase(id)
+			it.caught.erase(id)
+			it.spared.append(id)
 			continue
-		if d.state != "daze":
-			d.set_state("daze")
-		d.st = 0
-		d.stun = 12
+		var answers := _signing(d)  # held by nothing, and spared the worst
+		if not answers:
+			if d.state != "daze":
+				d.set_state("daze")
+			d.st = 0
+			d.stun = 12
 		d.shove = Vector2.ZERO
 		d.vel = Vector2(0, 0.0 if d.grounded else -t.global.gravity)
-		var since: int = realm.age - int(r.opens)
-		if since >= 0 and since % int(r.every) == 0:
-			f.stats.dealt += f.move.dmg
-			if not r.has("weak_head"):  # cuts from everywhere: any part, and one broken limb comes off
-				var left: Array = d.LIMBS.filter(func(l): return not d.lost[l])
-				if d.sear(f.move.dmg, false, self, left[rng.randi() % left.size()], not realm.has("cut")):
-					realm.cut = true
-					f.stats.cut += 1
-				continue
-			var weak: bool = since == 0 and (d.wounds.head >= r.weak_head or d.frail() >= r.weak_frail)
-			d.sear(f.move.dmg, weak, self)
+		if not blow:
+			continue
+		f.stats.dealt += f.move.dmg
+		if not r.has("weak_head"):  # cuts from everywhere: any part, and one broken limb comes off
+			var left: Array = d.LIMBS.filter(func(l): return not d.lost[l])
+			if d.sear(f.move.dmg, false, self, left[rng.randi() % left.size()], not answers and not it.has("cut")):
+				it.cut = true
+				f.stats.cut += 1
+			continue
+		var weak: bool = not answers and since == 0 and (d.wounds.head >= r.weak_head or d.frail() >= r.weak_frail)
+		d.sear(f.move.dmg, weak, self)
+
+
+## Two spaces cannot share one place: both break, and both owners are thrown back.
+func _shatter() -> void:
+	var side := 1.0 if realms[1].pos.x >= realms[0].pos.x else -1.0
+	var way: Vector2 = realms[1].pos - realms[0].pos
+	event("shatter", {"pos": (realms[0].pos + realms[1].pos) / 2.0, "way": way.normalized() if way.length() > 12.0 else Vector2(side, 0)})
+	for i in 2:
+		var f = fighters[realms[i].owner]
+		f.set_state("daze")
+		f.stun = int(realms[i].r.reel)
+		f.vel = Vector2(side * (7.0 if i == 1 else -7.0), -3.0)
+		f.grounded = false
+	realms.clear()
+	strain = 0.0
 
 
 ## A chain round someone pulls its owner to them, for the blow given there.
@@ -479,6 +615,17 @@ func hurl(f) -> void:
 
 ## The carried fighter comes loose. broke_out = they fought their way free.
 func let_go(d, broke_out: bool) -> void:
+	if not d.hug.is_empty():
+		var b: Dictionary = d.hug
+		if b.act == "hug":
+			b.act = "reel" if broke_out else "run"
+			b.st = 0
+		d.set_state("free")
+		d.vel = Vector2(b.face * 3.0, -4.0)
+		d.invuln = int(t.carry.safe_after)
+		if broke_out:
+			event("escape", {"pos": d.pos, "id": d.id})
+		return
 	var c = fighters[d.held_by]
 	c.holds = -1
 	d.held_by = -1
@@ -530,8 +677,10 @@ func shed(f, limb: String, dir: int, v := Vector2.ZERO) -> void:
 	_drop({"n": shot_count, "id": f.id, "limb": limb, "turn": 0.0, "gone": f.lost.duplicate(), "bare": f.bare()}, f.pos + Vector2(0, -44), v if v != Vector2.ZERO else Vector2(dir * 3.4, -7.0))
 
 
-## how: "fall" off the stage, "blast" to pieces, "cleave" in two.
+## how: "fall" off the stage, "blast" to pieces, "cleave" in two. "halves": Gozo's body never bursts, it just comes apart.
 func lose_life(f, how: String, dir := 0) -> void:
+	if f.me.get("halves", false) and how in ["blast", "cleave"]:
+		how = "halves"
 	if not practice:
 		f.lives -= 1
 	for b in beasts.duplicate():
@@ -541,6 +690,12 @@ func lose_life(f, how: String, dir := 0) -> void:
 	if how == "cleave":
 		shed(f, "top", dir, Vector2(dir * 5.0, -8.5))
 		shed(f, "bottom", dir, Vector2(-dir * 1.6, -3.5))
+	elif how == "halves":
+		for half in ["bottom", "top"]:  # still one body: it topples backwards, head and feet at opposite ends
+			shed(f, half, dir, Vector2(-f.face * 1.9, -1.6) if half == "top" else Vector2(f.face * 0.4, -0.1))
+			items[-1].way = -f.face
+			items[-1].turn = f.face * PI / 2.0
+			items[-1].pos = f.pos + Vector2(0, -52 if half == "top" else -28)
 	elif how == "head":
 		shed(f, "body", dir, Vector2(-f.face * 1.5, -3.0))
 	elif how == "blast":
@@ -583,7 +738,7 @@ func _step_items() -> void:
 		var from: float = i.pos.y
 		i.vel.y = minf(i.vel.y + t.global.gravity, t.global.max_fall)
 		i.pos += i.vel
-		i.turn += i.vel.x * 0.07
+		i.turn = move_toward(i.turn, 0.0, 0.055) if i.has("way") else i.turn + i.vel.x * 0.07
 		for p in [[0.0, 0.0, t.stage.half_width]] + t.stage.platforms:
 			if i.vel.y > 0.0 and from <= p[1] and i.pos.y >= p[1] and absf(i.pos.x - p[0]) <= p[2]:
 				i.pos.y = p[1]
@@ -639,18 +794,6 @@ func _shoot(f, s: Dictionary, aim: float, p: Vector2, big: float, strong: float)
 	})
 
 
-## Bends towards the nearest rival, a little every frame.
-func _home(s: Dictionary) -> void:
-	var to := Vector2.INF
-	for d in fighters:
-		var gap: Vector2 = d.pos + Vector2(0, -38) - s.pos
-		if d.id != s.owner and not d.gone() and gap.length() < to.length():
-			to = gap
-	if to != Vector2.INF:
-		var most: float = deg_to_rad(s.move.shot.home)
-		s.vel = s.vel.rotated(clampf(s.vel.angle_to(to), -most, most))
-
-
 ## Hangs where it was put and goes off there, whoever it touched before.
 func _stays(s: Dictionary) -> bool:
 	return s.move.get("boom", {}).get("again", false)
@@ -665,13 +808,9 @@ func _step_shots() -> void:
 		s.pos += s.vel
 		if s.move.has("shot"):
 			s.vel *= s.move.shot.get("drag", 1.0)
-			if s.move.shot.has("home") and s.age > 6:
-				_home(s)
 		if s.kind == "trap":
 			_drop_trap(s)
 		var alive: bool = s.age < s.life and absf(s.pos.x) < t.stage.blast_x
-		if s.move.get("shot", {}).has("home") and s.pos.y > -5.0 and s.pos.y < t.stage.thickness and absf(s.pos.x) < t.stage.half_width:
-			alive = false  # into the ground
 		_haul(s, not alive)
 		if alive and s.age >= s.arm and s.age <= s.move.get("shot", {}).get("live", 99999):
 			var box := Rect2(s.pos - s.size / 2.0, s.size)
@@ -706,7 +845,6 @@ func _step_shots() -> void:
 						s.age = 0
 					break
 				_landed(fighters[s.owner], d, s.move, s.power, res)
-				s.power *= s.move.get("shot", {}).get("fade", 1.0)
 				if not s.pierce or res == "block" and not _stays(s):
 					alive = false
 		if alive:

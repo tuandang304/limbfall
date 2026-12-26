@@ -5,7 +5,7 @@
 
 **Hypothesis:** hurting and cutting off limbs makes a platform fighter more interesting than knockback alone, and fighters who mix one or two classes feel different enough to pick between.
 
-**Status:** in progress. Built and tested by machine; eleventh build.
+**Status:** in progress. Built and tested by machine; eighteenth build.
 
 ## Run
 
@@ -60,7 +60,7 @@ godot --path . -s tests/shots.gd -- <folder> play    # pictures
 
 ## Files
 
-`fighter.gd` one fighter's rules · `world.gd` hits, shots, lifting, limbs on the floor, falls · `cpu.gd` the rival · `view.gd`, `hud.gd`, `rig.gd` (the jointed bodies and every pose), `gear.gd` (blocks, class signs), `orbs.gd` (orbs, explosions, upgrade lights), `canvas_vfx_hollow_sky.gdshader` (the space behind Gozo's super), `blades.gd` (Saku's cuts, fire, hound and guard), `thrust.gd` (Varro's jets, beams, rockets), `chains.gd` (Sylos's chains), `shrine.gd` with `canvas_vfx_red_shrine.gdshader` (the shrine behind Saku's super), `arena.gd` (sea, ruins, island and lanterns, each painted once), `canvas_vfx_shock.gdshader` (blasts bend the picture), `shape.gd`, `text.gd` drawing · `sound.gd` which sound plays when, `assets/make_sounds.py` makes all of them · `main.gd` keys and screens.
+`fighter.gd` one fighter's rules · `world.gd` hits, shots, lifting, limbs on the floor, falls · `cpu.gd` the rival · `view.gd`, `hud.gd`, `rig.gd` (the jointed bodies and every pose), `gear.gd` (blocks, class signs), `orbs.gd` (orbs, explosions, upgrade lights), `canvas_vfx_hollow_sky.gdshader` (the space behind Gozo's super), `blades.gd` (Saku's cuts, fire, hound and guard), `chains.gd` (Sylos's chains), `shrine.gd` with `canvas_vfx_red_shrine.gdshader` (the shrine behind Saku's super), `arena.gd` (sea, ruins, island and lanterns, each painted once), `canvas_vfx_shock.gdshader` (blasts bend the picture), `shape.gd`, `text.gd` drawing · `sound.gd` which sound plays when, `assets/make_sounds.py` makes all of them · `main.gd` keys and screens.
 
 ## Art
 
@@ -84,7 +84,7 @@ Sixth build (2026-12-25), by machine only: a blow that lands on the head now wou
 
 Seventh build (2026-12-25), by machine only: Saku added; taking an upgrade light now plays a full effect; purple flies faster, and blue flies as fast and as far as red. The faster blue made Gozo win 31 of 36 CPU matches against the others, so blue and red wait longer and blue hurts less: 25 of 36 (69%). Saku wins 21 of 36 (58%). Three matches a pairing each way, so these are rough.
 
-A video of Saku's moves: `godot --path . --write-movie demo.avi --fixed-fps 60 -s tests/shots.gd -- . demo` (add `gozo` for Gozo's, `sylos` for the ninth build, `varro` for the Steel Man)
+A video of Saku's moves: `godot --path . --write-movie demo.avi --fixed-fps 60 -s tests/shots.gd -- . demo` (add `gozo` for Gozo's, `sylos` for the ninth build)
 
 Eighth build (2026-12-25), by machine only: 64 sounds, a new arena at sunset, light around everything that shines, trails, and blasts that bend the picture. One picture now takes 4.2 ms instead of 7.2 on the same laptop (five pairs, taken in turn) (430 draw calls instead of 990): the bars are redrawn 20 times a second, the menu's bodies rest during a fight, still things are painted once, and shapes are cut into triangles once. The rules are untouched: the CPU matches came out the same. Nobody has judged the sounds by ear yet.
 
@@ -97,5 +97,19 @@ Tenth build (2026-12-26), by machine only: Sylos's specials rebuilt to the owner
 Later on 2026-12-26: taking an upgrade light no longer stops anyone. J or U sends a light within reach flying to the hand in 9 frames, on the run or in the air (`lights.reach`, `lights.fly`); kneeling is left for bodies and limbs. The old picture sheets are gone: everything on screen is drawn by code.
 
 Eleventh build (2026-12-26), by machine only: Varro, the Steel Man, added from the owner's description: jets on hands and feet, palm beam, homing rockets, a floor shock, a ray from the chest when K is held, and a super that crosses the stage. CPU against CPU he wins 18 of 40 against the others. His beam first flew 2 px over the hound; a test caught it.
+
+Twelfth build (2026-12-26), by machine only: Varro removed at the owner's word, with his rules, sounds and drawing (he is in the history, commit 6e7e985). Saku is now Sukana (still `saku` in the files). Everyone is drawn three quarters on, chest and face to the viewer, at twice the detail; Gozo, Sukana and Sylos follow pictures the owner sent. New menus and bars.
+
+Thirteenth build (2026-12-26), by machine only: Sukana's pair are Maho and Arito, drawn after the owner's pictures. They stay until killed or until he dies; a second S+K brings back only the fallen one. Maho learns: every repeat of a blow turns his wheel and does a sixth less, nothing after six (J1 to J3 count as one blow). Arito claws up close and leaps from further off. Gozo's blue is a deeper blue.
+
+Fourteenth build (2026-12-26), by machine only: Sukana joins his palms for the super. Arito hugs: no block helps, a jump, roll or dash does, mashing shortens it. S+L gives Gozo his lost limbs back at once (half worn), Sukana too (three quarters worn); each costs the head 12 and their heads never heal. A broken body of Gozo falls in two halves without a blast. Film it: `-s tests/shots.gd -- . demo pact`.
+
+Fifteenth build (2026-12-26), by machine only: J+K of Gozo and Sukana opens a circle (radius 320) in a quarter of a second, with no close-up; walking in catches you too. A caught rival with a full bar has about half a second to answer with their own: they take half, then both circles break. Opened on the same frame, nobody is hurt. Gozo's body is cut through the middle. Sukana has a new hand sign.
+
+Sixteenth build (2026-12-26), by machine only: the circles spread from their caster over 24 frames, and two that collide crack and break black along the line of the collision. Limbs grown back at once: Gozo steams and laughs with one eye bare, Sukana burns dark and sneers (looks only). Gozo's halves lie as one body. Film a fight: `-s tests/shots.gd -- . reel`.
+
+Seventeenth build (2026-12-26), by machine only: Gozo has a second outfit (black shirt, grey trousers, bare feet, pale blue eyes): K on the select screen, or click "Skin". Looks only. His halves lie face up, arms at his sides. Saku is now called Sukana. The armour upgrade no longer changes how anyone looks; its light, its numbers in the bar and "ABSORBED" stay.
+
+Eighteenth build (2026-12-26), by machine only: both of Gozo's outfits redrawn by Codex after four pictures from the owner: longer legs, broader shoulders, a smaller head, violet light on the jacket, wide hanging trousers. In the second outfit he heals with one hand in pale blue fire. Looks only.
 
 Measure it: `godot --path . -s tests/bench.gd`. A fight with sound as a video: as above, with `reel` in place of `demo`.

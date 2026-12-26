@@ -89,6 +89,8 @@ static func _shield(ci: CanvasItem, left: float, kick: float, fresh: bool, clock
 
 ## A curved wall of rune tiles. Tiles go out as the guard wears down.
 static func _ward(ci: CanvasItem, left: float, kick: float, fresh: bool, clock: float) -> void:
+	if kick > 0.05:
+		ci.draw_arc(Vector2(32, -42), 10 + (1 - kick) * 37, -1.4, 1.4, 20, Color(0.66, 0.94, 1, kick), 3)
 	var tiles := 18
 	for n in tiles:
 		var col := n % 3

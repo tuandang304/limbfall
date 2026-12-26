@@ -30,6 +30,7 @@ var drawn := -1            ## the clock the display was last drawn at
 var screen := "select"
 var row := 0               ## select screen: 0 you, 1 rival, 2 level, 3 fight
 var picks := ["valen", "gozo"]
+var second := [false, false]  ## wears the second outfit, for those who have one
 var mouse_on := false      ## the mouse was used last, so show what it points at
 var level := "normal"
 var brains := [null, null]  ## null = the player at the keyboard
@@ -98,6 +99,17 @@ static func _differs(old: Variant, new: Variant, at: String) -> String:
 	return ""
 
 
+## What the fighter on this side wears.
+func look(side: int) -> String:
+	var person: Dictionary = tuning.fighters[picks[side]]
+	return person.alt if second[side] and person.has("alt") else person.look
+
+
+## Same person, same outfit: the second one is recoloured.
+func alike() -> bool:
+	return picks[0] == picks[1] and look(0) == look(1)
+
+
 func start_fight() -> void:
 	world = World.new(tuning, picks, randi())
 	brains = [null, Cpu.new(1, tuning.cpu["normal" if level == "practice" else level], randi())]
@@ -105,7 +117,7 @@ func start_fight() -> void:
 		world.practice = true
 		_drill_reset()
 	sound.reset()
-	view.reset(world, [0, 1 if picks[0] == picks[1] else 0])
+	view.reset(world, [0, 1 if alike() else 0], [look(0), look(1)])
 	screen = "fight"
 	over_for = 0
 	pressed.clear()
@@ -212,6 +224,7 @@ func act(what: String) -> void:
 		"select": screen = "select"
 		"quit": get_tree().quit()
 		"drill": _drill_set(what.get_slice(":", 1))
+		"skin": second[int(what.get_slice(":", 1))] = not second[int(what.get_slice(":", 1))]
 		"side": row = int(what.get_slice(":", 1))
 		"level": level = what.get_slice(":", 1)
 		"pick":
@@ -256,6 +269,8 @@ func _input(e: InputEvent) -> void:
 				start_fight()
 			elif k == KEY_ESCAPE:
 				get_tree().quit()
+			elif k == KEY_K and row < 2 and tuning.fighters[picks[row]].has("alt"):
+				act("skin:%d" % row)
 			elif k in [KEY_W, KEY_UP]:
 				row = (row + 3) % 4
 			elif k in [KEY_S, KEY_DOWN]:

@@ -41,6 +41,8 @@ func _paint() -> void:
 		_c.draw_rect(Rect2(0, y, 640, 4), Color("050206").lerp(Color("4a0c12"), pow(u, 2.4)))
 	for i in 9:
 		_c.draw_circle(Vector2(320, 190), 250.0 - i * 24.0, Color(0.75, 0.08, 0.06, 0.045))
+	for i in 3:
+		_c.draw_arc(Vector2(320, 184), 116 + i * 10, PI, TAU, 80, Color(1, 0.23, 0.09, 0.31 - i * 0.08), 2)
 	for s in [-1, 1]:  # ribs of something far too big
 		for i in 4:
 			var pts := PackedVector2Array()

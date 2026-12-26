@@ -8,10 +8,15 @@ shader_type canvas_item;
 
 uniform float age = 0.0;             // frames since it opened
 uniform float left : hint_range(0.0, 1.0) = 1.0;  // 1 open, 0 gone
-uniform vec2 origin = vec2(0.5);     // where it opens from, 0..1 of the screen
+uniform vec2 origin = vec2(0.5);     // the middle of the circle, 0..1 of the screen
+uniform float radius = 0.5;          // of the circle, in screen heights
+uniform vec2 cut_at = vec2(0.5);     // a second space presses on this one along a line through here,
+uniform vec2 cut_way = vec2(0.0);    // on this side; zero = there is none
+uniform float grow = 24.0;           // frames until it has its full size, as in World.grown()
+uniform float strain = 0.0;          // 0..1, how close both are to breaking
 
 const float ASPECT = 16.0 / 9.0;
-const vec2 EYE = vec2(0.0, -0.09);
+const vec2 EYE = vec2(0.0, -0.13);
 const float HOLE = 0.205;
 const vec3 IVORY = vec3(1.0, 0.965, 0.86);
 const vec3 DEEP = vec3(0.004, 0.022, 0.045);
@@ -43,7 +48,18 @@ float fbm(vec2 p) {
 }
 
 void fragment() {
-	vec2 p = (UV - 0.5) * vec2(ASPECT, 1.0);
+	vec2 g = (UV - origin) * vec2(ASPECT, 1.0);
+	float grown = 1.0 - pow(1.0 - min(age / grow, 1.0), 2.0);
+	float inside = radius * grown + (noise(g * 9.0 + age * 0.05) - 0.5) * 0.012 - length(g);
+	float front = 1.0;
+	if (dot(cut_way, cut_way) > 0.0) {
+		front = (noise(g * 15.0 + floor(age / 3.0) * 1.7) - 0.5) * 0.07 - dot((UV - cut_at) * vec2(ASPECT, 1.0), cut_way);
+		inside = min(inside, front);
+	}
+	if (inside <= 0.0) {
+		discard;
+	}
+	vec2 p = g / radius * 0.56;
 	vec2 q = p - EYE;
 	float r = length(q);
 	float t = age * 0.012;
@@ -57,6 +73,10 @@ void fragment() {
 	vec3 col = mix(DEEP, TEAL, cloud * (0.35 + near));
 	col += PALE * pow(smoothstep(0.42, 0.85, cloud), 1.6) * near * 0.95;
 	col += PALE * pow(smoothstep(0.50, 0.80, wisp), 2.0) * near * 0.75;
+
+	// A moving caustic following the twisted cloud layer.
+	float arc = abs(length(w * vec2(0.68, 1.65)) - 0.38 - 0.025 * sin(t * 3.0));
+	col += vec3(0.19, 0.48, 0.85) * (1.0 - smoothstep(0.0, 0.024, arc)) * wisp;
 
 	// stars
 	vec2 cell = floor(p * 95.0);
@@ -85,10 +105,11 @@ void fragment() {
 	ink = max(ink, drop) * smoothstep(HOLE * 1.12, HOLE * 1.35, r);
 	col = mix(col, vec3(0.93, 0.98, 1.0) - torn * 0.12, ink * 0.94);
 
-	// it opens as a torn circle around the caster
-	float d = length((UV - origin) * vec2(ASPECT, 1.0));
-	float open = age * 0.075 - 0.02 + (fbm(p * 7.0) - 0.5) * 0.16;
-	float inside = smoothstep(0.0, 0.012, open - d);
-	col = mix(vec3(1.0), col, smoothstep(0.0, 0.05, open - d));
-	COLOR = vec4(col, inside * left);
+	// black cracks run away from where the two press on each other
+	vec2 along = vec2(dot(g, cut_way) * 7.0, dot(g, vec2(-cut_way.y, cut_way.x)) * 24.0);
+	float vein = min(abs(noise(along + 4.0) - 0.5), abs(noise(along * 1.9 + 9.0) - 0.5) * 1.4);
+	col = mix(col, vec3(0.01, 0.0, 0.02), (1.0 - smoothstep(0.03, 0.06, vein)) * step(0.001, strain) * smoothstep(0.75 * strain + 0.02, 0.75 * strain - 0.08, front));
+	col += PALE * exp(-inside * 38.0) * 0.6;
+	col = mix(vec3(1.0), col, smoothstep(0.0, 0.007, inside));
+	COLOR = vec4(col, smoothstep(0.0, 0.003, inside) * left);
 }

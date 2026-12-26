@@ -12,12 +12,14 @@ void fragment() {
 	vec2 shift = vec2(0.0);
 	float fringe = 0.0;
 	for (int i = 0; i < 3; i++) {
+		if (waves[i].w == 0.0) { continue; }
 		vec2 d = (UV - waves[i].xy) * vec2(16.0 / 9.0, 1.0);
-		float off = (length(d) - waves[i].z) / 0.07;
+		float off = (length(d) - waves[i].z) / 0.052;
 		float bump = exp(-off * off) * waves[i].w;
 		shift += normalize(d + vec2(0.0001)) * bump * vec2(9.0 / 16.0, 1.0);
 		fringe += bump;
 	}
+	shift = clamp(shift, vec2(-0.022), vec2(0.022));
 	vec2 at = SCREEN_UV - shift;
 	vec3 col = texture(screen, at).rgb;
 	col.r = texture(screen, at - shift * 0.35).r;

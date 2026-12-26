@@ -54,4 +54,6 @@ func _initialize() -> void:
 	for x in all:
 		sum += x
 	print("ms per frame: mean %.2f, middle %.2f, 99%% %.2f, worst %.2f | rules and events %.2f | draw calls %d" % [sum / n, all[n / 2], all[n * 99 / 100], all[-1], step / 1500000.0, calls / n])
+	main.queue_free()
+	await create_timer(0.35, true, false, true).timeout  # let the audio thread release its players
 	quit()
