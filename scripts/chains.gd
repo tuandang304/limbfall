@@ -4,6 +4,7 @@
 extends RefCounted
 ## Sylos's side of the picture: his two cut chains, and what they hold. Only draws.
 
+const Shape := preload("res://scripts/shape.gd")
 const INK := Color("20141c")
 const IRON := Color("b8c4cc")
 const SOUL := [Color("0f5a50"), Color("38e0b8"), Color("e8fff6")]
@@ -51,9 +52,11 @@ static func hook(ci: CanvasItem, hand: Vector2, tip: Vector2, clock: float) -> v
 	line(ci, hand, tip, clock, 0.0, 3.0)
 	var d := (tip - hand).normalized()
 	var n := d.orthogonal()
-	var bend := PackedVector2Array([tip - d * 4, tip + d * 8, tip + d * 13 - n * 7, tip + d * 8 - n * 13, tip - d * 1 - n * 11])
-	ci.draw_polyline(bend, INK, 8.0)
-	ci.draw_polyline(bend, IRON, 4.0)
+	var on := func(x: float, y: float) -> Vector2: return tip + d * x + n * y
+	for side in [-1.0, 1.0]:  # a long point and a barb on either side
+		Shape.fill(ci, PackedVector2Array([on.call(-6, side * 2), on.call(-5, side * 12), on.call(11, side * 9), on.call(0, side * 6.4), on.call(0, side * 2)]), IRON.darkened(0.15), 3.0, INK)
+	Shape.fill(ci, PackedVector2Array([on.call(-9, -4), on.call(4, -5.4), on.call(26, 0), on.call(4, 5.4), on.call(-9, 4)]), IRON, 3.0, INK)
+	ci.draw_line(on.call(-4, 0), on.call(20, 0), Color("6f7884"), 1.8)
 
 
 ## The super he carries: one flame circling him, low and flickering in its last seconds.

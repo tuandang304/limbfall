@@ -108,7 +108,7 @@ Both directional L moves leave the super bar intact. Try S+J → J → hold L to
 
 ### Tojill
 
-No magic at all: steel, speed and timing. He runs fastest, dashes 30% longer and deals 25% more to a limb that is already hurt. His own lost limbs never grow back. He has no specials until he takes the power light.
+No magic at all: steel, speed and timing. A purple worm lies round his shoulders and holds the chain of his stepped blade in its mouth. He runs fastest, dashes 30% longer and deals 25% more to a limb that is already hurt. His own lost limbs never grow back. He has no specials until he takes the power light.
 
 | Input | Effect |
 |---|---|
