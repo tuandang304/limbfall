@@ -37,7 +37,6 @@ const LOOKS := {
 const REST := {"lean": 4.0, "nod": 0.0, "ur": -34.0, "fr": 16.0, "ul": 34.0, "fl": 72.0, "tr": -16.0, "sr": -14.0, "tl": 20.0, "sl": 6.0,
 	"wp": 212.0, "ox": 0.0, "oy": 0.0, "roll": 0.0, "pull": 0.0}
 
-const POCKET := {"ur": -30.0, "fr": 24.0}
 
 ## Attack poses: [pulled back, struck out].
 const BLOWS := {
@@ -127,7 +126,7 @@ func stand(clock: float, p_flip: float) -> void:
 	match look.head:
 		"blindfold" when look.has("tee"):  # one arm held out, the other a fist at his side
 			now.merge({"ul": 66.0, "fl": 84.0, "ur": -20.0, "fr": 6.0, "lean": -3.0}, true)
-		"blindfold":  # one hand in the pocket, two fingers up
+		"blindfold":  # one arm at his side, two fingers up
 			now.merge({"ul": 52.0, "fl": 158.0, "lean": -3.0}, true)
 		"cursed": now.merge({"ur": -28.0, "fr": 2.0, "ul": 84.0, "fl": 172.0, "lean": 0.0}, true)
 		"outlaw": now.merge({"ur": -30.0, "fr": 0.0, "ul": 30.0, "fl": 6.0, "nod": 6.0}, true)
@@ -137,10 +136,7 @@ func stand(clock: float, p_flip: float) -> void:
 
 
 func _rest() -> Dictionary:
-	var p := REST.duplicate()
-	if look.has("coat"):  # a hand in the pocket
-		p.merge(POCKET, true)
-	return p
+	return REST.duplicate()
 
 
 func _breathe(p: Dictionary, clock: float, weak: float) -> void:
@@ -904,24 +900,20 @@ func _kindled_hand(hand: Vector2, d: Vector2, skin: Color) -> void:
 		_fill([hand - n * 2 - d, palm - n * 3 + d * 2, palm + n * 3 + d * 2, hand + n * 2 - d], col, 0.8 if outline else 0.0)
 
 
-## A sleeve down to the wrist with its folds, then a bare hand unless that one is in the pocket.
+## A sleeve down to the wrist with its folds, then a bare hand.
 func _coat_sleeve(s: String, shoulder: Vector2, elbow: Vector2, hand: Vector2, sleeve: Color, far: bool) -> void:
 	var wrist: Vector2 = elbow.lerp(hand, 0.78)
 	var n := (hand - elbow).orthogonal().normalized()
-	var tucked: bool = s == "r" and absf(now.ur - POCKET.ur) < 5.0 and absf(now.fr - POCKET.fr) < 5.0
 	var u := (elbow - shoulder).normalized().orthogonal()
 	var violet := Color("8469ad").darkened(0.35 if far else 0.0)
 	_c.draw_circle(shoulder, 5.7, INK)
 	_c.draw_circle(shoulder, 4.6, sleeve)
 	_fill([shoulder - u * 4, shoulder - u, elbow - u * 3.6], violet, 0.0)
-	if not tucked:
-		_gozo_hand(hand, (hand - elbow).normalized(), Color(look.skin).darkened(0.15 if far else 0.0), false)
+	_gozo_hand(hand, (hand - elbow).normalized(), Color(look.skin).darkened(0.15 if far else 0.0), false)
 	_fill([elbow - n * 4, wrist - n * 3.6, wrist + n * 3.6, elbow + n * 4], sleeve, 1.2)
 	_c.draw_circle(elbow, 3.8, sleeve)
 	_fill([elbow - n * 4, elbow.lerp(wrist, 0.5) - n * 3.6, elbow.lerp(wrist, 0.22) + n * 2], violet, 0.0)
 	_c.draw_line(wrist - n * 3.4, wrist + n * 3.4, violet, 1.4)
-	if tucked:
-		_c.draw_line(hand + Vector2(-3.4, 0.4), hand + Vector2(3.4, -1.0), INK, 1.6)
 	if s == "l" and only == "" and absf(now.ul - 52.0) < 6.0 and absf(now.fl - 158.0) < 6.0:
 		_two_fingers(hand)
 
