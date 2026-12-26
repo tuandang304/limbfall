@@ -317,9 +317,9 @@ func _saku() -> void:
 			"three":
 				f.gain("might")
 				run(18, {"k": true})
-			"charge": run(48, {"k": true, "k_held": true})
-			"fire1": run(72, {"k": true, "k_held": true})
-			"fire2": run(88, {"k": true, "k_held": true})
+			"charge": run(56, {"k": true, "k_held": true})
+			"fire1": run(74, {"k": true, "k_held": true})
+			"fire2": run(90, {"k": true, "k_held": true})
 			"call": run(32, {"k": true, "down": true})
 			"pair": run(62, {"k": true, "down": true})
 			"leap", "guard":
@@ -666,9 +666,20 @@ func _demo() -> void:
 		["Gozo S+L: tay chân đứt mọc lại ngay, đầu trả giá", 420.0, 110, [[50, mend]], "gozo torn"],
 		["Sukana S+L: cũng mọc lại, nhưng chỉ còn 25% máu", 420.0, 110, [[50, mend]], "saku torn"],
 		["Thân Gozo bị phá hủy: chia đôi, không nổ", 300.0, 150, [[1, {}]], "gozo ends"]]
+	var u := {"grab": true}
+	var haul := [[10, u], [100, {"grab": true, "x": 1}]] + range(45, 95).map(func(i): return [i, {"x": 1}])
+	var carry := [
+		["U: vác đối thủ lên vai, đi, rồi ném", 44.0, 170, haul, "sylos vsgozo limp"],
+		["Gozo vác Valen", 44.0, 170, haul, "gozo limp"],
+		["Giữ K quá lâu: nổ to bằng lúc ném ra", 300.0, 200, [[10, fused]], "gozo hold on"],
+		["Sylos: xích không còn cục tròn", 120.0, 100, [[15, blue]], "sylos"],
+		["Sylos  S+K", 110.0, 100, [[15, call_pair]], "sylos"],
+		["Sukana K: nhát chém trong suốt", 330.0, 90, [[15, blue]], "saku"],
+		["Sukana A/D+K", 330.0, 90, [[15, red]], "saku"],
+		["Sukana giữ K: giương cung lửa rồi bắn", 250.0, 170, [[15, fused]], "saku hold on"]]
 	var old: bool = OS.get_cmdline_user_args().has("gozo")
 	var new: bool = OS.get_cmdline_user_args().has("sylos")
-	for part in (pact if OS.get_cmdline_user_args().has("pact") else gozo if old else sylos if new else saku):
+	for part in (carry if OS.get_cmdline_user_args().has("carry") else pact if OS.get_cmdline_user_args().has("pact") else gozo if old else sylos if new else saku):
 		var hero: String = "gozo" if old else part[4].get_slice(" ", 0) if part[4].get_slice(" ", 0) in ["gozo", "sylos"] else "saku"
 		begin(hero, "gozo" if part[4] == "shoots" or part[4].contains("vsgozo") else "valen" if part[4].contains("valen") else "valen")
 		note.text = part[0]
@@ -711,6 +722,9 @@ func _demo() -> void:
 		if part[4].contains("torn"):
 			w.fighters[0].lost.arm_l = true
 			w.fighters[0].lost.leg_r = true
+		if part[4].contains("limp"):
+			w.fighters[1].wounds.leg_l = 85.0
+			w.fighters[1].wounds.leg_r = 85.0
 		if part[4].contains("hug"):
 			w.next_light = 100000
 		for i in part[2]:
@@ -733,6 +747,8 @@ func _demo() -> void:
 			for at in part[3]:
 				if i == at[0]:
 					p = at[1]
+			if part[4].ends_with("hold on") and i > part[3][0][0]:
+				p = {"k_held": true}
 			if part[4].ends_with("let go") and i > part[3][0][0] and i < 85:
 				p = {"k_held": true}
 			run(1, p, sky if part[4].contains("duel") and i in range(32, 36) else blue if part[4] == "shoots" and i in [80, 200] else {"j": true, "x": -1} if part[4] == "saku beaten" and i > 70 and i % 14 == 0 else {})

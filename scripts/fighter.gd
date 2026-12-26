@@ -9,9 +9,10 @@ const LIMBS := ["head", "torso", "arm_l", "arm_r", "leg_l", "leg_r"]
 const NEAR := {"head": ["torso", "arm"], "torso": ["arm", "head", "leg"], "arm": ["torso", "head"], "leg": ["torso", "arm"]}
 const HALF_W := 15.0
 const TALL := 72.0
-const LIFT_GRAB := 5        ## frames into a lift: the hands close, then it is overhead
-const LIFT_DONE := 18
-const HURL_AT := 10
+const LIFT_GRAB := 5        ## frames into a lift: the hands close, then it comes up
+const LIFT_DONE := 24       ## a body: under it, then up with the legs
+const LIFT_LIGHT := 12      ## a limb
+const HURL_AT := 14
 const HANG := 62.0         ## how far the feet hang below a ledge
 
 var id := 0
@@ -42,8 +43,9 @@ var rest := 0              ## frames until the next stumble may happen
 var invuln := 0
 var freeze := 0
 var dash_cd := 0
-var holds := -1            ## the fighter carried overhead
+var holds := -1            ## the fighter carried over the shoulder
 var held_by := -1
+var slung := 0.0           ## carried: 1 lies over the shoulder, 0 hangs from the hands
 var revel := 0             ## frames left of enjoying the limbs that just came back
 var fresh := []            ## those limbs
 var hug := {}              ## the beast that has its arms round this fighter
@@ -477,13 +479,13 @@ func step(inp: Dictionary, world) -> void:
 			vel.x = clampf((lift_at.x - face * 24.0 - pos.x) * 0.3, -5.0, 5.0) if st < LIFT_GRAB else 0.0
 			if st == LIFT_GRAB:
 				world.pick_up(self)
-			if st >= (LIFT_DONE if holds >= 0 else LIFT_DONE - 6):
+			if st >= (LIFT_DONE if holds >= 0 else LIFT_LIGHT):
 				set_state("free")
 		"hurl":
 			vel.x *= g.ground_friction
 			if st == HURL_AT:
 				world.hurl(self)
-			if st >= 26:
+			if st >= HURL_AT + 16:
 				set_state("free")
 		"held":  # every press loosens the grip
 			for b in buf:

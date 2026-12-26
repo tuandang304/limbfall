@@ -175,7 +175,10 @@ func tick(world, to: Transform2D) -> void:
 ## A move lets go: the sound of what leaves the hand, or of the air it cuts.
 func _strike(f, here: Vector2) -> void:
 	var m: Dictionary = f.move
-	if m.has("realm") or m.has("beasts") or m.has("cone"):
+	if m.has("cone"):  # the string goes
+		play("arrow", -1.0, here, 0.6)
+		return
+	if m.has("realm") or m.has("beasts"):
 		return
 	if m.has("shot") and SHOTS.has(m.shot.get("kind", "")):
 		play(SHOTS[m.shot.kind][0], SHOTS[m.shot.kind][1], here)

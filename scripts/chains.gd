@@ -32,18 +32,6 @@ static func line(ci: CanvasItem, a: Vector2, b: Vector2, clock: float, sag := 0.
 			ci.draw_line(mid - half, mid + half, c.darkened(0.25), 2.6)
 
 
-## The open cuff at the end of a chain, wide like a jaw, closing as shut goes to 1.
-static func cuff(ci: CanvasItem, p: Vector2, way: Vector2, shut: float, lit: float) -> void:
-	var on := way.angle()
-	var gap := lerpf(1.0, 0.1, shut)
-	for pass_no in 2:
-		var c: Color = INK if pass_no == 0 else Color("d6af66").lerp(SOUL[1], lit)
-		ci.draw_arc(p + way * 9.0, 11.0, on + gap, on + TAU - gap, 20, c, 9.0 if pass_no == 0 else 4.5)
-	for s in [-1, 1]:
-		ci.draw_circle(p + way * 9.0 + Vector2.from_angle(on + gap * s) * 11.0, 3.6, INK)
-		ci.draw_circle(p + way * 9.0 + Vector2.from_angle(on + gap * s) * 11.0, 2.0, SOUL[2])
-
-
 ## A blow with a chain: from the hand through the box it covers. u 0..1 of the active frames.
 static func lash(ci: CanvasItem, hand: Vector2, box: Rect2, dir: int, angle: float, u: float, clock: float) -> void:
 	var tip := Vector2(box.end.x if dir > 0 else box.position.x, box.get_center().y)
@@ -56,7 +44,6 @@ static func lash(ci: CanvasItem, hand: Vector2, box: Rect2, dir: int, angle: flo
 		ci.draw_line(hand, from.lerp(tip, k), Color(SOUL[1], 0.16), 12.0 - i * 3)
 	var end := from.lerp(tip, minf(1.0, u + 0.4))
 	line(ci, hand, end, clock, 0.0, 9.0 * (1.0 - u), 0.35)
-	cuff(ci, end, (end - hand).normalized(), u, 0.5)
 
 
 ## The super he carries: one flame circling him, low and flickering in its last seconds.
@@ -92,7 +79,6 @@ static func whirl(ci: CanvasItem, mid: Vector2, hand_l: Vector2, hand_r: Vector2
 		ci.draw_polyline(tail, Color(SOUL[0], 0.45), 15.0)
 		ci.draw_polyline(tail.slice(0, 7), Color(SOUL[1], 0.6), 7.0)
 		line(ci, hand_l if i == 0 else hand_r, tail[0], clock, 0.0, 4.0, 0.7)
-		cuff(ci, tail[0], Vector2.from_angle(on + PI / 2.0), 0.0, 0.8)
 
 
 ## Two chains across each other, whipped out from him; where they cross it gathers, then blows. u 0..1 of its time.
@@ -104,7 +90,6 @@ static func cross(ci: CanvasItem, p: Vector2, size: Vector2, dir: float, u: floa
 		if u < 0.45:  # still in his hands
 			line(ci, hands[0 if s < 0.0 else 1], from, clock, 0.0, 3.0, 0.25)
 		line(ci, from, from.lerp(to, out), clock, 0.0, 7.0 * (1.0 - out), 0.25 + 0.75 * u)
-		cuff(ci, from.lerp(to, out), (to - from).normalized(), u, 0.3 + 0.7 * u)
 	if out < 1.0:
 		return
 	if u > 0.72:
@@ -114,8 +99,9 @@ static func cross(ci: CanvasItem, p: Vector2, size: Vector2, dir: float, u: floa
 			ci.draw_line(p + axis * blast * 18, p + axis * blast * 45, Color(SOUL[2], 1.0 - blast * 0.75), 3)
 		ci.draw_circle(p, 10 * (1 - blast), Color.WHITE)
 	ci.draw_arc(p, lerpf(46.0, 8.0, u), 0, TAU, 28, Color(SOUL[1], 0.8 * u), 3.0)
-	ci.draw_circle(p, 4.0 + 10.0 * u, Color(SOUL[1], 0.8))
-	ci.draw_circle(p, 2.0 + 6.0 * u, SOUL[2])
+	for k in 2:  # a glint where they cross, not a ball
+		var r := (7.0 + 14.0 * u) * (1.0 - k * 0.45)
+		ci.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r * 1.5), p + Vector2(r * 0.4, 0), p + Vector2(0, r * 1.5), p + Vector2(-r * 0.4, 0)]), Color(SOUL[1 + k], 0.85))
 
 
 ## Round the ankles of someone slowed.

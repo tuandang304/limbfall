@@ -60,6 +60,7 @@ const BLOWS := {
 	"stomp": [{"lean": 0, "tr": 70, "sr": -40, "tl": 60, "sl": -50}, {"lean": 10, "tr": 8, "sr": 4, "tl": 50, "sl": -60, "ur": -70, "fr": -100, "ul": 80, "fl": 110}],
 	"jab": [{"lean": -8, "ur": -40, "fr": 80, "ul": 50, "fl": 120}, {"lean": 20, "ur": 86, "fr": 90, "ul": 20, "fl": 120, "tr": -42, "sr": -50, "tl": 38, "sl": 4}],
 	"fuse": [{"lean": -6, "ul": 70, "fl": 104, "ur": 62, "fr": 92, "tr": -30, "sr": -40, "tl": 34, "sl": 6}, {"lean": 26, "ul": 88, "fl": 90, "ur": 84, "fr": 90, "tr": -52, "sr": -60, "tl": 46, "sl": 4}],
+	"bow": [{"lean": -9, "nod": -2, "ul": 88, "fl": 90, "ur": -78, "fr": 92, "tr": -40, "sr": -46, "tl": 38, "sl": 6}, {"lean": -4, "nod": -4, "ul": 90, "fl": 92, "ur": -96, "fr": -70, "tr": -44, "sr": -52, "tl": 40, "sl": 6}],
 	"whirl": [{"lean": 10, "ur": -70, "fr": -30, "ul": 80, "fl": 130, "tr": -20, "sr": -50, "tl": 40, "sl": -20}, {"lean": 4, "ur": 88, "fr": 94, "ul": -88, "fl": -94, "tr": -40, "sr": -50, "tl": 42, "sl": 0}],
 	"cross": [{"lean": -16, "ur": 160, "fr": 205, "ul": 150, "fl": 200, "tr": -26, "sr": -34, "tl": 30, "sl": 8}, {"lean": 30, "ur": 58, "fr": 74, "ul": 72, "fl": 50, "tr": -52, "sr": -60, "tl": 50, "sl": 4}],
 	"slip": [{"lean": 20, "tr": -20, "sr": -60, "tl": 50, "sl": -20}, {"lean": 52, "nod": 14, "ur": -70, "fr": -54, "ul": -50, "fl": -30, "tr": -64, "sr": -84, "tl": 64, "sl": -8}],
@@ -234,7 +235,9 @@ func follow(f, clock: float, delta: float, spin: float, kick: float) -> void:
 			p.merge({"lean": -8.0 + sin(clock * 0.5) * 5.0, "nod": -16.0 + sin(clock * 0.7) * 8.0, "roll": 0.0, "ur": 6.0, "fr": 34.0 + sin(clock * 0.6) * 14.0, "ul": 4.0, "fl": 26.0 + cos(clock * 0.6) * 14.0, "tr": -18.0 + sin(clock * 0.45) * 20.0, "sr": -46.0, "tl": 14.0 - sin(clock * 0.45) * 20.0, "sl": -30.0}, true)
 			quick = 24.0
 		"held":
-			p.merge({"lean": 0.0, "roll": 88.0, "ur": 60.0 + sin(clock * 0.6) * 60.0, "fr": 90.0 + sin(clock * 0.7) * 60.0, "ul": -40.0 + cos(clock * 0.55) * 60.0, "fl": cos(clock * 0.6) * 80.0, "tr": sin(clock * 0.5) * 40.0, "sr": sin(clock * 0.5) * 40.0 - 30.0, "tl": -sin(clock * 0.5) * 40.0, "sl": -sin(clock * 0.5) * 40.0 - 30.0}, true)
+			_slung(p, f, clock)
+			loose = 0.0
+			quick = 20.0
 		"dash":
 			p.merge({"lean": 44.0, "tr": -58.0, "sr": -80.0, "tl": 58.0, "sl": 0.0, "ur": -60.0, "fr": -40.0, "ul": 30.0, "fl": 90.0, "wp": -70.0}, true)
 			quick = 34.0
@@ -362,9 +365,26 @@ func _crawl(p: Dictionary, going: float) -> void:
 
 func _lift_arms(p: Dictionary, f) -> void:
 	if f.holds >= 0:
-		p.merge({"ur": 156.0, "fr": 176.0, "ul": 164.0, "fl": 184.0, "wp": 250.0}, true)
+		# one arm over the legs, the other hand behind on the back; bent a little under the weight
+		p.merge({"lean": p.lean + 9.0, "nod": 5.0, "ur": 40.0, "fr": 104.0, "ul": 62.0, "fl": 118.0, "wp": 250.0}, true)
+		if f.grounded and f.state == "free" and absf(f.vel.x) < 0.6:
+			p.merge({"tl": 30.0, "sl": -6.0, "tr": -14.0, "sr": -28.0}, true)
 	else:
 		p.merge({"ul": 16.0, "fl": 104.0} if f.able("off") else {"ur": 16.0, "fr": 104.0}, true)
+
+
+## Folded over someone's shoulder: belly on it, head and arms down their back, legs down their front. Everything
+## that hangs lags behind the walk. The more they struggle, the harder they kick.
+func _slung(p: Dictionary, f, clock: float) -> void:
+	var s: float = f.slung
+	var kicks: float = 0.12 + minf(1.0, f.struggle * 0.14)
+	var w := sin(clock * 0.42) * kicks
+	var v := cos(clock * 0.42) * kicks
+	var lag := clampf(sway, -40.0, 40.0) * 0.45
+	p.merge({"lean": lerpf(108.0, 128.0, s) - w * 9.0 - lag * 0.3, "nod": lerpf(10.0, 48.0, s) - absf(w) * 34.0, "roll": 0.0,
+		"ur": 14.0 + w * 50.0 - lag, "fr": 6.0 + v * 50.0 - lag * 1.3, "ul": -10.0 - w * 50.0 - lag, "fl": 2.0 - v * 50.0 - lag * 1.3,
+		"tr": lerpf(-66.0, -84.0, s) + w * 30.0 - lag * 0.4, "sr": lerpf(-34.0, -10.0, s) + w * 46.0 - lag, "tl": lerpf(-58.0, -72.0, s) - w * 30.0 - lag * 0.4, "sl": lerpf(-24.0, 4.0, s) - w * 46.0 - lag,
+		"wp": 74.0, "ox": 0.0, "oy": 20.0 * (1.0 - smoothstep(0.0, 12.0, f.st)) - absf(cos(step_phase)) * 2.5}, true)
 
 
 ## Kneel and reach for the thing itself, take hold, then drive up with the legs. Returns how fast to move.
@@ -380,11 +400,11 @@ func _lift(p: Dictionary, f) -> float:
 		if f.holds >= 0 or f.item.is_empty() and f.able("both"):
 			p.merge({"ur": reach + 2.0, "fr": reach - 12.0}, true)
 		if f.st > f.LIFT_GRAB + 3:  # nothing there: get up again
-			_mix(p, REST, smoothstep(f.LIFT_GRAB + 3, f.LIFT_DONE - 6, f.st))
+			_mix(p, REST, smoothstep(f.LIFT_GRAB + 3, f.LIFT_LIGHT, f.st))
 		return 36.0
-	if f.holds >= 0 and f.st < f.LIFT_GRAB + 10:  # the weight on the thighs
-		p.merge({"lean": -6.0, "nod": 8.0, "tl": 64.0, "sl": -22.0, "tr": 26.0, "sr": -56.0, "ur": 62.0, "fr": 112.0, "ul": 70.0, "fl": 118.0, "wp": 200.0}, true)
-		return 32.0
+	if f.holds >= 0 and f.st < f.LIFT_DONE - 7:  # a shoulder under it, the weight on the thighs
+		p.merge({"lean": 34.0, "nod": -10.0, "tl": 80.0, "sl": -16.0, "tr": 18.0, "sr": -72.0, "ur": 44.0, "fr": 96.0, "ul": 56.0, "fl": 112.0, "wp": 200.0}, true)
+		return 24.0
 	_lift_arms(p, f)
 	return 28.0
 
@@ -406,7 +426,7 @@ func _hurl(p: Dictionary, f) -> void:
 		var u := smoothstep(0.0, 1.0, f.st / float(f.HURL_AT))
 		_lift_arms(p, f)
 		if f.holds >= 0:
-			_mix(p, {"lean": -26.0, "ur": 186.0, "fr": 206.0, "ul": 190.0, "fl": 212.0, "tr": -30.0, "sr": -62.0, "tl": 40.0, "sl": 14.0}, u)
+			_mix(p, {"lean": -22.0, "nod": -8.0, "ur": 178.0, "fr": 196.0, "ul": 184.0, "fl": 202.0, "tr": -34.0, "sr": -62.0, "tl": 44.0, "sl": 14.0}, u)
 		else:
 			_mix(p, {"lean": -24.0, "u" + side: -70.0, "f" + side: -130.0, "tr": -26.0, "sr": -58.0, "tl": 46.0, "sl": 20.0}, u)
 		return
@@ -475,7 +495,12 @@ func _strike(p: Dictionary, f) -> void:
 		var pal := Color("ffc83c")
 		glow = Color(pal, clampf(f.st / float(m.windup), 0.2, 1.0)) if f.st < m.windup + m.active else Color.TRANSPARENT
 	var pair: Array = BLOWS[kind]
-	if f.st < m.windup:
+	if kind == "bow" and f.st < m.windup:  # both hands out to the bow, then one draws the string
+		var u: float = f.st / float(m.windup)
+		_mix(p, pair[0].merged({"ur": 78.0, "fr": 88.0, "lean": 8.0}, true), smoothstep(0.0, 0.2, u))
+		_mix(p, pair[0], smoothstep(0.2, 0.8, u))
+		p.fr += sin(tick_at * 1.7) * 2.0 * smoothstep(0.75, 1.0, u)  # the strain of it
+	elif f.st < m.windup:
 		_mix(p, pair[0], ease(f.st / float(m.windup), 0.45))
 	elif f.st < m.windup + m.active:
 		_mix(p, pair[1], 1.0)
@@ -549,11 +574,14 @@ func _paint() -> void:
 		_cape(neck, root)
 	if look.has("outcast"):
 		_tails(neck, root)
+	var in_front: bool = look.has("gozo") and now.ul > -12.0  # his chest faces us, so both arms hang before it
 	_leg("l", root + Vector2(HIP * flip, 0), true)
-	if not look.get("shield", false) and not praying:
+	if not look.get("shield", false) and not praying and not in_front:
 		_arm("l", neck + _shoulder("l"), true)
 	_leg("r", root + Vector2(-HIP * flip, 0), false)
 	_torso(root, neck, up)
+	if in_front:
+		_arm("l", neck + _shoulder("l"), true)
 	_head(neck, up)
 	if look.get("shield", false) or praying:
 		_arm("l", neck + _shoulder("l"), true)

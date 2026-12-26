@@ -7,6 +7,7 @@ extends RefCounted
 const Shape := preload("res://scripts/shape.gd")
 const INK := Color("20141c")
 const FIRE := [Color("8a1220"), Color("e8401c"), Color("ff9a28"), Color("fff0b0")]
+const EDGE := Color("33415e")
 const FUR := Color("d8683c")
 const GOLD := Color("b88a3a")
 
@@ -34,38 +35,72 @@ static func cut(ci: CanvasItem, p: Vector2, v: Vector2, tilt: float, clock: floa
 	for i in 6:
 		var t := fposmod(clock * 0.09 + i * 0.618, 1.0)
 		var spark := p + up * (i - 2.5) * 14 - dir * t * 66
-		ci.draw_line(spark, spark - dir * 12, INK, 3)
-		ci.draw_line(spark, spark - dir * 8, Color("ff5145"), 1.5)
+		ci.draw_line(spark, spark - dir * 10, Color(1, 1, 1, 0.7 * (1.0 - t)), 1.5)
 	for i in 4:
 		var q := p - v * (i + 1) * 0.9
-		stroke(ci, q - up * (36 - i * 5), q + up * (36 - i * 5), 3.0, Color(1, 1, 1, 0.32 - i * 0.07), -14.0)
-	stroke(ci, p - up * 44, p + up * 44, 15.0, INK, -18.0)
-	stroke(ci, p - up * 41, p + up * 41, 10.0, Color("ff4a5a"), -18.0)
-	stroke(ci, p - up * 38, p + up * 38, 5.5, Color.WHITE, -18.0)
+		stroke(ci, q - up * (36 - i * 5), q + up * (36 - i * 5), 3.0, Color(1, 1, 1, 0.3 - i * 0.07), -14.0)
+	stroke(ci, p - up * 45, p + up * 45, 17.0, Color(EDGE, 0.34), -18.0)  # the air bent round it, seen through
+	stroke(ci, p - up * 42, p + up * 42, 11.0, Color(0.9, 0.95, 1.0, 0.36), -18.0)
+	stroke(ci, p - up * 39, p + up * 39, 4.0, Color(1, 1, 1, 0.95), -19.5)
 	for i in 4:
 		var y := (i - 1.5) * 19.0
-		ci.draw_line(p + up * y - dir * 20, p + up * y - dir * (52 + 26 * absf(sin(clock + i * 2.0))), Color(1, 1, 1, 0.5), 1.5)
+		ci.draw_line(p + up * y - dir * 20, p + up * y - dir * (52 + 26 * absf(sin(clock + i * 2.0))), Color(1, 1, 1, 0.4), 1.5)
 
 
 ## A line flying through the shrine. u 0..1: it shoots along itself and is gone.
 static func flying(ci: CanvasItem, p: Vector2, way: Vector2, u: float, c: Color) -> void:
 	var head := p + way * (smoothstep(0.0, 0.55, u) * 2.0 - 1.0)
 	var tail := p + way * (smoothstep(0.25, 1.0, u) * 2.0 - 1.0)
-	stroke(ci, tail, head, 9.0, Color(INK, 0.9))
+	stroke(ci, tail, head, 10.0, Color(EDGE, 0.4))
 	stroke(ci, tail, head, 4.5, c)
 
 
-## Fire gathered between the hands. u 0..1.
-static func charge(ci: CanvasItem, p: Vector2, u: float, clock: float) -> void:
-	for i in 14:
-		var k := fmod(clock * 0.035 + i * 0.618, 1.0)
-		var d := Vector2.from_angle(i * 2.4 + k * 2.0)
-		ci.draw_line(p + d * 78.0 * (1.0 - k), p + d * (78.0 * (1.0 - k) + 12.0), Color(FIRE[2], sin(k * PI) * u), 2.5)
+## A bow of fire: it flares up in the front hand, the other hand draws the string and an arrow takes shape on it. u 0..1.
+static func bow(ci: CanvasItem, p: Vector2, hand: Vector2, face: int, u: float, clock: float) -> void:
+	var lit := smoothstep(0.08, 0.3, u)
+	if lit <= 0.0:
+		return
+	var drawn := clampf((p.x - hand.x) * face / 40.0, 0.0, 1.0)
+	var tall := 46.0 * lit - drawn * 7.0
+	var limb := func(k: float) -> Vector2:  # -1 the lower tip, 1 the upper; the tips bend back as it is drawn
+		return p + Vector2(face * (7.0 * (1.0 - k * k) - k * k * (9.0 + drawn * 15.0) + 5.0 * sin(absf(k) * PI)), -k * tall)
+	var wood := PackedVector2Array()
+	for i in 17:
+		wood.append(limb.call(i / 8.0 - 1.0))
+	for i in 13:  # flames standing off its back
+		var k := i / 6.0 - 1.0
+		var wave := 0.6 + 0.4 * sin(clock * 0.8 + i * 2.1)
+		tongue(ci, limb.call(k), Vector2(face * 7.0, -12.0) * wave, 4.4 - absf(k) * 2.0, Color(FIRE[1], 0.75))
+	for q in [[9.0, INK], [6.0, FIRE[1]], [3.4, FIRE[2]], [1.4, FIRE[3]]]:
+		ci.draw_polyline(wood, q[1], q[0])
+	var nock := hand if drawn > 0.05 else p - Vector2(face * 6.0, 0)
+	ci.draw_polyline(PackedVector2Array([wood[0], nock, wood[16]]), Color(FIRE[3], 0.9 * lit), 1.6)
+	var ready := smoothstep(0.25, 0.85, u)
+	if ready > 0.0:
+		arrow(ci, p + Vector2(face * 20.0, 0), nock, 0.5 + 0.5 * ready, clock)
+		for i in 12:  # everything around is drawn into the head of it
+			var k := fmod(clock * 0.035 + i * 0.618, 1.0)
+			var d := Vector2.from_angle(i * 2.4 + k * 2.0)
+			var head := p + Vector2(face * 24.0, 0)
+			ci.draw_line(head + d * 64.0 * (1.0 - k), head + d * (64.0 * (1.0 - k) + 9.0), Color(FIRE[2], sin(k * PI) * ready), 2.2)
+	if u > 0.85:  # full draw
+		ci.draw_arc(p + Vector2(face * 24.0, 0), 16.0 + 5.0 * sin(clock * 0.9), 0, TAU, 20, Color(FIRE[3], 0.8), 2.0)
+
+
+## An arrow of fire from its nock to its head.
+static func arrow(ci: CanvasItem, head: Vector2, tail: Vector2, big: float, clock: float) -> void:
+	var way := (head - tail).normalized()
+	var n := way.orthogonal()
+	ci.draw_line(tail, head, INK, 7.0 * big)
+	ci.draw_line(tail, head, FIRE[1], 4.6 * big)
+	ci.draw_line(tail, head, FIRE[3], 2.0 * big)
 	for i in 4:
-		var r := (26.0 - i * 6.0) * (0.25 + 0.75 * u) * (1.0 + 0.14 * sin(clock * 0.9 + i))
-		tongue(ci, p + Vector2(0, r * 0.6), Vector2(sin(clock * 0.4 + i) * 4.0, -r * 2.0), r, FIRE[i])
-	ci.draw_arc(p, 42.0, -PI / 2, -PI / 2 + TAU * u, 40, INK, 7.0)
-	ci.draw_arc(p, 42.0, -PI / 2, -PI / 2 + TAU * u, 40, FIRE[3] if u > 0.85 and int(clock) / 3 % 2 == 0 else FIRE[2], 3.5)
+		var r := (13.0 - i * 3.0) * big * (1.0 + 0.14 * sin(clock * 0.9 + i))
+		_fill(ci, [head + way * r * 1.9, head + n * r * 0.8, head - way * r * (1.7 + 0.4 * sin(clock * 0.6 + i)), head - n * r * 0.8], FIRE[i], 0.0)
+	for s in [-1.0, 1.0]:  # feathers of flame
+		for i in 2:
+			var q := tail + way * (4.0 + i * 6.0)
+			ci.draw_line(q, q - way * 9.0 + n * s * 6.0, FIRE[2 - i], 2.4 * big)
 
 
 static func tongue(ci: CanvasItem, foot: Vector2, to: Vector2, r: float, c: Color) -> void:
@@ -75,7 +110,7 @@ static func tongue(ci: CanvasItem, foot: Vector2, to: Vector2, r: float, c: Colo
 		ci.draw_colored_polygon(PackedVector2Array([foot - n, foot + n, foot + to]), c)
 
 
-## The cone: tongues rolling outward, wider and darker the further they get. age 0..1 of its life.
+## The arrow goes and the cone opens behind it: tongues rolling outward, wider and darker the further they get. age 0..1 of its life.
 static func cone(ci: CanvasItem, p: Vector2, face: int, length: float, spread: float, age: float, clock: float) -> void:
 	var reach := length * smoothstep(0.0, 0.18, age)
 	var left := 1.0 - smoothstep(0.88, 1.0, age)
@@ -99,6 +134,14 @@ static func cone(ci: CanvasItem, p: Vector2, face: int, length: float, spread: f
 		var q := p + Vector2(face * reach * (0.2 + k), sin(i * 3.1) * reach * spread * k - k * k * 60.0)
 		ci.draw_rect(Rect2(q, Vector2(5, 5) * (1.0 - k)), Color(FIRE[3 - i % 2], left))
 	stroke(ci, p, p + Vector2(face * reach * 0.5, 0), 26.0, Color(FIRE[3], 0.8 * left))
+	if age < 0.3:  # the arrow leads, the fire opens behind it
+		var on := p + Vector2(face * (length + 60.0) * minf(1.0, age / 0.24), 0)
+		var fade := 1.0 - smoothstep(0.22, 0.3, age)
+		stroke(ci, p, on, 20.0 * fade, Color(FIRE[2], 0.8 * fade))
+		if fade > 0.3:
+			arrow(ci, on, on - Vector2(face * 52.0, 0), 1.7, clock)
+		for i in 2:
+			ci.draw_arc(p + Vector2(face * (20 + i * 26), 0), 12.0 + age * 190.0 - i * 6.0, -1.2 if face > 0 else PI - 1.2, 1.2 if face > 0 else PI + 1.2, 18, Color(FIRE[3], 0.8 * fade), 4.0 - i)
 
 
 static func beast(ci: CanvasItem, b: Dictionary, p: Vector2, tint: Color, clock: float) -> void:

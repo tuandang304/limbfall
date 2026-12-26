@@ -649,13 +649,18 @@ func _holding() -> void:
 			elif not steady:
 				let_go(d, false)
 			else:
-				var over_head: Vector2 = f.pos + Vector2(f.face * 4.0, -84.0)
-				if f.state == "lift":  # up past the chest, not in a straight line
-					var u := smoothstep(Fighter.LIFT_GRAB + 2, Fighter.LIFT_DONE, f.st)
-					over_head = Vector2(f.lift_at.x, f.pos.y).lerp(over_head, u) + Vector2(f.face * 10.0 * sin(u * PI), 0)
-				elif f.state == "hurl":
-					over_head += Vector2(-f.face * 14.0, 6.0) * smoothstep(0, Fighter.HURL_AT, f.st)
-				d.pos = over_head
+				var to: Vector2 = f.pos + Vector2(f.face * 6.0, -33.0)  # over the far shoulder
+				d.slung = 1.0
+				if f.state == "lift":  # drawn in close first, then up
+					var near := smoothstep(Fighter.LIFT_GRAB + 1, Fighter.LIFT_DONE - 8, f.st)
+					d.slung = smoothstep(Fighter.LIFT_GRAB + 4, Fighter.LIFT_DONE, f.st)
+					to = Vector2(lerpf(f.lift_at.x, to.x, near), lerpf(f.pos.y, to.y, d.slung))
+				elif f.state == "hurl":  # off the shoulder, back over the head, and round
+					var u := smoothstep(0, Fighter.HURL_AT - 3, f.st)
+					d.slung = 1.0 - u
+					to += Vector2(-f.face * 18.0, -24.0) * u + Vector2(f.face * 22.0, -4.0) * smoothstep(Fighter.HURL_AT - 4, Fighter.HURL_AT, f.st)
+				d.pos = to
+				d.face = -f.face  # face down over the back
 				d.vel = f.vel
 		if not f.item.is_empty() and not steady:
 			_drop(f.item, f.pos + Vector2(0, -50), Vector2(-f.face * 1.5, -4.0))
@@ -937,16 +942,14 @@ func _fields() -> void:
 				i.still = false
 
 
-## Held too long: it goes off in the hands.
+## Held too long: it goes off in the hands, as big as if it had been let go.
 func backfire(f) -> void:
 	var m: Dictionary = f.move
 	event("backfire", {"pos": f.pos + Vector2(f.face * 24, -46), "id": f.id})
-	for d in fighters:
-		if d.id != f.id and d.pos.distance_to(f.pos) < 130.0:
-			d.take_hit(m, "kp", 1 if d.pos.x >= f.pos.x else -1, 0.5, self)
-	for b in beasts.duplicate():
-		if b.owner != f.id and b.pos.distance_to(f.pos) < 130.0:
-			_hurt_beast(b, m.dmg * 0.5, 1 if b.pos.x >= f.pos.x else -1, m.kb)
+	spawn_shot(f)
+	var burst := _boom(shots.pop_back())
+	burst.hits = [f.id]  # its owner pays below
+	shots.append(burst)
 	for l in ["arm_l", "arm_r"]:
 		f.wounds[l] = minf(100.0, f.wounds[l] + 45.0)
 	f.wounds.torso = minf(100.0, f.wounds.torso + 20.0)

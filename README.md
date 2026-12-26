@@ -5,7 +5,7 @@
 
 **Hypothesis:** hurting and cutting off limbs makes a platform fighter more interesting than knockback alone, and fighters who mix one or two classes feel different enough to pick between.
 
-**Status:** in progress. Built and tested by machine; eighteenth build.
+**Status:** in progress. Built and tested by machine; nineteenth build.
 
 ## Run
 
@@ -111,5 +111,7 @@ Sixteenth build (2026-12-26), by machine only: the circles spread from their cas
 Seventeenth build (2026-12-26), by machine only: Gozo has a second outfit (black shirt, grey trousers, bare feet, pale blue eyes): K on the select screen, or click "Skin". Looks only. His halves lie face up, arms at his sides. Saku is now called Sukana. The armour upgrade no longer changes how anyone looks; its light, its numbers in the bar and "ABSORBED" stay.
 
 Eighteenth build (2026-12-26), by machine only: both of Gozo's outfits redrawn by Codex after four pictures from the owner: longer legs, broader shoulders, a smaller head, violet light on the jacket, wide hanging trousers. In the second outfit he heals with one hand in pale blue fire. Looks only.
+
+Nineteenth build (2026-12-26), by machine only: a lifted rival is slung over the shoulder, hangs limp, sways with the walk and kicks when mashing; the throw swings him overhead first. Gozo's far arm is drawn in front of his chest. The purple orb held too long bursts as big as a thrown one. Sylos's chains have no round ends. Sukana's cuts are clear and white; her held K is now a bow of fire (KILN ARROW, second light KILN COMET): 56 frames to draw instead of 48, cone 0.31 wide instead of 0.42.
 
 Measure it: `godot --path . -s tests/bench.gd`. A fight with sound as a video: as above, with `reel` in place of `demo`.

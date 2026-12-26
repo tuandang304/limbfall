@@ -16,6 +16,7 @@ const Shape := preload("res://scripts/shape.gd")
 const INK := Color("20141c")
 const HOT := [Color("ff5a28"), Color("ffc83c"), Color("fff6d8")]
 const COLD := [Color("3878e8"), Color("78d8ff"), Color("f4ffff")]
+const AIR := [Color("dfeaff50"), Color("f2f7ff80"), Color("ffffffe0")]  ## Sukana cuts with the air itself
 const MINT := [Color("48d8a0"), Color("98ffd0"), Color("ffffff")]
 
 var world
@@ -311,7 +312,7 @@ func tick() -> void:
 			if i == 0 and not r.caught.is_empty():
 				near = world.fighters[r.caught[clock % r.caught.size()]].pos + Vector2(sin(h) * 14.0, -40.0 + cos(h * 1.7) * 24.0)
 			var way := Vector2.from_angle(h * 2.39) * (70.0 + 70.0 * absf(sin(h * 0.7)))
-			fx.append({"kind": "cutline", "pos": near, "vel": Vector2.ZERO, "age": 0, "life": 11, "col": Color.WHITE if i < 2 else Color("ff6a70"), "way": way})
+			fx.append({"kind": "cutline", "pos": near, "vel": Vector2.ZERO, "age": 0, "life": 11, "col": Color.WHITE if i < 2 else Color("cfe0f4"), "way": way})
 	_follow()
 
 
@@ -463,8 +464,6 @@ func _react(e: Dictionary) -> void:
 			shake = 17.0
 			bend(e.pos, 0.6)
 			label(e.pos + Vector2(0, -80), "BACKFIRE!", Color("ff5a50"), 80)
-			for i in 3:
-				fx.append({"kind": "boom", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 22 + i * 9, "col": Color.WHITE, "r": 90.0 + i * 40, "pal": Orbs.PURPLE})
 		"clash":
 			shake = maxf(shake, 9.0)
 			bend(e.pos, 0.35, 20)
@@ -586,7 +585,9 @@ func _draw() -> void:
 	for p in fx:
 		if p.kind in BEHIND:
 			_effect(p)
-	for f in world.fighters:
+	var order: Array = world.fighters.duplicate()
+	order.sort_custom(func(d, c): return d.held_by >= 0 and c.held_by < 0)  # the carried lies behind the carrier's head
+	for f in order:
 		if not f.gone():
 			_fighter(f)
 	_cam()
@@ -597,7 +598,8 @@ func _draw() -> void:
 		if f.state == "attack" and f.move.has("cone"):
 			var from: Vector2 = at(f) + Vector2(f.face * 26, -46)
 			if f.st < f.move.windup:
-				Blades.charge(self, from + Vector2(f.face * 8, 0), f.st / float(f.move.windup), clock + a)
+				var grip: Dictionary = rigs[f.id].hands
+				Blades.bow(self, at(f) + grip.l + Vector2(f.face * 5, 0), at(f) + grip.r, f.face, f.st / float(f.move.windup), clock + a)
 			elif f.st < f.move.windup + f.move.active:
 				Blades.cone(self, from, f.face, f.move.cone.length, f.move.cone.spread, (f.st - f.move.windup) / float(f.move.active), clock + a)
 				shake = maxf(shake, 3.0)
@@ -607,7 +609,6 @@ func _draw() -> void:
 			var bound: Vector2 = at(world.fighters[f.leash.foe]) + Vector2(0, -40)
 			var hand: Vector2 = at(f) + rigs[f.id].hands.r
 			Chains.line(self, hand, bound, clock + a, 0.0, 3.0, 0.7)
-			Chains.cuff(self, bound, (bound - hand).normalized(), 1.0, 0.8)
 		if not f.stolen.is_empty() and not f.gone():
 			Chains.held(self, at(f), f.stolen_left, clock + a)
 		if f.charges > 0 and not f.gone():
@@ -669,7 +670,7 @@ func _light_up() -> void:
 	for l in world.lights:
 		_glow(l.pos + Vector2(0, -30), 100.0, Orbs.LIGHT[l.what][1], 0.5 + 0.1 * sin(clock * 0.1))
 	for s in world.shots:
-		var c: Color = {"blue": Orbs.BLUE[1], "red": Orbs.RED[1], "purple": Orbs.PURPLE[1], "cut": Color("ff5a6a"), "cross": Color("ff5a6a"), "xchain": Chains.SOUL[1], "siphon": Chains.SOUL[1], "snare": Chains.SOUL[1]}.get(s.kind, _palette(s.cls)[1])
+		var c: Color = {"blue": Orbs.BLUE[1], "red": Orbs.RED[1], "purple": Orbs.PURPLE[1], "cut": Color("2c3850"), "cross": Color("3c4a64"), "xchain": Chains.SOUL[1], "siphon": Chains.SOUL[1], "snare": Chains.SOUL[1]}.get(s.kind, _palette(s.cls)[1])
 		if s.kind in ["trap", "limb", "boom", "arrow"] or s.age < s.get("arm", 0):
 			continue
 		_glow(s.pos + s.vel * (a - 1.0), 60.0 + maxf(s.size.x, s.size.y) * 0.9, c, 0.6)
@@ -833,7 +834,7 @@ func _swing(f) -> void:
 			Chains.lash(self, at(f) + rigs[f.id].hands["r" if i == 0 and not f.lost.arm_r or f.lost.arm_l else "l"], b, dir, f.move.angle, (f.st - f.move.windup) / float(f.move.active), clock + a)
 			continue
 		var u: float = (f.st - f.move.windup) / float(f.move.active)
-		var pal: Array = Chains.SOUL if f.move.has("seek") else _palette(f.move.cls)
+		var pal: Array = Chains.SOUL if f.move.has("seek") else AIR if f.who == "saku" else _palette(f.move.cls)
 		var big := 1.0 if not f.move_id in ["throw"] else 0.6
 		for ring in 3:
 			var inner := 0.55 + ring * 0.1 + u * 0.15
@@ -856,7 +857,7 @@ func _swing(f) -> void:
 						from = Vector2(b.get_center().x, b.position.y)
 						reach = Vector2(b.size.x * 0.6, b.size.y)
 					pts.append(from + v * reach * big)
-			_poly(pts, Color(pal[ring], 0.92 - u * 0.4))
+			_poly(pts, Color(pal[ring], (0.92 - u * 0.4) * pal[ring].a))
 
 
 func _poly(pts: PackedVector2Array, c: Color) -> void:
@@ -906,7 +907,6 @@ func _shot(s: Dictionary) -> void:
 		"siphon", "snare":
 			var hand: Vector2 = at(world.fighters[s.owner]) + rigs[s.owner].hands["l" if s.kind == "siphon" and not world.fighters[s.owner].lost.arm_l else "r"]
 			Chains.line(self, hand, p, clock + a, 0.0, 6.0, 1.0 if s.kind == "siphon" else 0.25)
-			Chains.cuff(self, p, Vector2(dir, 0), 0.0, 1.0 if s.kind == "siphon" else 0.3)
 		"cut": Blades.cut(self, p, s.vel, 0.35 * dir * (1 if int(s.n) % 2 else -1), clock + a)
 		"cross":
 			Blades.cut(self, p, s.vel, 0.75, clock + a)

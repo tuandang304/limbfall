@@ -413,6 +413,11 @@ func _orbs() -> void:
 	w = _gozo(2, 500.0)
 	play(w, 160, {"k": true, "k_held": true})
 	check(w.shots.is_empty() and w.fighters[0].damage > 0.0 and w.fighters[0].wounds.arm_r > 40.0, "held too long it goes off in Gozo's hands")
+	for gap in [170.0, 330.0]:  # as big as when it is let go, and no bigger
+		w = _gozo(2, gap)
+		w.fighters[1].armor = 0
+		play(w, 122, {"k": true, "k_held": true})
+		check((w.fighters[1].damage >= t.fighters.gozo.own.kp.boom.dmg) == (gap < 200.0), "a backfire at %.0f px does %.0f" % [gap, w.fighters[1].damage])
 	w = _gozo(2)
 	w.fighters[0].lost.arm_l = true
 	play(w, 60, {"k": true, "k_held": true})
@@ -1163,7 +1168,18 @@ func _lifting() -> void:
 	d.wounds.leg_l = 90.0
 	d.wounds.leg_r = 90.0
 	play(w, 32, {"grab": true})
-	check(d.state == "held" and d.pos.y < f.pos.y - 50, "a rival with two broken legs is lifted overhead")
+	check(d.state == "held" and d.pos.y < f.pos.y - 25 and absf(d.pos.x - f.pos.x) < 10.0 and d.slung == 1.0, "a rival with two broken legs is slung over the shoulder")
+	play(w, 20, {"x": -1})
+	check(f.face == -1 and d.face == 1 and absf(d.pos.x - f.pos.x) < 10.0, "and turns with whoever carries him")
+	play(w, 6, {"x": 1})
+	play(w, f.HURL_AT - 2, {"grab": true, "x": 1})
+	check(d.state == "held" and d.pos.y < f.pos.y - 50 and d.slung == 0.0, "a throw first swings him overhead, at %.0f" % (d.pos.y - f.pos.y))
+	w = duel()
+	f = w.fighters[0]
+	d = w.fighters[1]
+	d.wounds.leg_l = 90.0
+	d.wounds.leg_r = 90.0
+	play(w, 32, {"grab": true})
 	f.pos.x = t.stage.half_width - 40
 	play(w, 60, {"grab": true, "x": 1})
 	check(d.held_by == -1 and f.holds == -1 and d.pos.x > t.stage.half_width, "and thrown off the stage, at %s" % d.pos)
