@@ -85,7 +85,7 @@ func _process(_delta: float) -> void:
 			f.stolen.get("name"), f.stolen.get("cls"), ceili(f.stolen_left / 60.0),
 			f.cool.get("super", 0) == 0, f.wounds.duplicate(), lost])
 		_refresh(i + 2, [owner, lost, f.might, f.pair_called, f.cool.get("lf"), f.brands, f.can_pin(w), f.again > 0, f.stolen.is_empty(),
-			f.mend_cd, f.cool.get("k"), f.cool.get("ku"), f.cool.get("kf"), f.cool.get("kd"), f.cool.get("kp"), int(f.umbra) if f.shady() or f.vigorous() else 0, f.phantom.is_empty(), f.phantom_called, f.cool.get("kr"), f.recruit.get("kind"), f.recruit.get("price")])
+			f.mend_cd, f.cool.get("k"), f.cool.get("ku"), f.cool.get("kf"), f.cool.get("kd"), f.cool.get("kp"), int(f.umbra) if f.shady() or f.vigorous() else 0, f.phantom.is_empty(), f.phantom_called, f.cool.get("lf"), f.cool.get("ld"), f.loan.get("name"), ceili(f.loan.get("left", 0) / 60.0), f.phantom.get("act", "") in ["run", "claw", "strike"], f.recruit.get("kind"), f.recruit.get("price")])
 
 
 func _refresh(slot: int, state: Array) -> void:
@@ -323,6 +323,12 @@ func _plate(ci: Node2D, side: int) -> void:
 		var copy := "PRESS L   %s   %ds" % [f.stolen.name, ceili(f.stolen_left / 60.0)]
 		Text.put(ci, copy, slot.position + Vector2(32, 5), 13, Color.WHITE, 0.0, true)
 		y += 30
+	if not f.loan.is_empty():
+		var slot := Rect2(x + (168 if right else 0), y, 262, 26)
+		ci.draw_rect(slot, BASE)
+		Gear.icon(ci, f.loan.cls, slot.position + Vector2(16, 13), 9, Color("c4ccff"))
+		Text.put(ci, "K MOVES OF %s   %ds" % [f.loan.name.to_upper(), ceili(f.loan.left / 60.0)], slot.position + Vector2(32, 5), 13, Color.WHITE, 0.0, true)
+		y += 30
 	var px := x + 430 if right else x
 	for key in said:
 		var s: String = key + (" x2" if said[key] == 2 else "")
@@ -350,15 +356,20 @@ func _cooling(ci: Node2D, side: int) -> void:
 		if k[1] == "ku" and f.again > 0 and f.cfg.moves.ku.has("again") and f.can_use(f.cfg.moves.ku.again):
 			all.append(["W+K", 0, 1.0, Color("38c8a0"), true, "AGAIN"])
 			continue
-		if not f.phantom.is_empty() and k[1] == "k":  # his K is the beam now
-			k = ["BEAM", "kr"]
-			wait = f.cfg.moves.kr.cooldown
+		if f.cfg.moves[k[1]].has("phantom") and not f.phantom.is_empty():  # called already: the key is the claw's
+			continue
+		if f.cfg.moves[k[1]].has("sic"):
+			k = ["WASD+L", "lf"]
 		if f.vigorous() and f.can_use(k[1]) and f.cool.get(k[1], 0) == 0 and f.price(k[1]) > f.umbra:
 			all.append([k[0], 0, 1.0, Color("3a3f5c"), true, "NEEDS %d" % f.price(k[1])])
 			continue
 		all.append([k[0], f.cool.get(k[1], 0), maxf(wait, 1.0), Color("6f8cff"), f.can_use(k[1])])
 		if f.cfg.moves[k[1]].has("phantom") and f.phantom_called:
 			all[-1].append("LOST")
+		if f.cfg.moves[k[1]].has("borrow") and f.might > 0:
+			all[-1].append("EMPTY")
+		if (f.cfg.moves[k[1]].has("sic") or f.cfg.moves[k[1]].has("order")) and f.might > 0 and f.phantom.is_empty():
+			all[-1].append("NO PHANTOM")
 		if k[1] == "ld" and f.pair_called:
 			all[-1].append("USED")
 		if k[1] == "kp" and f.brands == 3 and f.can_use("kp"):
@@ -566,9 +577,7 @@ func _moves(f, r: Rect2) -> void:
 		rows.insert(rows.find(["W+K", "ku"]) + 1, ["W+K AGAIN", f.cfg.moves.ku.again])
 	if f.cfg.moves.has("ld"):
 		rows.append(["S+L", "ld"])
-		rows.append(["A/D+L", "lf"])
-	if f.cfg.moves.k.has("phantom"):
-		rows.insert(rows.find(["K", "k"]) + 1, ["K AGAIN", f.cfg.moves.k.phantom.turns])
+		rows.append(["WASD+L" if f.cfg.moves.lf.has("sic") else "A/D+L", "lf"])
 	if f.me.has("passive"):
 		rows.push_front(["S+J, FULL", f.me.passive.finisher])
 		rows.push_front(["J, MARKED", f.me.passive.move])
@@ -596,6 +605,10 @@ func _moves(f, r: Rect2) -> void:
 			info = "root both sides, gain rend"
 		elif m.has("phantom"):
 			info = "once a life: %d life, fights beside him" % m.phantom.hp
+		elif m.has("borrow"):
+			info = "the rival's K moves, once the Phantom bites"
+		elif m.has("sic"):
+			info = "claws that way; close by, bites and copies K"
 		elif m.has("order"):
 			info = "the Phantom fires, throws far"
 		elif m.has("after"):

@@ -256,7 +256,7 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 		return true
 	if f.meter >= 100.0 and not (takes and not f.stolen.is_empty()) and not world.realms.any(func(r): return r.owner == f.id) and dist < (330 if takes or f.cfg.moves.super.has("realm") else 420 if f.cfg.moves.super.has("night") and world_nights == 0 else 170) and absf(gap.y) < 60 and smart and f.can_use("super"):
 		holding = 0
-		_press("l", 0 if f.me.has("kiln") else side, false, false)
+		_press("l", 0 if f.me.has("kiln") or f.vigorous() else side, false, false)
 		return true
 	if smart and f.might > 0 and absf(gap.y) < 52:
 		if f.me.has("kiln"):
@@ -358,17 +358,30 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 		var hurt := 0.0
 		for l in f.LIMBS:
 			hurt += 0.0 if f.lost[l] else f.wounds[l]
-		if f.ready("kd") and hurt > 130.0 and dist > 140 and rng.randf() < 0.1 + d.smart * 0.3:
+		if f.loan.is_empty() and f.ready("kd") and hurt > 130.0 and dist > 140 and rng.randf() < 0.1 + d.smart * 0.3:
 			_press("k", 0, false, true)
 			return true
 		if not f.phantom.is_empty():
-			if f.ready("kr") and even and dist > 90 and dist < 430 and rng.randf() < 0.15 + d.smart * 0.35:
-				f.face = side
-				_press("k", 0, false, false)
+			var off: Vector2 = f.pos + gap - f.phantom.pos
+			var close: bool = off.length() < f.phantom.row.hug.near - 12.0
+			if f.ready("lf") and (close and f.phantom.hug_cd == 0 and f.loan.is_empty() or not close and off.length() < 220.0) and rng.randf() < 0.15 + d.smart * 0.35:
+				var tall: bool = absf(off.y) > absf(off.x) * 0.5
+				_press("l", 1 if off.x >= 0.0 else -1, tall and off.y < 0.0, tall and off.y > 0.0)
 				return true
-		elif f.ready("k") and dist > 120 and rng.randf() < 0.2 + d.smart * 0.3:
+			if f.ready("kp") and even and dist > 90 and dist < 430 and rng.randf() < 0.15 + d.smart * 0.35:
+				f.face = side
+				holding = 24
+				_press("l", 0, false, false)
+				return true
+		elif f.ready("ld") and dist > 120 and rng.randf() < 0.2 + d.smart * 0.3:
+			_press("l", 0, false, true)
+			return true
+		if f.ready("k") and even and dist > 40 and dist < f.cfg.moves.k.get("reach", 230) and rng.randf() < 0.25 + d.smart * 0.4:
 			f.face = side
 			_press("k", 0, false, false)
+			return true
+		if not f.loan.is_empty() and f.ready("kd") and dist < 130 and rng.randf() < 0.1 + d.smart * 0.2:
+			_press("k", 0, false, true)
 			return true
 		if f.ready("kf") and even and dist > 60 and dist < 190 and rng.randf() < 0.2 + d.smart * 0.4:
 			_press("k", side, false, false)

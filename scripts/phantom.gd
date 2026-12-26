@@ -22,6 +22,12 @@ static func draw(ci: CanvasItem, b: Dictionary, p: Vector2, clock: float) -> voi
 	if b.act in ["claw", "strike"]:
 		var u: float = b.st / float(b.row.windup)
 		reach = -u if u < 0.7 else clampf((u - 0.7) * 5.0 - 0.7, -0.7, 1.0) if u < 1.6 else maxf(0.0, 1.0 - (u - 1.6) * 2.0)
+	elif b.act == "rake":
+		reach = -0.7 if b.st < b.sic.windup else 1.0 if b.st < b.sic.windup + b.sic.frames + 4 else 0.3
+	elif b.act == "grasp":
+		reach = -0.6 if b.st < b.row.hug.windup - 3 else 0.9
+	elif b.act == "hug":
+		reach = 0.55
 	var gather := clampf(b.st / float(b.order.charge), 0.0, 1.0) if b.act == "charge" else 0.0
 
 	# the tail winds down and curls away behind
@@ -37,7 +43,7 @@ static func draw(ci: CanvasItem, b: Dictionary, p: Vector2, clock: float) -> voi
 	for i in range(2, 15, 3):
 		ci.draw_line(tail[i] + Vector2(-3, 0), tail[i + 1] + Vector2(-1, 0), Color("56536c"), 1.6)
 
-	_arm(ci, at, Vector2(-11, -80), reach * 0.5, gather, hit.lerp(SHADE, 0.7), clock + 40.0)
+	_arm(ci, at, Vector2(-11, -80), reach * (1.0 if b.act in ["rake", "grasp", "hug"] else 0.5), gather, hit.lerp(SHADE, 0.7), clock + 40.0)
 	# knotted loops of hair over the back
 	for q in [[-15, -92, 8.0], [-19, -103, 7.0], [-9, -110, 9.0], [-4, -99, 9.0], [3, -115, 7.0], [-13, -84, 6.0]]:
 		var m: Vector2 = at.call(q[0] + sin(clock * 0.05 + q[1]) * 1.0, q[1])
@@ -53,7 +59,7 @@ static func draw(ci: CanvasItem, b: Dictionary, p: Vector2, clock: float) -> voi
 	_arm(ci, at, Vector2(5, -77), reach, gather, hit, clock)
 	# the head hangs forward: a ridged dome with no eyes, then only mouth
 	var face := func(x: float, y: float) -> Vector2: return at.call(x + 6.0, y + 2.0)
-	var gape := 9.0 + maxf(absf(reach), gather) * 6.0 + sin(clock * 0.05) * 0.8
+	var gape := (3.0 if b.act == "hug" and b.st > b.row.hug.at - 7 else 9.0) + maxf(absf(reach), gather) * 6.0 + sin(clock * 0.05) * 0.8
 	_fill(ci, [face.call(3, -88), face.call(22, -90), face.call(24, -78 + gape), face.call(16, -70 + gape), face.call(7, -73 + gape)], Color("4a1420"))
 	for i in 6:
 		var x := 6.0 + i * 3.2

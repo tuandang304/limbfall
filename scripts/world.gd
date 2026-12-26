@@ -54,7 +54,7 @@ func step(inputs: Array) -> void:
 	frame += 1
 	for f in fighters:
 		f.drum = maxi(0, f.drum - 1)
-		f.recruit = Army.recruit(self, f) if f.shady() else {}
+		f.recruit = Army.recruit(self, f)
 	for i in fighters.size():
 		fighters[i].step(inputs[i], self)
 	_holding()
@@ -190,7 +190,7 @@ func call_beasts(f) -> void:
 
 # ---- Yunta's phantom -------------------------------------------------------
 func call_phantom(f) -> void:
-	var row: Dictionary = f.cfg.moves.k.phantom
+	var row: Dictionary = f.cfg.moves.ld.phantom
 	shot_count += 1
 	f.phantom = {"n": shot_count, "owner": f.id, "kind": "phantom", "pos": _behind(f), "vel": Vector2.ZERO, "face": f.face, "hp": float(row.hp), "full": float(row.hp), "row": row,
 		"age": 0, "cd": 40, "act": "rise", "st": 0, "flash": 0, "seen": {}, "turn": 0, "wheel": 0.0, "hug_cd": 0, "grounded": false}
@@ -211,6 +211,21 @@ func order_beam(f) -> void:
 	event("gather", {"pos": f.phantom.pos, "id": f.id})
 
 
+## Sent the way he points: it rushes there with its claws out. A rival right beside it is seized instead.
+func sic(f) -> void:
+	var b: Dictionary = f.phantom
+	if b.is_empty():
+		return
+	var foe = rival(f.id, b.pos)
+	var seize: bool = foe != null and b.hug_cd == 0 and foe.pos.distance_to(b.pos) < b.row.hug.near and not _parted(b.pos + Vector2(0, -40), foe)
+	b.merge({"act": "grasp" if seize else "rake", "st": 0, "way": f.cast_way(), "sic": f.move.sic, "bit": false}, true)
+	if seize:
+		b.face = 1 if foe.pos.x >= b.pos.x else -1
+		b.hug_cd = int(b.row.hug.miss)
+	elif b.way.x != 0.0:
+		b.face = 1 if b.way.x > 0.0 else -1
+
+
 func _split_by_wall(b: Dictionary, f) -> bool:
 	return realms.any(func(it): return it.side.has(f.id) and it.side.has(-b.n) and it.side[f.id] != it.side[-b.n])
 
@@ -222,6 +237,9 @@ func _step_phantom(b: Dictionary, f) -> void:
 		event("phantom", {"pos": b.pos, "id": f.id})
 		b.pos = _behind(f)
 		b.vel = Vector2.ZERO
+		if b.act in ["hug", "grasp", "rake"]:
+			_loosen(b)
+			b.act = "run"
 		for it in realms:
 			it.side.erase(-b.n)
 		event("phantom", {"pos": b.pos, "id": f.id})
@@ -236,17 +254,58 @@ func _step_phantom(b: Dictionary, f) -> void:
 			goal = Vector2(b.pos.x, goal.y)
 			if b.st == int(b.order.charge):
 				var m: Dictionary = b.order.beam
-				_shoot(f, m.shot, 0.0, b.pos + Vector2(b.face * m.shot.x, m.shot.y), 1.0, 1.0, {"move": m, "id": "kr", "face": b.face, "born": b.pos + Vector2(0, -40)})
+				_shoot(f, m.shot, 0.0, b.pos + Vector2(b.face * m.shot.x, m.shot.y), 1.0, 1.0, {"move": m, "id": "kp", "face": b.face, "born": b.pos + Vector2(0, -40)})
 			elif b.st > b.order.charge + b.order.beam.shot.life:
+				b.act = "run"
+		"rake":
+			goal = b.pos
+			if b.st > b.sic.windup and b.st <= b.sic.windup + b.sic.frames:
+				b.vel = b.way * b.sic.speed
+				b.pos += b.vel
+				if absf(b.pos.x) < t.stage.half_width:
+					b.pos.y = minf(b.pos.y, -4.0)
+				if not b.bit and foe != null and not _parted(b.pos + Vector2(0, -40), foe) and Rect2(b.pos + Vector2(-46, -100), Vector2(92, 104)).intersects(foe.hurtbox()):
+					b.bit = true
+					_claw(b, f, foe, b.sic.claw)
+				return
+			if b.st > b.sic.windup + b.sic.frames + 10:
+				b.act = "run"
+				b.cd = maxi(b.cd, 60)
+		"grasp":  # arms wide, then shut. No block helps; a jump, a roll or a dash does
+			if foe != null and b.st < row.hug.windup:
+				goal = foe.pos + Vector2(-b.face * 30.0, -6.0)
+			if b.st == int(row.hug.windup) and foe != null and foe.invuln == 0 and foe.state in ["free", "squat", "attack", "block", "hitstun", "daze", "stumble", "mend"] \
+					and not _parted(b.pos + Vector2(0, -40), foe) and Rect2(b.pos + Vector2(-14 if b.face > 0 else -62, -84), Vector2(76, 90)).intersects(foe.hurtbox()):
+				foe.set_state("held")
+				foe.hug = b
+				foe.struggle = 0
+				foe.grounded = false
+				foe.face = -b.face
+				b.act = "hug"
+				b.st = 0
+				b.hug_cd = int(row.hug.every)
+				event("hug", {"pos": foe.pos, "id": foe.id})
+			elif b.st > row.hug.windup + 18:
+				b.act = "run"
+		"hug":
+			goal = b.pos
+			if foe == null or foe.hug.get("n", -1) != b.n:  # knocked out of its arms
+				b.act = "run"
+			elif b.st == int(row.hug.at):  # the teeth go in, and what he can do comes out
+				b.act = "run"
+				foe.set_state("daze")
+				foe.stun = 10
+				f.borrow(foe, int(row.hug.keep), self)
+				_claw(b, f, foe, row.hug.bite)
+			else:
+				foe.pos = b.pos + Vector2(b.face * 27.0, -2.0)
+				foe.vel = Vector2.ZERO
+		"reel":  # they broke out
+			if b.st > 26:
 				b.act = "run"
 		"claw", "strike":  # strike: the blow after his own, dealt by _step_late
 			if b.act == "claw" and b.st == int(row.windup) and near and Rect2(b.pos + Vector2(-10 if b.face > 0 else 10 - row.reach, -84), Vector2(row.reach, 84)).intersects(foe.hurtbox()):
-				var m: Dictionary = row.claw.merged({"shot": {}, "needs": "none", "cls": "mage", "quiet": true})
-				var res: String = foe.take_hit(m, "phantom", b.face, f.power(), self)
-				if res == "parry":
-					_hurt_beast(b, 4.0, -b.face)
-				elif res != "none":
-					_landed(f, foe, m, f.power(), res)
+				_claw(b, f, foe, row.claw)
 			if b.st > row.windup + 14:
 				b.act = "run"
 				b.cd = maxi(b.cd, int(row.every))
@@ -259,8 +318,18 @@ func _step_phantom(b: Dictionary, f) -> void:
 				if b.cd == 0 and absf(off.x) < row.reach - 8.0 and absf(off.y) < 50.0:
 					b.act = "claw"
 					b.st = 0
-	b.vel = b.vel.lerp((goal - b.pos).limit_length(row.speed), 0.2)
+	b.vel = b.vel.lerp((goal - b.pos).limit_length(row.hug.speed if b.act == "grasp" else row.speed), 0.2)
 	b.pos += b.vel
+
+
+## A blow of the Phantom's own.
+func _claw(b: Dictionary, f, foe, row: Dictionary) -> void:
+	var m: Dictionary = row.merged({"shot": {}, "needs": "none", "cls": "mage", "quiet": true})
+	var res: String = foe.take_hit(m, "phantom", b.face, f.power(), self)
+	if res == "parry":
+		_hurt_beast(b, 4.0, -b.face)
+	elif res != "none":
+		_landed(f, foe, m, f.power(), res)
 
 
 func _beast_box(b: Dictionary) -> Rect2:
@@ -1033,7 +1102,7 @@ func exchange(f) -> void:
 			best = b
 	if not best.is_empty() and f.umbra >= r.cost:
 		f.umbra -= r.cost
-		f.veil = int(r.veil)
+		f.veil = int(r.veil) if f.me.has("stealth") else 0
 		f.pos = best.pos
 		best.pos = from
 		best.vel = Vector2.ZERO
@@ -1467,7 +1536,7 @@ func _landed(a, d, m: Dictionary, power: float, res: String) -> void:
 				a.phantom.merge({"act": "strike", "st": 0, "face": 1 if d.pos.x >= a.phantom.pos.x else -1}, true)
 				_later(a, d, m, a.phantom.row.row, int(a.phantom.row.at), "phantom")
 		if m.has("mute") and not d.gone():  # the way back to the stage stays open, as with any cooldown
-			for key in ["k", "kr", "kf", "ku", "kd", "kp", "lf", "ld"]:
+			for key in ["k", "kf", "ku", "kd", "kp", "lf", "ld"]:
 				if d.cfg.moves.has(key):
 					d.cool[key] = maxi(d.cool.get(key, 0), int(m.mute))
 			d.again = 0

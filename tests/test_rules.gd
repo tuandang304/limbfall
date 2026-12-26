@@ -91,6 +91,7 @@ func _init() -> void:
 		_tojill()
 		_yunta()
 		_phantom()
+		_borrowed()
 		_taking()
 		_practice()
 		t.global.stray = stray
@@ -335,9 +336,9 @@ func _upgrades() -> void:
 		w = World.new(t, [who, "warrior"])
 		w.fighters[0].gain("might")
 		w.fighters[1].pos.x = w.fighters[0].pos.x + (70 if who == "tojill" else 130)  # his is a short thrust
+		if who == "yunta":  # his K has to be copied first
+			w.fighters[0].borrow(World.new(t, ["mage", "mage"]).fighters[0], 900, w)
 		play(w, 90, {"k": true})
-		if who == "yunta":  # his K calls the Phantom, the second one is the beam
-			play(w, 90, {"k": true})
 		check(w.fighters[1].damage > 0.0, who + "'s K lands")
 
 
@@ -782,9 +783,9 @@ func _phantom() -> void:
 	var w = _versus("yunta", "warrior", 1, 1, 60.0)
 	var f = w.fighters[0]
 	var d = w.fighters[1]
-	var row: Dictionary = f.cfg.moves.k.phantom
-	play(w, 32, {"k": true})
-	check(w.beasts.size() == 1 and f.phantom.hp == row.hp and f.umbra < 130.0, "K calls the Phantom")
+	var row: Dictionary = f.cfg.moves.ld.phantom
+	play(w, 32, {"l": true, "down": true})
+	check(w.beasts.size() == 1 and f.phantom.hp == row.hp and f.umbra < 130.0, "S+L calls the Phantom")
 	f.phantom.cd = 9999
 	play(w, 26, {"j": true})
 	check(d.damage == f.cfg.moves.j1.dmg + row.row.dmg, "it strikes after his J: %.1f" % d.damage)
@@ -799,7 +800,7 @@ func _phantom() -> void:
 	w = _versus("yunta", "warrior", 1, 1, 900.0)
 	f = w.fighters[0]
 	d = w.fighters[1]
-	play(w, 32, {"k": true})
+	play(w, 32, {"l": true, "down": true})
 	play(w, 1500)
 	check(not f.phantom.is_empty(), "it stays for good")
 	f.pos.x += 500.0
@@ -812,9 +813,10 @@ func _phantom() -> void:
 	play(w, 90)
 	before = d.damage
 	f.phantom.cd = 9999
-	play(w, 80, {"k": true})
-	check(d.damage - before > 15.0 and not f.phantom.is_empty() and f.cool.kr > 300, "K again: the Phantom fires, and stays: %.1f" % (d.damage - before))
-	play(w, 2, {"k": true})
+	hold_l(w, 24)
+	play(w, 70)
+	check(d.damage - before > 15.0 and not f.phantom.is_empty() and f.cool.kp > 300, "L held: the Phantom fires, and stays: %.1f" % (d.damage - before))
+	hold_l(w, 24)
 	check(f.state == "free", "the beam has to rest")
 	f.umbra = 100.0
 	w._hurt_beast(f.phantom, 9999.0, 1)
@@ -823,24 +825,127 @@ func _phantom() -> void:
 	check(f.state == "free", "only for a moment")
 	f.cool.clear()
 	f.umbra = 150.0
-	play(w, 20, {"k": true})
-	check(f.state == "free" and w.beasts.is_empty() and not f.can_use("k"), "never again in this life")
+	play(w, 20, {"l": true, "down": true})
+	check(f.state == "free" and w.beasts.is_empty() and not f.can_use("ld"), "never again in this life")
 	w.lose_life(f, "fall")
 	play(w, 200)
 	f.gain("might")
-	check(f.can_use("k"), "a new life may call again")
-	play(w, 32, {"k": true})
+	check(f.can_use("ld"), "a new life may call again")
+	play(w, 32, {"l": true, "down": true})
 	check(w.beasts.size() == 1, "and does")
 	w.lose_life(f, "fall")
 	check(w.beasts.is_empty() and f.phantom.is_empty(), "it dies with him")
 	w = _versus("yunta", "warrior", 1, 1, 60.0)
-	play(w, 32, {"k": true})
+	play(w, 32, {"l": true, "down": true})
 	w.fighters[0].phantom.cd = 9999
 	w.fighters[0].phantom.pos = w.fighters[1].pos + Vector2(-30, 0)
 	w.fighters[0].pos.x -= 60.0
 	before = w.fighters[0].phantom.hp
 	play(w, 14, {}, {"j": true, "x": -1})
 	check(w.fighters[0].phantom.hp < before, "a rival can beat it down")
+
+
+## L kept down for n frames, then let go.
+func hold_l(w, n: int) -> void:
+	for i in n:
+		play(w, 1, {"l": i == 0, "l_held": true})
+
+
+func _haunted(foe := "warrior", gap := 200.0):
+	var w = _versus("yunta", foe, 1, 1, gap)
+	w.call_phantom(w.fighters[0])
+	play(w, 26)
+	w.fighters[0].phantom.cd = 9999
+	return w
+
+
+## WASD+L: claws that way, or a bite that brings back the rival's K.
+func _borrowed() -> void:
+	var w = _haunted("warrior", 300.0)
+	var f = w.fighters[0]
+	var d = w.fighters[1]
+	check(not f.can_use("k") and f.cfg.moves.k.has("borrow"), "K is empty until something is copied")
+	for way in [{"x": 1}, {"x": -1}, {"up": true}]:
+		f.cool.clear()
+		f.phantom.pos = f.pos
+		f.phantom.hug_cd = 999
+		var from: Vector2 = f.phantom.pos
+		play(w, 24, way.merged({"l": true}))
+		var gone: Vector2 = f.phantom.pos - from
+		check(gone.x * way.get("x", 0) > 90.0 if way.has("x") else gone.y < -90.0, "it goes where he points: %s %s" % [way, gone])
+		f.set_state("free")
+		play(w, 20)
+	check(w.realms.is_empty(), "and it is not the super")
+	w = _haunted("warrior", 200.0)
+	f = w.fighters[0]
+	d = w.fighters[1]
+	play(w, 30, {"l": true, "x": 1})
+	check(is_equal_approx(d.damage, f.cfg.moves.lf.sic.claw.dmg) and f.loan.is_empty(), "far away it claws: %.1f" % d.damage)
+	for foe in ["gozo", "saku", "tojill", "sylos", "jino", "warrior", "mage", "archer"]:
+		w = _haunted(foe, 60.0)
+		f = w.fighters[0]
+		d = w.fighters[1]
+		f.phantom.pos = d.pos + Vector2(-40, -10)
+		f.phantom.hug_cd = 0
+		f.cool.kd = 700
+		var own: String = f.cfg.moves.kd.name
+		play(w, 22, {"l": true, "x": 1})
+		check(d.state == "held" and d.hug == f.phantom, foe + " is seized: " + d.state)
+		play(w, 24)
+		check(not f.loan.is_empty() and d.state != "held" and d.damage > 0.0, foe + " is bitten")
+		for m in ["k", "kf", "ku", "kd"]:
+			check(f.cfg.moves[m].name == d.me.get("own", {}).get(m, d.cfg.moves[m]).name, "%s's %s" % [foe, m])
+		check(d.can_use("k"), "the rival keeps it")
+		for keys in [{}, {"x": 1}, {"up": true}, {"down": true}]:  # each one goes off
+			f.set_state("free")
+			f.cool.clear()
+			f.used_up = false
+			f.used_side = false
+			f.umbra = 150.0
+			play(w, 1, keys.merged({"k": true}))
+			check(f.state == "attack" and f.move_id.begins_with("k") and f.move_id != "kp", "%s %s: %s" % [foe, keys, f.move_id])
+			play(w, 50)
+			play(w, 30, keys.merged({"k": true}))
+		f.loan.left = 1
+		f.set_state("free")
+		f.cool.clear()
+		play(w, 3)
+		check(f.loan.is_empty() and f.cfg.moves.kd.name == own and not f.can_use("k") and f.cool.kd > 300, "%s: it fades, and his own moves come back, still resting" % foe)
+		play(w, 200, {"j": true})
+	# what belongs together comes together: blue, pinned, then red into it
+	w = _versus("yunta", "gozo", 1, 1, 500.0)
+	f = w.fighters[0]
+	f.borrow(w.fighters[1], 900, w)
+	play(w, 16, {"k": true})
+	play(w, 1, {"k": true})
+	check(w.anchor(f.id).get("vel", Vector2.ONE) == Vector2.ZERO, "K again pins the blue orb")
+	play(w, 20)
+	w.events.clear()
+	play(w, 40, {"k": true, "x": 1})
+	check(w.events.any(func(e): return e.kind == "boom" and e.purple), "red into blue is purple")
+	# a copied move in progress ends as it began
+	w = _versus("yunta", "tojill", 1, 1, 60.0)
+	f = w.fighters[0]
+	f.borrow(w.fighters[1], 6, w)
+	play(w, 10, {"k": true})
+	check(f.move.name == "NULL FANG" and f.state == "attack", "time runs out, the blow does not")
+	play(w, 60)
+	check(f.loan.is_empty(), "then it is gone")
+	w = _haunted("warrior", 60.0)  # a jump away in time
+	f = w.fighters[0]
+	d = w.fighters[1]
+	f.phantom.pos = d.pos + Vector2(-40, -10)
+	play(w, 8, {"l": true, "x": 1})
+	d.invuln = 30
+	play(w, 40)
+	check(f.loan.is_empty() and d.damage == 0.0 and f.phantom.hug_cd > 0, "who slips away keeps it to themselves")
+	w = _versus("yunta", "yunta", 1, 1, 60.0)
+	w.fighters[0].borrow(w.fighters[1], 900, w)
+	check(w.fighters[0].loan.is_empty(), "two of him have nothing to copy")
+	w = _versus("yunta", "gozo", 1, 1, 60.0)
+	w.fighters[0].borrow(w.fighters[1], 900, w)
+	w.lose_life(w.fighters[0], "fall")
+	check(w.fighters[0].loan.is_empty(), "a lost life loses it")
 
 
 func _yunta() -> void:

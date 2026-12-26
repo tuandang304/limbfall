@@ -68,6 +68,7 @@ var aura := 0              ## frames a great healing still shines; looks only
 var pair_called := false   ## spent on successful cast, survives respawn and practice refill
 var l_choice := ""
 var l_face := 0
+var l_way := Vector2.ZERO   ## the direction held with it
 var l_t := 0               ## frames L has been down; 0 = up, or already answered
 var stolen := {}           ## a super taken from someone else, ready for the next L
 var stolen_left := 0       ## frames until it fades
@@ -96,6 +97,8 @@ var boon := {}             ## what that strength is
 var quarry := -1           ## whoever a rush is about to go past; -1 = nobody
 var phantom := {}          ## his helper, one of world.beasts, while it lives
 var phantom_called := false  ## once per life
+var frames := 0            ## how long this body has been fighting
+var loan := {}             ## a rival's K moves, bitten off by the Phantom: {name, cls, moves, left, chain, own}
 var flurry := {}           ## a chain of cuts on someone it caught: {foe, row, t, dir}
 var tug := {}              ## someone, or a limb, drawn to the open hand: {foe or item, left}
 var tripped := false       ## cut from under: goes down once the hit wears off
@@ -158,7 +161,11 @@ func _build() -> void:
 				cfg[g] = t.bare[g]
 	else:
 		cfg.merge(me.get("guard", {}), true)
-	for m in ["k", "kr", "kf", "kd", "super", "kp", "lf", "ld"]:
+	if might > 0:
+		for m in loan.get("moves", {}):
+			cfg.moves[m] = loan.moves[m].duplicate(true)
+			cfg.moves[m].cls = loan.cls
+	for m in ["k", "kf", "kd", "super", "kp", "lf", "ld"]:
 		if cfg.moves.has(m):
 			cfg.moves[m].level = 1
 	if me.has("instinct"):
@@ -200,6 +207,7 @@ func gain(kind: String) -> void:
 func demote() -> void:
 	might = 0
 	armor = 0
+	loan = {}
 	_build()
 
 
@@ -212,7 +220,7 @@ func barrier() -> bool:
 
 
 func can_pin(world) -> bool:
-	if not focused() or not (state == "free" or state == "attack" and move_id == "k"):
+	if not (focused() or not loan.is_empty()) or not (state == "free" or state == "attack" and move_id == "k"):
 		return false
 	var orb: Dictionary = world.anchor(id)
 	return not orb.is_empty() and orb.vel != Vector2.ZERO
@@ -258,6 +266,9 @@ func heal() -> void:
 	edge = 1.0
 	reign = 0
 	phantom_called = not phantom.is_empty()
+	if not loan.is_empty():
+		loan = {}
+		_rebuild()
 	flurry = {}
 	tug = {}
 	tripped = false
@@ -359,6 +370,10 @@ func can_use(m: String) -> bool:
 		return false
 	if cfg.moves[m].has("phantom") and phantom_called:  # only one, ever
 		return false
+	if cfg.moves[m].has("borrow"):  # nothing copied yet
+		return false
+	if (cfg.moves[m].has("sic") or cfg.moves[m].has("order")) and not phantom.get("act", "") in ["run", "claw", "strike"]:  # it is not there, or busy
+		return false
 	if cfg.moves[m].has("echo") and stolen.is_empty():
 		return false
 	return might >= cfg.moves[m].get("level", 0) and able(cfg.moves[m].needs)
@@ -381,6 +396,44 @@ func steal(d, keep: int, world) -> void:
 	stolen_left = keep
 	d.cool[best] = maxi(d.cool.get(best, 0), int(t.global.robbed))
 	world.event("steal", {"pos": pos, "id": id, "to": d.pos, "name": stolen.name})
+
+
+## All of someone's K moves, for a while. Their own stay with them.
+func borrow(d, keep: int, world) -> void:
+	var theirs := {}
+	var from := func(m: String) -> Dictionary: return (d.me.own if d.me.has("own") else d.cfg.moves)[m].duplicate(true)
+	for m in ["k", "kf", "ku", "kd"]:
+		theirs[m] = from.call(m)
+	if theirs.k.has("borrow"):  # another one like him: nothing there to take
+		return
+	if theirs.ku.has("again"):
+		theirs[theirs.ku.again] = from.call(theirs.ku.again)
+	give_back()
+	loan = {"name": d.me.name, "cls": d.cls, "moves": theirs, "left": keep, "chain": d.me.has("arsenal"), "own": {}}
+	for m in theirs:
+		loan.own[m] = cool.get(m, 0) + frames
+		cool[m] = 0
+	_rebuild()
+	world.event("borrow", {"pos": pos, "id": id, "to": d.pos, "name": d.me.name})
+
+
+## His own K moves again, with whatever was left of their rest.
+func give_back() -> void:
+	if loan.is_empty():
+		return
+	var own: Dictionary = loan.own
+	loan = {}
+	again = 0
+	_rebuild()
+	for m in own:
+		cool[m] = maxi(0, own[m] - frames)
+
+
+## New moves, but the one under way goes on as it began.
+func _rebuild() -> void:
+	var now := move
+	_build()
+	move = now
 
 
 func _worth(m: Dictionary) -> float:
@@ -564,6 +617,12 @@ func step(inp: Dictionary, world) -> void:
 	if stolen_left == 0 and not stolen.is_empty():
 		stolen = {}
 		world.event("faded", {"pos": pos, "id": id})
+	frames += 1
+	if not loan.is_empty():
+		loan.left = maxi(0, loan.left - 1)
+		if loan.left == 0 and state != "attack":
+			give_back()
+			world.event("faded", {"pos": pos, "id": id})
 	aura = maxi(0, aura - 1)
 	flip_t = maxi(0, flip_t - 1)
 	taking = maxi(0, taking - 1)
@@ -794,7 +853,18 @@ func _read_l(inp: Dictionary) -> void:
 	var tap := int(t.global.tap_frames)
 	if inp.get("l", false):
 		l_choice = ""
-		if cfg.moves.has("ld") and state != "daze" and (inp.down or inp.x != 0):
+		if cfg.moves.has("lf") and cfg.moves.lf.has("sic"):
+			if state != "daze" and (inp.up or inp.down or inp.x != 0) and not phantom.is_empty():
+				l_choice = "lf"
+				l_way = Vector2(inp.x, int(inp.down) - int(inp.up))
+			elif state != "daze" and inp.down:
+				l_choice = "ld"
+			if not l_choice.is_empty():
+				l_face = inp.x
+				l_t = 0
+				buf.l = int(t.global.input_buffer)
+				return
+		elif cfg.moves.has("ld") and state != "daze" and (inp.down or inp.x != 0):
 			l_choice = "ld" if inp.down else "lf"
 			l_face = inp.x
 			l_t = 0
@@ -818,7 +888,11 @@ func _wants_l() -> bool:
 
 func _try_l(inp: Dictionary, world) -> bool:
 	if not l_choice.is_empty():
-		return start(l_choice, inp.merged({"x": l_face}, true), world)
+		if not start(l_choice, inp.merged({"x": l_face}, true), world):
+			return false
+		if move.has("sic"):
+			cast = l_way
+		return true
 	if world.draw_blade(self, false):  # a sword of his own space stands near: that one, at once
 		buf.l = 0
 		l_t = 0
@@ -847,8 +921,6 @@ func _try_attack(inp: Dictionary, world) -> bool:
 		var m := "ku" if inp.up else "kd" if inp.down else "kf" if inp.x != 0 else "k"
 		if (m == "ku" or not grounded) and again > 0 and cfg.moves.ku.has("again") and can_use(cfg.moves.ku.again):
 			m = cfg.moves.ku.again
-		if m == "k" and not phantom.is_empty():
-			m = cfg.moves.k.phantom.turns
 		if not grounded and ((m == "ku" and used_up) or (m == "kf" and used_side)):
 			buf.k = 0
 			return false
@@ -906,7 +978,7 @@ func start(m: String, inp: Dictionary, world) -> bool:
 			stolen.echo = move.echo
 			move = stolen
 			stolen = {}
-		if not move.has("frenzy"):
+		if not move.has("frenzy") and not move.has("order"):
 			world.event("fuse", {"pos": pos, "id": id})
 	if move.has("kindled") and brands == 3:
 		move = move.merged(move.kindled, true)
@@ -1019,6 +1091,8 @@ func _attack(inp: Dictionary, world) -> void:
 			world.open_night(self)
 		if move.has("phantom"):
 			world.call_phantom(self)
+		if move.has("sic"):
+			world.sic(self)
 		if move.has("order"):
 			world.order_beam(self)
 		if move.has("mend_now"):
@@ -1077,7 +1151,7 @@ func _attack(inp: Dictionary, world) -> void:
 	if connected and move_id.begins_with("j") and (buf.k > 0 or _wants_l()) and _try_attack(inp, world):
 		return
 	if st >= done:
-		if connected and might > 0 and me.has("arsenal") and _key(move_id) == "k" and buf.k > 0 and _try_attack(inp, world):
+		if connected and might > 0 and (me.has("arsenal") or loan.get("chain", false)) and _key(move_id) == "k" and buf.k > 0 and _try_attack(inp, world):
 			return  # one weapon away, the next one out
 		if connected and me.has("kiln") and might > 0 and buf.j > 0 and move_id in ["j1", "j2", "jf", "jd", "ju"]:
 			if inp.up and move_id != "ju":

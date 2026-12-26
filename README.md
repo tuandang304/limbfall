@@ -32,7 +32,7 @@ godot --path .
 | A D, W or Space, S | move, jump (twice), crouch, or with jump drop through a platform |
 | J, K, H, Shift | attack, special, block, dash |
 | L | super (full bar) |
-| L (hold) | the held move: Gozo's purple orb, Sukana's fire, Tojill's Apex Predator, Sun Jino's dance. Sylos: L takes a super, L again lets it go |
+| L (hold) | the held move: Gozo's purple orb, Sukana's fire, Tojill's Apex Predator, Yunta's beam, Sun Jino's dance. Sylos: L takes a super, L again lets it go |
 | J | near an upgrade light, also in the air, with no rival near: take it |
 | U | take an upgrade light, lift a rival who cannot stand, or pick up a limb; U again throws it (hold a direction, W up, S down) |
 | S+H (hold) | stand still and heal; mages also grow limbs back; a hit breaks it off |
@@ -131,10 +131,12 @@ A calm swordsman with 150 energy, more than anyone. It refills by itself and by 
 | Input | Effect |
 |---|---|
 | J, J, J | Level cut, slanting cut, thrust. The thrust pushes back a little. |
-| K | Phantom Manifest (30 energy), once per life. The Phantom has 180 health of its own, strikes after every J that hits, and claws at rivals who come near. It stays until it is beaten or Yunta falls. |
-| K while it lives | Pure Beam (25 energy, 12-second cooldown): the Phantom charges for half a second, then fires a wide beam the way Yunta faced. It hits many times and throws far. |
+| S+L | Phantom Manifest (30 energy), once per life. The Phantom has 180 health of its own, strikes after every J that hits, and claws at rivals who come near. It stays until it is beaten or Yunta falls. |
+| WASD+L while it lives | Phantom Claw (10 energy, 1.8-second cooldown): it rushes that way, claws out. A rival close to it is seized and bitten instead, at most every 10 seconds. Blocking does not help; jumping, dashing or rolling away does, and mashing breaks free. |
+| K after a bite | The rival's own K. For 12 seconds K, A/D+K, W+K and S+K are all theirs, with everything that belongs to them: Gozo's pin and purple, Sylos's second W+K, Tojill's chained specials. Theirs stay with them. Without a copy K does nothing. |
+| Hold L while it lives | Pure Beam (25 energy, 12-second cooldown): the Phantom charges for half a second, then fires a wide beam the way Yunta faced. It hits many times and throws far. |
 | A/D+K | Cursed Dash Slash (15 energy): cuts through everyone in the way, and cuts them again 0.4 seconds later. |
-| | Too far from Yunta, the Phantom blinks back to him. When it is beaten he is stunned for 0.4 seconds, loses 40% of his energy, and K stays locked until his next life. |
+| | Too far from Yunta, the Phantom blinks back to him. When it is beaten he is stunned for 0.4 seconds, loses 40% of his energy, and the Phantom, its claw and its beam are gone until his next life. A copy already taken runs on. |
 | W+K | Rising Dash Slash: the same upward, and his way back to the stage. |
 | S+K | Reverse Heal (75 energy): closes 10 plus 25% of all wounds and removes slows and roots. Lost limbs stay lost. |
 | Tap L at full meter | Field of Boundless Blades, 9 seconds: a sure hit every 1.25 seconds and six swords in the ground. Walk into one, or press L near it, for a free copied move: Cursed Speech (stun), Sky Slash (long range) or Impact Burst (close). |

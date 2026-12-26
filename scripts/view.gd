@@ -571,6 +571,11 @@ func _react(e: Dictionary) -> void:
 			fx.append({"kind": "crack", "pos": e.pos + Vector2(0, -4), "vel": Vector2.ZERO, "age": 0, "life": 22, "col": Shade.VIOLET if e.get("shadow", false) else Color("ff6a70")})
 			for i in 10:
 				puff(e.pos + Vector2(i * 12 - 54, -3), Vector2((i - 5) * 0.35, -1.6 - i % 3), (Shade.VIOLET if e.get("shadow", false) else Color("c83a4a")) if i % 2 else Color("3a2434"), 20, 7)
+		"borrow":
+			label(e.pos + Vector2(0, -130), "COPIED " + e.name.to_upper(), Color("c4ccff"), 70)
+			for i in 16:
+				var from: Vector2 = e.to + Vector2(0, -40) + Vector2.from_angle(i * 0.4) * 24.0
+				puff(from, (e.pos + Vector2(0, -44) - from) / 24.0, PURE[1 + i % 2], 22 + i % 5, 6)
 		"steal":
 			fx.append({"kind": "ring", "pos": e.to + Vector2(0, -40), "vel": Vector2.ZERO, "age": 0, "life": 20, "col": Chains.SOUL[1], "r": 70.0})
 			for i in 14:  # it runs down the chain to him
@@ -1106,7 +1111,7 @@ func _swing(f) -> void:
 		if f.shady() and f.move_id != "throw":
 			Shade.slash(self, b, dir, f.move.get("anim", ""), (f.st - f.move.windup) / float(f.move.active), 1.35 if f.reign > 0 else 1.0)
 			continue
-		if f.move.has("chain") and f.me.has("arsenal"):
+		if f.move.has("chain") and f.move.get("wield", "") == "hook":
 			if f.connected:  # the pull draws it from here on
 				continue
 			var hand: Vector2 = at(f) + rigs[f.id].hands.r
