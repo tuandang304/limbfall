@@ -112,6 +112,7 @@ var bare := false               ## no weapon, no shield
 var casting := false
 var rekindling := false
 var shine := 0.0                ## the weapon or fists glow at full power
+var edge := -1.0               ## which way his sword's edge faces: -1 down when held forward, 1 leads a rising cut
 var shouldered := false        ## the sword rests on his shoulder, behind the head
 var wield := "cleaver"           ## which of his weapons is out, for whoever carries several
 var hands_full := false         ## busy with a bandage: the weapon is put away
@@ -320,6 +321,8 @@ func follow(f, clock: float, delta: float, spin: float, kick: float) -> void:
 		_take(p, f)
 		quick = maxf(quick, 30.0)
 	_hurt(p, clock, loose, f)
+	if look.has("stalker"):
+		_grip(p, f)
 	p.roll += rad_to_deg(spin) * f.face
 	var k := 1.0 if delta == 0.0 else 1.0 - exp(-delta * quick)
 	for a in now:
@@ -327,6 +330,19 @@ func follow(f, clock: float, delta: float, spin: float, kick: float) -> void:
 	flip = float(f.face) if delta == 0.0 else move_toward(flip, f.face, delta * turn_speed)
 	render_target_update_mode = SubViewport.UPDATE_ONCE
 	_c.queue_redraw()
+
+
+## A wrist only bends so far, and the edge goes first. Turning the sword round is for the last stab alone.
+func _grip(p: Dictionary, f) -> void:
+	if f.state in ["ledge", "climb"]:  # both hands on the stone, the sword on his back
+		wield = "none"
+	var turned: bool = f.flurry.get("fin", false) or f.state == "attack" and f.move.get("anim", "") == "headstab"
+	if not turned and not shouldered:
+		if p.wp == REST.wp:  # no pose of its own: point first
+			p.wp = 105.0 if f.state == "block" else 60.0
+		p.wp = p.fr + clampf(wrapf(p.wp - p.fr, -180.0, 180.0), -75.0, 75.0)
+	var rising: bool = f.state == "attack" and f.flurry.is_empty() and f.move.get("anim", "") in ["up", "back", "reap"]
+	edge = 1.0 if shouldered or rising or p.wp < -15.0 else -1.0
 
 
 # ---- poses ----------------------------------------------------------------
@@ -870,7 +886,7 @@ func _stowed(neck: Vector2, root: Vector2) -> void:
 
 
 func _cleaver(hand: Vector2, d: Vector2, size := 1.0) -> void:  # his usual sword: long, bent, wide at the end, grey fur round the guard
-	var way := 1.0 if flip >= 0 else -1.0
+	var way := edge if flip >= 0 else -edge
 	var on := func(x: float, y: float) -> Vector2: return hand + (d * x + d.orthogonal() * y * way) * size
 	_c.draw_line(on.call(-15, 0), on.call(7, 0), INK, 6.0 * size)
 	_c.draw_line(on.call(-14, 0), on.call(7, 0), Color("6a7748"), 3.4 * size)
@@ -1656,37 +1672,39 @@ func _weapon(hand: Vector2, deg: float) -> void:
 
 ## Plain steel, whichever piece is out.
 func _from_arsenal(hand: Vector2, d: Vector2) -> void:
+	var way := edge if flip >= 0 else -edge
+	var on := func(x: float, y := 0.0) -> Vector2: return _at(hand, d, x, y * way)
 	var steel := Color("c9d0d8")
 	match wield:
 		"cleaver": _cleaver(hand, d)
 		"dagger":
-			_fill([_at(hand, d, 3, -2.4), _at(hand, d, 16, -2.2), _at(hand, d, 23, 1.4), _at(hand, d, 15, 2.6), _at(hand, d, 3, 2.4)], steel, 1.4)
-			_c.draw_line(_at(hand, d, 5, 1.4), _at(hand, d, 19, 1.6), Color("7f8894"), 1.2)
+			_fill([on.call(3, -2.4), on.call(16, -2.2), on.call(23, 1.4), on.call(15, 2.6), on.call(3, 2.4)], steel, 1.4)
+			_c.draw_line(on.call(5, 1.4), on.call(19, 1.6), Color("7f8894"), 1.2)
 		"fang":  # broad and forked: a long point, a short one beside it, a seal cut into the root
-			_fill([_at(hand, d, 3, -2.6), _at(hand, d, 8, -5.2), _at(hand, d, 19, -5.2), _at(hand, d, 21, -4.0), _at(hand, d, 36, -4.0), _at(hand, d, 42, 0.8), _at(hand, d, 24, 0.8), _at(hand, d, 22, -0.2), _at(hand, d, 15, 0.2),
-				_at(hand, d, 15, 2.6), _at(hand, d, 27, 2.6), _at(hand, d, 22, 7.4), _at(hand, d, 14, 7.4), _at(hand, d, 11, 5.4), _at(hand, d, 6, 5.4), _at(hand, d, 3, 2.6)], Color("b4b8c0"), 1.4)
-			_c.draw_line(_at(hand, d, 9, -3.6), _at(hand, d, 35, -2.8), Color("eef1f5"), 1.3)
-			_c.draw_line(_at(hand, d, 8, 0.4), _at(hand, d, 12.6, 0.4), Color("5b606a"), 2.0)
+			_fill([on.call(3, -2.6), on.call(8, -5.2), on.call(19, -5.2), on.call(21, -4.0), on.call(36, -4.0), on.call(42, 0.8), on.call(24, 0.8), on.call(22, -0.2), on.call(15, 0.2),
+				on.call(15, 2.6), on.call(27, 2.6), on.call(22, 7.4), on.call(14, 7.4), on.call(11, 5.4), on.call(6, 5.4), on.call(3, 2.6)], Color("b4b8c0"), 1.4)
+			_c.draw_line(on.call(9, -3.6), on.call(35, -2.8), Color("eef1f5"), 1.3)
+			_c.draw_line(on.call(8, 0.4), on.call(12.6, 0.4), Color("5b606a"), 2.0)
 			for x in [8.6, 11.8]:
-				_c.draw_line(_at(hand, d, x, -1.6), _at(hand, d, x, 2.4), Color("5b606a"), 0.8)
-			_c.draw_arc(_at(hand, d, -14.6), 2.4, 0, TAU, 10, INK, 3.0)
-			_c.draw_arc(_at(hand, d, -14.6), 2.4, 0, TAU, 10, Color("a8983a"), 1.4)
-			_c.draw_line(_at(hand, d, -12), _at(hand, d, 2), INK, 6.0)
-			_c.draw_line(_at(hand, d, -11), _at(hand, d, 2), Color("5a2c38"), 3.8)
+				_c.draw_line(on.call(x, -1.6), on.call(x, 2.4), Color("5b606a"), 0.8)
+			_c.draw_arc(on.call(-14.6), 2.4, 0, TAU, 10, INK, 3.0)
+			_c.draw_arc(on.call(-14.6), 2.4, 0, TAU, 10, Color("a8983a"), 1.4)
+			_c.draw_line(on.call(-12), on.call(2), INK, 6.0)
+			_c.draw_line(on.call(-11), on.call(2), Color("5a2c38"), 3.8)
 			for x in [-10.0, -7.5, -5.0]:
-				_c.draw_line(_at(hand, d, x, -1.8), _at(hand, d, x, 1.8), Color("36181f"), 0.9)
-			_c.draw_line(_at(hand, d, 2, -7), _at(hand, d, 2, 7), INK, 5.2)
-			_c.draw_line(_at(hand, d, 2, -6), _at(hand, d, 2, 6), Color("737a84"), 2.8)
-			_c.draw_line(_at(hand, d, 4, -2.6), _at(hand, d, 4, 2.6), Color("a8983a"), 1.6)
+				_c.draw_line(on.call(x, -1.8), on.call(x, 1.8), Color("36181f"), 0.9)
+			_c.draw_line(on.call(2, -7), on.call(2, 7), INK, 5.2)
+			_c.draw_line(on.call(2, -6), on.call(2, 6), Color("737a84"), 2.8)
+			_c.draw_line(on.call(4, -2.6), on.call(4, 2.6), Color("a8983a"), 1.6)
 		"hook":  # three points on a chain
 			for side in [-1.0, 1.0]:
-				_fill([_at(hand, d, 6, side * 2), _at(hand, d, 8, side * 8.4), _at(hand, d, 19, side * 7.0), _at(hand, d, 11, side * 5.0), _at(hand, d, 10, side * 2)], steel, 1.3)
-			_fill([_at(hand, d, 3, -2.8), _at(hand, d, 12, -3.6), _at(hand, d, 28), _at(hand, d, 12, 3.6), _at(hand, d, 3, 2.8)], steel, 1.4)
-			_c.draw_line(_at(hand, d, 6), _at(hand, d, 24), Color("6f7884"), 1.4)
+				_fill([on.call(6, side * 2), on.call(8, side * 8.4), on.call(19, side * 7.0), on.call(11, side * 5.0), on.call(10, side * 2)], steel, 1.3)
+			_fill([on.call(3, -2.8), on.call(12, -3.6), on.call(28), on.call(12, 3.6), on.call(3, 2.8)], steel, 1.4)
+			_c.draw_line(on.call(6), on.call(24), Color("6f7884"), 1.4)
 	if not wield in ["none", "cleaver", "fang"]:
-		_c.draw_line(_at(hand, d, 3, -5), _at(hand, d, 3, 5), INK, 4.4)
-		_c.draw_line(_at(hand, d, 3, -4), _at(hand, d, 3, 4), Color(look.trim), 2.2)
-		_c.draw_line(_at(hand, d, -6), _at(hand, d, 1), INK, 4.6)
+		_c.draw_line(on.call(3, -5), on.call(3, 5), INK, 4.4)
+		_c.draw_line(on.call(3, -4), on.call(3, 4), Color(look.trim), 2.2)
+		_c.draw_line(on.call(-6), on.call(1), INK, 4.6)
 
 
 func _shield(at: Vector2) -> void:

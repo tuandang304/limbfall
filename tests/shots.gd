@@ -3,7 +3,7 @@
 # Date: 2026-12-25
 extends SceneTree
 ## Pictures of every screen. Run (needs a window):
-## godot --path . -s tests/shots.gd -- <folder> [select|feedback|limbs|guards|moves|states|menus|gozo|saku|duo|pact_moves|play|fps|demo|reel|sylos|jino|tojill|yunta|take|angle <fighter>]
+## godot --path . -s tests/shots.gd -- <folder> [select|feedback|limbs|guards|moves|states|menus|gozo|saku|duo|pact_moves|play|fps|demo|reel|sylos|jino|tojill|grip|yunta|take|angle <fighter>]
 ## demo plays Saku's moves one after another ("demo gozo": Gozo's, "demo sylos": Sylos); record it with --write-movie <file.avi> --fixed-fps 60 before -s
 
 const Cpu := preload("res://scripts/cpu.gd")
@@ -989,6 +989,42 @@ func _tojill() -> void:
 				main.view.zoom = 1.8
 				main.view.zoom_was = 1.8
 				await snap("%s-%d" % [part[0], i])
+
+
+## Tojill in every state and blow, facing both ways: is the sword ever held backwards?
+func _grip() -> void:
+	const FREE := ["rise", "top", "drop", "run", "brake", "idle", "crouch"]
+	for part in FREE + ["block", "squat", "dash", "roll", "stumble", "daze", "ledge", "climb", "hitstun", "j2", "jf", "jd", "ja", "k", "kf", "ku", "super"]:
+		for face in [1, -1]:
+			begin("tojill", "gozo")
+			run(140)
+			var w = main.world
+			var f = w.fighters[0]
+			w.fighters[1].pos.x = 900.0
+			f.gain("might")
+			f.pos.x = 0.0
+			f.face = face
+			if part in ["rise", "top", "drop", "ja"]:
+				f.grounded = false
+				f.vel.y = {"rise": -8.0, "drop": 8.0}.get(part, 0.0)
+			if part in ["run", "brake"]:
+				f.vel.x = face * (5.0 if part == "run" else -5.0)
+			f.crouch = part == "crouch"
+			if f.me.own.has(part):
+				f.meter = 100.0
+				f.start(part, Cpu.blank(), w)
+				f.st = int(f.move.windup) + 1
+			elif not part in FREE:
+				f.set_state(part)
+			main.view.cam = f.pos + Vector2(0, -50)
+			main.view.zoom = 2.4
+			main.screen = "fight"
+			main.view.remember()
+			await snap("%s%s" % [part, "" if face > 0 else "-left"])
+			var rig = main.view.rigs[0]
+			var bend: float = absf(wrapf(rig.now.wp - rig.now.fr, -180.0, 180.0))
+			if bend > 76.0 and rig.wield != "none":
+				print("BACKWARDS ", part, " ", roundi(bend))
 
 
 ## Yunta's blows, the Phantom, the beam, and the wall round each space from both sides.
