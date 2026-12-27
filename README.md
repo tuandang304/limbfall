@@ -35,12 +35,30 @@ godot --path .
 | L (hold) | the held move: Gozo's purple orb, Sukana's fire, Tojill's Apex Predator, Yunta's beam, Sun Jino's dance. Sylos: L takes a super, L again lets it go |
 | J | near an upgrade light, also in the air, with no rival near: take it |
 | U | take an upgrade light, lift a rival who cannot stand, or pick up a limb; U again throws it (hold a direction, W up, S down) |
+| L on the fighter select | change the map: Ruins or Shinjuku |
+| J, J with wreckage in hand | swing it, then your fighter's own blow with it |
 | S+H (hold) | stand still and heal; mages also grow limbs back; a hit breaks it off |
 | direction + J or K | another move |
 | H+J, H+side | throw, roll |
 | mouse | works on every menu |
 | Esc, F5, F11 | pause and move list, reload `tuning.json`, full screen |
 | M | sound on or off; volume and high or low graphics are in the pause menu and are remembered |
+
+## Shinjuku
+A closed street: nobody can fall out, so lives are lost only through the head and the body. Karaoke stand, ramen stall, gate, vending machine, neon sign, lamps and bicycles break under blows, shots and thrown bodies, roofs and all, and stand again after 25 seconds. U picks a piece up and throws it.
+
+Whoever fights bare-handed (Gozo, Sukana, Sylos), or has not taken the power light yet, swings the piece with J. The second J is their own:
+
+| Fighter | Blow |
+|---|---|
+| Gozo | blue draws them in, red drives them off |
+| Sukana | a cut runs on 0.3 s later and takes a broken arm |
+| Tojill | sheer weight: pierces magic guards, stops specials, worse for hurt limbs |
+| Yunta | energy bursts out of it 0.3 s later |
+| Sylos | thrown round on a chain, drags them back and slows |
+| Sun Jino | pins them, and his shadow swings again |
+
+Each hit wears the piece down until it breaks. Everyone else can only throw it. The numbers are under `maps` and `scrap` in `tuning.json`; pictures: `tests/shots.gd -- <folder> street`.
 
 ## Practice
 

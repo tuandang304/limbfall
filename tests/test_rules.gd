@@ -95,6 +95,7 @@ func _init() -> void:
 		_borrowed()
 		_taking()
 		_practice()
+		_town()
 		t.global.stray = stray
 		_straying()
 	for c in CLASSES:
@@ -104,6 +105,107 @@ func _init() -> void:
 		_levels()
 	print("%d checks, %d failed" % [checks, fails])
 	quit(1 if fails else 0)
+
+
+func _in_town(a: String, b: String, gap := 60.0):
+	var town: Dictionary = t.duplicate()
+	town.stage = t.maps.shinjuku
+	var w = World.new(town, [a, b])
+	w.fighters[0].pos = Vector2(-gap / 2, 0)
+	w.fighters[1].pos = Vector2(gap / 2, 0)
+	return w
+
+
+func _armed(w, kind: String) -> void:
+	w.fighters[0].item = {"n": 9999, "scrap": kind, "uses": int(t.scrap.kinds[kind].uses), "limb": "", "id": -1, "turn": 0.0, "pos": Vector2.ZERO, "vel": Vector2.ZERO, "still": true}
+
+
+## Shinjuku: no way to fall out, things that break, and the wreckage as a weapon.
+func _town() -> void:
+	var w = _in_town("gozo", "tojill")
+	var f = w.fighters[0]
+	var d = w.fighters[1]
+	for way in [Vector2(30, -8), Vector2(-30, -8), Vector2(0, -60)]:
+		d.set_state("hitstun")
+		d.stun = 60
+		d.grounded = false
+		d.vel = way
+		play(w, 120)
+		check(d.lives == 3 and absf(d.pos.x) <= w.t.stage.half_width and d.pos.y <= 0.5, "%s does not throw him out of the street, at %s" % [way, d.pos])
+	w = _in_town("gozo", "tojill")
+	f = w.fighters[0]
+	check(w.t.stage.platforms.size() == 3, "three things have a roof")
+	var stall: Dictionary = w.props[0]
+	f.pos = Vector2(stall.x, -stall_top(w, stall))
+	f.grounded = true
+	play(w, 3)
+	check(f.grounded and f.pos.y < -100.0, "one stands on the roof, at %.0f" % f.pos.y)
+	w.Street.hurt(w, stall, 999.0, f.pos)
+	check(w.t.stage.platforms.size() == 2 and t.maps.shinjuku.platforms.is_empty(), "wrecked: its roof is gone, the numbers in the file are not touched")
+	check(w.items.size() == 3 and w.items.all(func(i): return i.has("scrap")), "it leaves three pieces")
+	play(w, 120)
+	check(f.grounded and absf(f.pos.y) < 0.5 and w.items.all(func(i): return i.still and absf(i.pos.y) < 1.0), "whoever stood on it, and the pieces, come down to the street")
+	play(w, int(t.scrap.rebuild))
+	check(stall.hp == stall.full and w.t.stage.platforms.size() == 3, "it stands again later")
+
+	w = _in_town("gozo", "tojill", 500.0)
+	f = w.fighters[0]
+	var vending: Dictionary = w.props.filter(func(p): return p.kind == "vending")[0]
+	f.pos.x = vending.x - 40.0
+	f.face = 1
+	play(w, 30, {"j": true, "x": 1})
+	check(vending.hp < vending.full, "a fist dents a vending machine")
+	w = _in_town("gozo", "tojill", 500.0)
+	f = w.fighters[0]
+	f.pos.x = -100.0
+	w._drop({"n": 5000, "scrap": "pole", "uses": 7, "limb": "", "id": -1, "turn": 0.0}, Vector2(-100, -4), Vector2.ZERO)
+	play(w, 10)
+	play(w, 40, {"grab": true})
+	check(f.item.get("scrap", "") == "pole" and f.wielding() and not f.loaded(), "U picks a piece up, and fists make it a weapon")
+	play(w, 40, {"grab": true, "x": 1})
+	check(f.item.is_empty(), "U again throws it")
+
+	for who in t.scrap.arts:
+		if who == "anyone":
+			continue
+		w = _in_town(who, "saku" if who != "saku" else "gozo", 60.0)
+		w.props.clear()
+		f = w.fighters[0]
+		d = w.fighters[1]
+		_armed(w, "sign")
+		play(w, 2, {"j": true})
+		check(f.move_id == "js1", who + ": J swings the wreckage")
+		var first := 0
+		while f.move_id != "js2" and first < 40:
+			play(w, 1, {"j": true})
+			first += 1
+		check(f.move_id == "js2" and d.damage > 0.0, "%s: J J is their own blow, got %s" % [who, f.move_id])
+		var before: float = d.damage
+		play(w, 70)
+		check(d.damage > before, who + ": and it lands")
+		check(f.item.get("uses", 0) == int(t.scrap.kinds.sign.uses) - 2, "%s: two hits wear it down by two: %s" % [who, f.item])
+		f.item.uses = 1
+		f.set_state("free")
+		f.pos = d.pos - Vector2(50, 0)
+		f.face = 1
+		d.invuln = 0
+		d.set_state("free")
+		play(w, 30, {"j": true})
+		check(f.item.is_empty(), who + ": worn out, it breaks")
+		f.gain("might")
+		_armed(w, "sign")
+		check(f.wielding() == f.me.get("fists", false), who + ": upgraded, only those who fight bare-handed still swing it")
+	w = _in_town("gozo", "saku", 200.0)
+	w.props.clear()
+	_armed(w, "sign")
+	w.fighters[0].start("js2", Cpu.blank(), w)
+	play(w, 12)
+	check(w.fighters[1].pos.x - w.fighters[0].pos.x < 120.0, "Gozo's blow draws them in first: %.0f" % (w.fighters[1].pos.x - w.fighters[0].pos.x))
+	check(World.new(t, ["gozo", "saku"]).props.is_empty(), "nothing of it in the ruins")
+
+
+func stall_top(w, p: Dictionary) -> float:
+	return float(w.t.scrap.props[p.kind].roof)
 
 
 func _moves(c: String) -> void:

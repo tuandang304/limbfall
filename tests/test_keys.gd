@@ -90,6 +90,13 @@ func _initialize() -> void:
 	check(main.look(0) == "ronin", "one with a single outfit keeps it")
 	main.second[0] = false
 	check(main.picks[0] == "saku" and main.level == "easy", "S goes down the rows, A changes the CPU")
+	await tap(KEY_L)
+	check(main.map == "shinjuku", "L changes the map")
+	main.start_fight()
+	check(main.world.props.size() > 5 and main.world.t.stage.walled, "the fight is in the street")
+	main.act("select")
+	await click("map")
+	check(main.map == "ruins", "so does a click")
 	await click("pick:jino")
 	check(main.picks[0] == "jino", "a click picks my fighter")
 	await click("side:1")
@@ -260,6 +267,36 @@ func _initialize() -> void:
 		foe.grounded = false
 		await wait(3)
 	check(main.screen == "fight" and foe.lives == 3, "nobody loses a practice")
+
+	# a body on the shoulder does not catch on a platform its carrier goes through
+	main.set_physics_process(false)
+	var ways := []
+	for from_x in [-385.0, -205.0]:  # through one, and beside it
+		var man = me()
+		man.pos = Vector2(from_x, 0)
+		man.plat = [0.0, 0.0, main.world.t.stage.half_width]
+		man.grounded = true
+		main.view.clock = 0  # the same breath and sway both times
+		man.set_state("free")
+		main.world.shed(man, "body", 1)
+		man.item = main.world.items.pop_back()
+		main.view._limbs()
+		for i in 120:
+			main.view.tick()
+		var trail := []
+		for i in 44:  # up and down again
+			man.grounded = false
+			man.pos.y = -200.0 * sin(PI * (i + 1) / 45.0)
+			main.view.tick()
+			for j in main.view.loose[man.item.n].doll.at.values():
+				trail.append(j - man.pos)
+		ways.append(trail)
+		man.item = {}
+	var off := 0.0
+	for i in ways[0].size():
+		off = maxf(off, ways[0][i].distance_to(ways[1][i]))
+	check(ways[0].size() > 200 and off < 1.0, "a carried body goes through a platform untouched, off by %.1f" % off)
+	main.set_physics_process(true)
 	for broken in ["volume={}\nfine=[1]", "volume=nan\nfine=\"no\""]:  # a damaged settings file must not stop the game
 		_save(kept, "[game]\n" + broken + "\n")
 		var other = load("res://main.tscn").instantiate()

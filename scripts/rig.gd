@@ -263,6 +263,8 @@ func follow(f, clock: float, delta: float, spin: float, kick: float) -> void:
 				quick = 22.0
 			if f.loaded():
 				_lift_arms(p, f)
+			elif f.wielding():  # over the shoulder, ready to come down
+				p.merge({"ur": 24.0, "fr": 118.0, "wp": 214.0}, true)
 		"lift":
 			loose = 0.0
 			quick = _lift(p, f)
@@ -599,6 +601,8 @@ func _strike(p: Dictionary, f) -> void:
 		var side := "l" if m.has("steal") and not f.lost.arm_l else "r"
 		var k := smoothstep(m.windup * 0.4, float(m.windup), f.st) * (1.0 - smoothstep(m.windup + m.active + m.recover * 0.5, float(m.windup + m.active + m.recover), f.st))
 		_mix(p, {"u" + side: turn, "f" + side: turn, "lean": (90.0 - absf(turn - 90.0)) * 0.16, "nod": (90.0 - turn) * 0.25}, k)
+	if f.move_id.begins_with("js") and kind == "whirl":  # what he holds goes round with the arm
+		p.wp = p.fr
 	if m.get("both", false) and not m.has("whirl") and f.st >= m.windup:
 		p.roll = 0.0
 		p.lean = -10.0 + 40.0 * (f.st % 6) / 6.0

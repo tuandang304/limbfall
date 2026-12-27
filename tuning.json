@@ -99,6 +99,39 @@
     "blast_bottom": 620,
     "spawn_x": 200
   },
+  "maps": {
+    "shinjuku": {"look": "shinjuku", "walled": true, "half_width": 700, "thickness": 64, "platforms": [], "light_x": 385, "blast_x": 1250, "blast_top": -900, "blast_bottom": 620, "spawn_x": 200,
+      "props": [["karaoke", -440], ["gate", 0], ["ramen", 440], ["vending", -275], ["neon", 215], ["bike", -190], ["bike", 285], ["lamp", -620], ["lamp", 620]]}
+  },
+  "scrap": {
+    "most": 8, "rebuild": 1500, "driven": {"speed": 8, "dmg": 14},
+    "props": {
+      "karaoke": {"wide": 200, "tall": 112, "roof": 112, "hp": 100, "drops": ["sign", "slab", "pole"]},
+      "ramen": {"wide": 200, "tall": 112, "roof": 112, "hp": 100, "drops": ["sign", "slab", "pole"]},
+      "gate": {"wide": 270, "tall": 206, "roof": 206, "hp": 90, "drops": ["sign", "pole", "slab", "pole"], "parts": [[-135, -206, 270, 52], [-128, -154, 16, 154], [112, -154, 16, 154]]},
+      "vending": {"wide": 42, "tall": 76, "hp": 40, "drops": ["vend"]},
+      "neon": {"wide": 34, "tall": 104, "hp": 20, "drops": ["sign"]},
+      "lamp": {"wide": 20, "tall": 150, "hp": 20, "drops": ["pole"]},
+      "bike": {"wide": 64, "tall": 40, "hp": 12, "drops": ["bike"]}
+    },
+    "kinds": {
+      "sign": {"name": "NEON SIGN", "long": 66, "uses": 6, "reach": 14, "dmg": 1.0, "heavy": 1, "kb": 0.5, "hurl": 11},
+      "pole": {"name": "STEEL POLE", "long": 84, "uses": 7, "reach": 34, "dmg": 0.9, "heavy": 0, "kb": 0.0, "hurl": 9},
+      "slab": {"name": "CONCRETE SLAB", "long": 48, "uses": 4, "reach": 0, "dmg": 1.3, "heavy": 3, "kb": 1.5, "hurl": 13},
+      "bike": {"name": "BICYCLE", "long": 62, "uses": 4, "reach": 10, "dmg": 1.15, "heavy": 2, "kb": 1.0, "hurl": 12},
+      "vend": {"name": "VENDING MACHINE", "long": 72, "uses": 4, "reach": 16, "dmg": 1.45, "heavy": 5, "kb": 2.0, "hurl": 16}
+    },
+    "swing": {"name": "WRECK SWING", "needs": "arm", "anim": "slash", "wield": "none", "windup": 7, "active": 4, "recover": 10, "dmg": 5, "kb": 2.2, "angle": 22, "box": [4, -76, 62, 60], "part": "torso", "next": "js2", "dash": 3, "hold": 4},
+    "arts": {
+      "anyone": {"name": "WRECKING BLOW", "info": "a heavy second blow", "anim": "heavy", "windup": 11, "active": 5, "recover": 15, "dmg": 9, "kb": 8.5, "angle": 32, "impact": 2, "hold": 0},
+      "gozo": {"name": "BLUE WRECK", "info": "blue draws them in, red drives them off", "anim": "heavy", "windup": 14, "active": 5, "recover": 15, "dmg": 9, "kb": 11, "angle": 24, "impact": 3, "hold": 0, "gather": 250},
+      "saku": {"name": "CLEAVED STEEL", "info": "a cut runs on 0.3 s later, takes a broken arm", "anim": "heavy", "windup": 11, "active": 5, "recover": 14, "dmg": 6, "kb": 1.5, "angle": 20, "hold": 14, "part": "arm", "sever": "arm", "brand": 2, "after": {"at": 18, "dmg": 6, "kb": 7, "angle": 36, "part": "arm", "sever": "arm"}},
+      "tojill": {"name": "DEAD WEIGHT", "info": "pierces magic guards, worse for hurt limbs", "anim": "heavy", "windup": 12, "active": 5, "recover": 17, "dmg": 11, "kb": 9.5, "angle": 38, "impact": 6, "hold": 0, "dispel": true, "mute": 45, "prey": 1.5},
+      "yunta": {"name": "OVERFLOWING BLOW", "info": "energy bursts out of it 0.3 s later", "anim": "thrust", "windup": 11, "active": 5, "recover": 14, "dmg": 7, "kb": 1.5, "angle": 18, "hold": 16, "trace": true, "after": {"at": 20, "dmg": 6, "kb": 8, "angle": 38, "part": "torso"}},
+      "sylos": {"name": "CHAINED WRECK", "info": "thrown round on a chain, drags them back, slows", "anim": "whirl", "chain": true, "windup": 11, "active": 6, "recover": 16, "dmg": 8, "kb": 1, "angle": 10, "box": [2, -78, 130, 64], "hold": 18, "reel": 40, "slow": {"for": 70, "share": 0.6}},
+      "jino": {"name": "SHADOW'S WEIGHT", "info": "pins; his shadow swings again 0.4 s later", "anim": "reap", "windup": 10, "active": 5, "recover": 14, "dmg": 6, "kb": 1.2, "angle": 20, "hold": 10, "part": "leg", "root": 30, "after": {"at": 22, "dmg": 6, "kb": 6.5, "angle": 40, "part": "leg", "sever": "leg"}}
+    }
+  },
   "cpu": {
     "easy": {"react": 28, "cooldown": 62, "block": 0.12, "combo": 0.25, "smart": 0.15},
     "normal": {"react": 17, "cooldown": 34, "block": 0.38, "combo": 0.6, "smart": 0.5},

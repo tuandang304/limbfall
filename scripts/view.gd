@@ -14,6 +14,7 @@ const Chains := preload("res://scripts/chains.gd")
 const Shrine := preload("res://scripts/shrine.gd")
 const BladeField := preload("res://scripts/blade_field.gd")
 const Phantom := preload("res://scripts/phantom.gd")
+const Town := preload("res://scripts/town.gd")
 const Gear := preload("res://scripts/gear.gd")
 const Arena := preload("res://scripts/arena.gd")
 const Shape := preload("res://scripts/shape.gd")
@@ -345,10 +346,11 @@ func tick() -> void:
 
 func _follow() -> void:
 	var box := Rect2(-60, -120, 120, 110)
+	var edge: float = world.t.stage.half_width + 25.0
 	for f in world.fighters:
 		if not f.gone():
 			var ahead: float = clampf(f.vel.x * 14.0, -90, 90)
-			box = box.expand(Vector2(clampf(f.pos.x + ahead, -660, 660), clampf(f.pos.y - 36, -430, 190)))
+			box = box.expand(Vector2(clampf(f.pos.x + ahead, -edge, edge), clampf(f.pos.y - 36, -430, 190)))
 	for r in world.realms:  # the whole circle, as far as it goes
 		box = box.expand(r.pos - Vector2(r.r.radius - 70.0, 200)).expand(r.pos + Vector2(r.r.radius - 70.0, 100))
 	var want := clampf(minf(640.0 / (box.size.x + 300.0), 360.0 / (box.size.y + 270.0)), 0.42, 0.9)
@@ -609,6 +611,32 @@ func _react(e: Dictionary) -> void:
 			label(e.pos + Vector2(0, -60), "WALL  %d%%" % ceili(e.left * 100.0), Color("e8e0f4"), 26)
 			for i in 7:
 				fx.append({"kind": "chip", "pos": e.pos, "vel": Vector2.from_angle(i * 0.9 + clock) * 3.0, "g": 0.18, "age": 0, "life": 20, "col": Color("0a0810") if i % 2 else Color("8a80a0")})
+		"chipped":
+			shake = maxf(shake, 3.0)
+			for i in 7:
+				fx.append({"kind": "chip", "pos": e.pos, "vel": Vector2.from_angle(i * 0.9 + clock) * (2.0 + i % 3), "g": 0.2, "age": 0, "life": 22, "col": [Color("ffe6a0"), Color("8d8798"), Town.NEON[i % 5]][i % 3]})
+		"wreck":
+			shake = maxf(shake, 13.0)
+			bend(e.pos, 0.45, 22)
+			for d in loose.values():  # whoever lay on its roof falls
+				d.doll.asleep = false
+			for i in 26:
+				var from: Vector2 = e.pos + Vector2(sin(i * 2.7) * e.size.x, cos(i * 1.9) * e.size.y) * 0.45
+				fx.append({"kind": "chip", "pos": from, "vel": (from - e.pos) * 0.05 + Vector2(sin(i * 5.0) * 2.0, -3.5 - i % 3), "g": 0.26, "age": 0, "life": 34 + i % 5 * 4, "col": Town.NEON[i % 6] if i % 2 else Color("8d8798"), "size": 2.0 if i % 3 else 3.2})
+			for i in 16:
+				puff(Vector2(e.pos.x + (i / 15.0 - 0.5) * e.size.x * 1.2, -4.0 - i % 4 * e.size.y * 0.2), Vector2((i - 7.5) * 0.25, -0.8 - i % 3 * 0.5), Color("b8aebc", 0.8), 32, 12)
+		"rebuilt":
+			for i in 10:
+				puff(e.pos + Vector2(i * 12 - 54, -4), Vector2((i - 4.5) * 0.3, -1.2), Color("ffe6b0"), 22, 6)
+		"scrap_gone":
+			for i in 12:
+				fx.append({"kind": "chip", "pos": e.pos, "vel": Vector2.from_angle(i * 0.53) * (3.0 + i % 3), "g": 0.2, "age": 0, "life": 24, "col": Color("8d8798") if i % 2 else Town.NEON[i % 5], "size": 2.0})
+		"art_pull":
+			fx.append({"kind": "ring", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 14, "col": Orbs.BLUE[1], "r": 90.0})
+			for i in 10:
+				var from: Vector2 = e.pos + Vector2.from_angle(i * 0.63) * 90.0
+				puff(from, (e.pos - from) / 14.0, Orbs.BLUE[1 + i % 2], 14, 5)
+		"art": _art(e)
 		"phantom_lost":
 			label(e.pos + Vector2(0, -120), "PHANTOM LOST", Color("c4ccff"), 60)
 			for i in 16:
@@ -697,6 +725,26 @@ func _react(e: Dictionary) -> void:
 			fx.append({"kind": "burst", "pos": p, "vel": Vector2.ZERO, "age": 0, "life": 34, "col": tint(e.id)})
 
 
+## What each of them adds to a blow with a piece of the street.
+func _art(e: Dictionary) -> void:
+	var who: String = world.fighters[e.id].who
+	shake = maxf(shake, 7.0)
+	var hue: Color = {"gozo": Orbs.RED[1], "saku": Color("ff4a50"), "tojill": Color("e8e0d4"), "yunta": PURE[1], "sylos": Chains.SOUL[1], "jino": Shade.VIOLET}.get(who, Color("ffd850"))
+	fx.append({"kind": "star", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 10, "col": hue, "r": 46.0})
+	match who:
+		"saku", "jino":
+			for i in 3:
+				fx.append({"kind": "cutline", "pos": e.pos + Vector2(0, i * 14 - 14), "vel": Vector2.ZERO, "age": 0, "life": 12 + i * 3, "col": hue if i % 2 == 0 else Color.WHITE, "way": Vector2.from_angle(-0.5 + i * 0.5) * 90.0})
+		"tojill":  # nothing but weight: dust and a crack in the paving
+			fx.append({"kind": "crack", "pos": e.pos + Vector2(0, 36), "vel": Vector2.ZERO, "age": 0, "life": 26, "col": Color("8a8078")})
+			for i in 10:
+				puff(e.pos + Vector2(i * 9 - 40, 34), Vector2((i - 4.5) * 0.6, -1.0 - i % 3 * 0.5), hue, 20, 7)
+		_:
+			fx.append({"kind": "ring", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 16, "col": hue, "r": 80.0})
+			for i in 10:
+				puff(e.pos, Vector2(e.dir * (3.0 + i % 4), sin(i * 2.0) * 2.4), hue, 18, 6)
+
+
 ## A body gives out: blown to pieces, or cut in two. The pieces themselves are world.items.
 func _destroyed(e: Dictionary) -> void:
 	var mid: Vector2 = e.pos + Vector2(0, -42)
@@ -749,6 +797,8 @@ func _draw() -> void:
 	_cam()
 	arena.island(self)
 	_cam()
+	if not world.props.is_empty():
+		Town.standing(self, arena.layers.props.get_texture(), world, clock + a)
 	_hollow_sky()
 	for l in world.lights:
 		var shown: Dictionary = l.duplicate()
@@ -810,10 +860,17 @@ func _draw() -> void:
 		if f.slowed > 0 and not f.gone():
 			Chains.shackle(self, at(f), clock + a)
 	for i in world.items:
-		if loose.has(i.n):
+		if i.has("scrap"):
+			_wreckage(i, i.pos + (Vector2.ZERO if i.still else i.vel * (a - 1.0)) + Vector2(0, -9), i.turn)
+		elif loose.has(i.n):
 			_limb(i, loose[i.n].doll.was.lerp(loose[i.n].doll.center(), a))
 	for f in world.fighters:
-		if not f.item.is_empty():
+		if f.item.has("scrap") and not f.gone():
+			var way: float = deg_to_rad(rigs[f.id].now.wp if f.able("weapon") else 60.0)
+			var along := Vector2(sin(way) * f.face, cos(way))
+			var hand: Vector2 = rigs[f.id].hands["r" if f.able("weapon") else "l"]
+			Town.scrap(self, arena.layers.props.get_texture(), _screen(), f.item.scrap, at(f) + hand, along.angle(), true, -1.0 if f.face < 0 else 1.0)
+		elif not f.item.is_empty():
 			if loose.has(f.item.n):
 				_limb(f.item, loose[f.item.n].doll.center() + at(f) - f.pos)
 	for s in world.shots:
@@ -868,6 +925,11 @@ func _light_up() -> void:
 	for i in arena.spots.size():
 		if not _hidden(arena.spots[i]):
 			_glow(arena.spots[i], 88.0, Color("ff9a40"), 0.42 + 0.07 * sin(clock * 0.21 + i * 2.0) + 0.04 * sin(clock * 0.53 + i))
+	for p in world.props:
+		if p.hp > 0.0:
+			var row: Dictionary = world.t.scrap.props[p.kind]
+			if p.kind != "bike" and not _hidden(Vector2(p.x, -row.tall * 0.7)):
+				_glow(Vector2(p.x, -row.tall * 0.75), 50.0 + row.wide * 0.55, {"karaoke": Town.NEON[3], "ramen": Color("ffb040"), "neon": Town.NEON[3], "vending": Color("bfe4ff")}.get(p.kind, Color("ffd9a0")), 0.26 + 0.03 * sin(clock * 0.2 + p.x))
 	for l in world.lights:
 		_glow(l.pos + Vector2(0, -30), 100.0, Orbs.LIGHT[l.what][1], 0.5 + 0.1 * sin(clock * 0.1))
 	for s in world.shots:
@@ -1073,6 +1135,8 @@ func _limbs() -> void:
 		if not f.item.is_empty():
 			all.append(f.item)
 	for i in all:
+		if i.has("scrap"):
+			continue
 		live[i.n] = true
 		if not loose.has(i.n):
 			loose[i.n] = Rig.new(looks[i.id], tint(i.id), i.limb, i.gone, i.bare)
@@ -1102,13 +1166,17 @@ func _dolls() -> void:
 			loose[i.n].doll.step(i.pos + Vector2(0, -6), i.vel, i.still, false, world.t.global.gravity, floors)
 			loose[i.n].fall()
 	for f in world.fighters:
-		if not f.item.is_empty() and loose.has(f.item.n):
-			loose[f.item.n].doll.step(f.pos + rigs[f.id].hold_at, Vector2.ZERO, false, true, world.t.global.gravity, floors, false, f.item.limb == "body")
+		if not f.item.is_empty() and loose.has(f.item.n):  # only the floor its carrier stands on: any other would hold it back as he goes through
+			loose[f.item.n].doll.step(f.pos + rigs[f.id].hold_at, Vector2.ZERO, false, true, world.t.global.gravity, [f.plat] if f.grounded else [], false, f.item.limb == "body")
 			loose[f.item.n].fall()
 	for s in world.shots:
 		if s.has("item") and loose.has(s.item.n):
-			loose[s.item.n].doll.step(s.pos + Vector2(0, 5), s.vel, false, false, world.t.global.gravity, floors, true)
+			loose[s.item.n].doll.step(s.pos + Vector2(0, 5), s.vel, false, false, world.t.global.gravity, floors.slice(0, 1), true)  # flies through platforms, as in the rules
 			loose[s.item.n].fall()
+
+
+func _wreckage(i: Dictionary, p: Vector2, turn: float) -> void:
+	Town.scrap(self, arena.layers.props.get_texture(), _screen(), i.scrap, p, turn, false)
 
 
 func _limb(i: Dictionary, p: Vector2) -> void:
@@ -1246,6 +1314,7 @@ func _shot(s: Dictionary) -> void:
 		"cross":
 			Blades.cut(self, p, s.vel, 0.75, clock + a)
 			Blades.cut(self, p + Vector2(dir * 5, 0), s.vel, -0.75, clock + a)
+		"limb" when s.item.has("scrap"): _wreckage(s.item, p, (clock + a) * 0.32 * dir)
 		"limb": _limb(s.item, loose[s.item.n].doll.center() + p - s.pos if loose.has(s.item.n) else p)
 		"wave":
 			for ring in 3:

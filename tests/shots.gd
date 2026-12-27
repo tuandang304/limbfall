@@ -25,6 +25,64 @@ func _initialize() -> void:
 	quit()
 
 
+## Shinjuku: the menu, the street, each kind of wreckage in the hand and every fighter's own blow with it.
+func _street() -> void:
+	main.act("map") if main.map == "ruins" else null
+	await snap("select")
+	begin("gozo", "tojill")
+	run(90)
+	await snap("street")
+	var w = main.world
+	for x in [-560.0, 560.0]:
+		w.fighters[0].pos.x = x
+		w.fighters[1].pos.x = x - signf(x) * 160.0
+		run(80)
+		await snap("end")
+	for p in w.props:
+		w.Street.hurt(w, p, p.full * 0.7, Vector2(p.x, -40))
+	w.fighters[0].pos.x = -200.0
+	w.fighters[1].pos.x = 200.0
+	run(60)
+	await snap("cracked")
+	for p in w.props:
+		w.Street.hurt(w, p, 999.0, Vector2(p.x, -40))
+	run(6)
+	await snap("wreck")
+	run(60)
+	await snap("lying")
+	var kinds: Array = w.t.scrap.kinds.keys()
+	var people := ["gozo", "saku", "tojill", "yunta", "sylos", "jino"]
+	for i in people.size():
+		begin(people[i], "tojill" if people[i] != "tojill" else "gozo")
+		w = main.world
+		w.props.clear()
+		var f = w.fighters[0]
+		f.pos.x = -40.0
+		w.fighters[1].pos.x = 50.0 if i else 170.0
+		f.item = {"n": 9999, "scrap": kinds[i % kinds.size()], "uses": 9, "limb": "", "id": -1, "turn": 0.0, "pos": Vector2.ZERO, "vel": Vector2.ZERO, "still": true}
+		run(20)
+		await _near_snap(people[i] + "-hold")
+		f.start("js1", Cpu.blank(), w)
+		run(10)
+		await _near_snap(people[i] + "-one")
+		f.set_state("free")
+		w.fighters[1].pos.x = 50.0 if i else 170.0
+		w.fighters[1].invuln = 0
+		f.start("js2", Cpu.blank(), w)
+		for k in 3:
+			run([12, 9, 16][k])
+			await _near_snap("%s-two%d" % [people[i], k])
+
+
+func _near_snap(what: String) -> void:
+	var mid: Vector2 = (main.world.fighters[0].pos + main.world.fighters[1].pos) / 2.0 + Vector2(0, -50)
+	main.view.cam = mid
+	main.view.cam_was = mid
+	main.view.zoom = 1.3
+	main.view.zoom_was = 1.3
+	await snap(what)
+
+
 func snap(what: String) -> void:
 	await process_frame  # the space inside the hollow sky is drawn a frame behind
 	main.hud.queue_redraw()

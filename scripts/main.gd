@@ -10,6 +10,7 @@ const View := preload("res://scripts/view.gd")
 const Hud := preload("res://scripts/hud.gd")
 const Sound := preload("res://scripts/sound.gd")
 const LEVELS := ["easy", "normal", "hard", "practice"]
+const MAPS := ["ruins", "shinjuku"]
 const RIVALS := ["stands", "blocks", "jumps", "fights"]  ## what the partner does in practice
 
 var tuning_path := "res://tuning.json"
@@ -33,6 +34,7 @@ var picks := ["saku", "gozo"]
 var second := [false, false]  ## wears the second outfit, for those who have one
 var mouse_on := false      ## the mouse was used last, so show what it points at
 var level := "normal"
+var map := "ruins"
 var brains := [null, null]  ## null = the player at the keyboard
 var pressed := {}
 ## Practice: what the rival does, whether specials and energy are free, my power, and the damage counted.
@@ -61,6 +63,9 @@ func _ready() -> void:
 		var high: Variant = kept.get_value("game", "fine", fine)
 		if high is bool:
 			fine = high
+		var place: Variant = kept.get_value("game", "map", map)
+		if place is String and place in MAPS:
+			map = place
 	unmuted = volume if volume > 0.0 else 0.8
 	sound.loudness(volume)
 	reload_tuning()
@@ -83,7 +88,7 @@ func reload_tuning() -> void:
 		return
 	tuning = j.data
 	if world != null:
-		world.use_tuning(tuning)
+		world.use_tuning(on_map())
 	note = "Tuning reloaded"
 
 
@@ -114,8 +119,13 @@ func alike() -> bool:
 	return picks[0] == picks[1] and look(0) == look(1)
 
 
+## The numbers with the chosen place in them.
+func on_map() -> Dictionary:
+	return tuning.merged({"stage": tuning.maps[map]}, true) if tuning.maps.has(map) else tuning
+
+
 func start_fight() -> void:
-	world = World.new(tuning, picks, randi())
+	world = World.new(on_map(), picks, randi())
 	brains = [null, Cpu.new(1, tuning.cpu["normal" if level == "practice" else level], randi())]
 	if level == "practice":
 		world.practice = true
@@ -143,6 +153,7 @@ func _drill_reset() -> void:
 		f.set_state("free")
 	for list in [world.shots, world.beasts, world.crowns, world.items, world.echoes, world.nights]:
 		list.clear()
+	World.Street.build(world)
 	drill.merge({"last": 0.0, "sum": 0.0, "hits": 0, "best": 0.0, "seen": 0.0, "calm": 0, "broken": false}, true)
 
 
@@ -196,8 +207,8 @@ func _drill_step() -> Dictionary:
 		inp.block = true
 	elif drill.rival == 2:
 		inp.jump = foe.grounded and foe.state == "free" and world.frame % 20 == 0
-	if absf(foe.pos.x) > tuning.stage.half_width - 30.0 or not foe.grounded and absf(foe.pos.x) > 300.0:  # comes back
-		brains[1]._recover(foe, inp, tuning.stage.half_width)
+	if absf(foe.pos.x) > world.t.stage.half_width - 30.0 or not foe.grounded and absf(foe.pos.x) > 300.0:  # comes back
+		brains[1]._recover(foe, inp, world.t.stage.half_width)
 	return inp
 
 
@@ -205,6 +216,7 @@ func _keep() -> void:
 	var c := ConfigFile.new()
 	c.set_value("game", "volume", volume)
 	c.set_value("game", "fine", fine)
+	c.set_value("game", "map", map)
 	if c.save(settings_path) != OK:
 		note = "Settings could not be saved"
 		note_time = 180
@@ -233,6 +245,9 @@ func act(what: String) -> void:
 		"drill": _drill_set(what.get_slice(":", 1))
 		"skin": second[int(what.get_slice(":", 1))] = not second[int(what.get_slice(":", 1))]
 		"side": row = int(what.get_slice(":", 1))
+		"map":
+			map = MAPS[(MAPS.find(map) + 1) % MAPS.size()]
+			_keep()
 		"level": level = what.get_slice(":", 1)
 		"pick":
 			picks[1 if row == 1 else 0] = what.get_slice(":", 1)
@@ -276,6 +291,8 @@ func _input(e: InputEvent) -> void:
 				start_fight()
 			elif k == KEY_ESCAPE:
 				get_tree().quit()
+			elif k == KEY_L:
+				act("map")
 			elif k == KEY_K and row < 2 and tuning.fighters[picks[row]].has("alt"):
 				act("skin:%d" % row)
 			elif k in [KEY_W, KEY_UP]:

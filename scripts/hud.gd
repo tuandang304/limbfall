@@ -329,6 +329,12 @@ func _plate(ci: Node2D, side: int) -> void:
 		Gear.icon(ci, f.loan.cls, slot.position + Vector2(16, 13), 9, Color("c4ccff"))
 		Text.put(ci, "K MOVES OF %s   %ds" % [f.loan.name.to_upper(), ceili(f.loan.left / 60.0)], slot.position + Vector2(32, 5), 13, Color.WHITE, 0.0, true)
 		y += 30
+	if f.item.has("scrap"):
+		var slot := Rect2(x + (168 if right else 0), y, 262, 26)
+		ci.draw_rect(slot, BASE)
+		var kind: Dictionary = main.world.t.scrap.kinds[f.item.scrap]
+		Text.put(ci, "%s   %s" % ["J J  " + f.cfg.moves.js2.name if f.wielding() else "U  THROW IT", "%s x%d" % [kind.name, f.item.uses]], slot.position + Vector2(10, 6), 12, GOLD if f.wielding() else Color.WHITE, 0.0, true)
+		y += 30
 	var px := x + 430 if right else x
 	for key in said:
 		var s: String = key + (" x2" if said[key] == 2 else "")
@@ -429,6 +435,7 @@ func _doll(ci: Node2D, f, p: Vector2) -> void:
 
 # ---- select ---------------------------------------------------------------
 func _backdrop(dark: float) -> void:
+	main.view.arena.look = main.map  # the next fight sets it again
 	main.view.arena.backdrop(self, Vector2(sin(main.view.clock * 0.002) * 120.0, 0), 0.9, main.view.clock)
 	draw_rect(Rect2(0, 0, 1280, 720), Color(BASE, dark))
 
@@ -439,8 +446,9 @@ func _select() -> void:
 	draw_rect(Rect2(40, 69, 198, 3), GOLD)
 	draw_rect(Rect2(0, 610, 1280, 110), Color(BASE, 0.76))
 	Text.put(self, "LIMBFALL", Vector2(40, 18), 42, Color.WHITE, 0.0, true)
-	Text.put(self, "Break them. Then knock them off.", Vector2(262, 37), 19, DIM)
+	Text.put(self, "Break them. Then knock them off." if main.map == "ruins" else "Wreck the street. Then use what is left of it.", Vector2(262, 37), 19, DIM)
 	_button(Rect2(1160, 24, 80, 38), "quit", "Quit", false, 17)
+	_button(Rect2(940, 24, 206, 38), "map", "L   Map: %s" % main.map.capitalize(), false, 17)
 	for side in 2:
 		_person(side, Rect2(40 + side * 610, 82, 590, 330))
 	var people: Array = main.tuning.fighters.keys()
@@ -581,6 +589,8 @@ func _moves(f, r: Rect2) -> void:
 	if f.me.has("passive"):
 		rows.push_front(["S+J, FULL", f.me.passive.finisher])
 		rows.push_front(["J, MARKED", f.me.passive.move])
+	if not main.world.props.is_empty():
+		rows.append(["J, WRECK", "js2"])
 	var gap := 466.0 / rows.size()
 	for i in rows.size():
 		var y := r.position.y + 58 + i * gap
@@ -597,7 +607,9 @@ func _moves(f, r: Rect2) -> void:
 		Text.put(self, "needs the power light" if locked else "nothing taken yet" if m.has("echo") and f.stolen.is_empty() else NEEDS[m.needs], Vector2(r.position.x + 370, y + 3), 14, DIM if ok else LEVEL_COLOR[2])
 		var info: String = "beats block" if rows[i][1] == "throw" else "hits the " + {"torso": "body"}.get(m.part, m.part)
 		var c := DIM
-		if m.get("realm", {}).get("style") == "shrine":
+		if m.has("info"):
+			info = m.info
+		elif m.get("realm", {}).get("style") == "shrine":
 			info = "8 s of cuts, 4 light both seals"
 		elif m.has("split"):
 			info = "bisect along the line"

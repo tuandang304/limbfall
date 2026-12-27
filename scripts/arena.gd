@@ -7,6 +7,7 @@ extends Node2D
 ## a handful of draw calls however rich it gets.
 
 const Shape := preload("res://scripts/shape.gd")
+const Town := preload("res://scripts/town.gd")
 const WIDE := Vector2i(1000, 560)
 const HORIZON := 236.0
 const SKY := [Color("23245c"), Color("3b2f78"), Color("6a3f8c"), Color("a5528f"), Color("e07a80"), Color("ffb07a"), Color("ffdc9a")]
@@ -17,6 +18,7 @@ const SUN := Vector2(392, 214)
 
 var layers := {}           ## name -> SubViewport
 var stage := {}            ## the numbers the island was painted from
+var look := "ruins"        ## or "shinjuku"
 var spots: Array = []      ## where lanterns hang, in the world
 var _cells: Array = []     ## each platform's place in the island picture
 var _rng := RandomNumberGenerator.new()
@@ -29,6 +31,11 @@ func _ready() -> void:
 	_bake("clouds", Vector2i(1000, 200), _clouds)
 	_bake("ruins", WIDE, _ruins)
 	_bake("rocks", WIDE, _rocks)
+	_bake("dusk", WIDE, Town.sky)
+	_bake("canyon", WIDE, Town.canyon)
+	_bake("crowd", WIDE, Town.crowd)
+	_bake("ends", Vector2i(int(Town.SIDE) * 2, 640), Town.ends)
+	_bake("props", Town.PROPS, Town.props)
 
 
 func _bake(what: String, size: Vector2i, paint: Callable) -> void:
@@ -49,6 +56,13 @@ func _bake(what: String, size: Vector2i, paint: Callable) -> void:
 
 ## Paint the island again if its numbers changed.
 func build(s: Dictionary) -> void:
+	look = s.get("look", "ruins")
+	if look == "shinjuku":  # its roofs come and go, the floor stays
+		if stage.get("look", "") != look or stage.half_width != s.half_width:
+			stage = s.duplicate(true)
+			spots.clear()
+			_bake("floor", Vector2i(int(s.half_width + Town.SIDE) * 2, int(Town.DEEP)), func(n): Town.floor_of(n, s.half_width))
+		return
 	if s == stage:
 		return
 	stage = s.duplicate(true)
@@ -70,6 +84,11 @@ func backdrop(ci: CanvasItem, eye: Vector2, near: float, clock: float) -> void:
 		var k := 2.05 + near * grow
 		var size := Vector2(layers[what].size) * k
 		ci.draw_texture_rect(layers[what].get_texture(), Rect2(Vector2(640, 350) - Vector2(WIDE) * k / 2.0 - eye * slide + off * k, size), false)
+	if look == "shinjuku":
+		put.call("dusk", 0.08, 0.10)
+		put.call("canyon", 0.20, 0.24)
+		put.call("crowd", 0.34, 0.40)
+		return
 	put.call("sky", 0.10, 0.12)
 	var drift := fmod(clock * 0.035, 1000.0)
 	for i in 2:
@@ -90,6 +109,12 @@ func backdrop(ci: CanvasItem, eye: Vector2, near: float, clock: float) -> void:
 
 ## The island and its platforms, in world units.
 func island(ci: CanvasItem) -> void:
+	if look == "shinjuku":
+		var far: float = stage.half_width + Town.SIDE
+		ci.draw_texture_rect(layers.floor.get_texture(), Rect2(-far, 0, far * 2.0, Town.DEEP), false)
+		for i in 2:
+			ci.draw_texture_rect_region(layers.ends.get_texture(), Rect2(-far if i == 0 else far - Town.SIDE, -640, Town.SIDE, 640), Rect2(i * Town.SIDE, 0, Town.SIDE, 640))
+		return
 	var tex: Texture2D = layers.island.get_texture()
 	var h: float = stage.half_width
 	ci.draw_texture_rect_region(tex, Rect2(-h - 20, -20, h * 2 + 40, stage.thickness + 90), Rect2(0, 0, h * 2 + 40, stage.thickness + 90))

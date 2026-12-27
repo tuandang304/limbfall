@@ -5,6 +5,7 @@ extends RefCounted
 ## One fighter's rules: movement, moves, block, wounds, lifting. No drawing, no engine input.
 
 const Army := preload("res://scripts/army.gd")
+const Street := preload("res://scripts/street.gd")
 const LIMBS := ["head", "torso", "arm_l", "arm_r", "leg_l", "leg_r"]
 ## Where a blow that strays may land instead.
 const NEAR := {"head": ["torso", "arm"], "torso": ["arm", "head", "leg"], "arm": ["torso", "head"], "leg": ["torso", "arm"]}
@@ -176,6 +177,11 @@ func _build() -> void:
 		mender.merge(me.get("mend_up", {}), true)
 	for m in t.shared:
 		cfg.moves[m] = t.shared[m].duplicate(true)
+		cfg.moves[m].cls = cls
+	cfg.moves.js1 = t.scrap.swing.duplicate(true)
+	cfg.moves.js2 = t.scrap.swing.merged(t.scrap.arts.get(who, t.scrap.arts.anyone), true)
+	cfg.moves.js2.erase("next")
+	for m in ["js1", "js2"]:
 		cfg.moves[m].cls = cls
 	if cfg.moves.has(move_id) and not move.has("from"):  # a copied move is not in the set
 		move = cfg.moves[move_id]
@@ -351,7 +357,12 @@ func can_be_lifted() -> bool:
 
 
 func loaded() -> bool:
-	return holds >= 0 or not item.is_empty()
+	return holds >= 0 or not item.is_empty() and not wielding()
+
+
+## Wreckage in the hand is a weapon for whoever has none: bare fists, or no power light yet. Others only throw it.
+func wielding() -> bool:
+	return item.has("scrap") and bare() and able("weapon")
 
 
 ## Is the body part a move is done with still there? Left arm = shield, right arm = weapon.
@@ -366,6 +377,8 @@ func able(need: String) -> bool:
 
 
 func can_use(m: String) -> bool:
+	if m.begins_with("js") and not wielding():
+		return false
 	if m == "ld" and pair_called:
 		return false
 	if cfg.moves[m].has("phantom") and phantom_called:  # only one, ever
@@ -752,6 +765,9 @@ func _free(inp: Dictionary, world) -> void:
 	if loaded():
 		_carry(inp, world)
 		return
+	if wielding() and buf.grab > 0 and world.light_near(self).is_empty():
+		_wind_up(inp)
+		return
 	if (buf.grab > 0 or _wants_light(inp, world)) and able("arm") and not downed():
 		var light: Dictionary = world.light_near(self)
 		if not light.is_empty():  # on the run or in the air: nothing stops for it
@@ -831,18 +847,22 @@ func _walk(inp: Dictionary, slow: float) -> void:
 ## Someone, or something, in the hands: walk, hop, throw.
 func _carry(inp: Dictionary, world) -> void:
 	if buf.grab > 0 or buf.j > 0 or buf.k > 0:
-		for b in ["grab", "j", "k"]:
-			buf[b] = 0
-		if inp.x != 0:
-			face = inp.x
-		aim = Vector2(0.25 * face, -1.0) if inp.up else Vector2(face, 0.3) if inp.down else Vector2(face, -0.55)
-		set_state("hurl")
+		_wind_up(inp)
 		return
 	if buf.jump > 0 and grounded:
 		buf.jump = 0
 		set_state("squat")
 		return
 	_walk(inp, t.carry.speed if holds >= 0 else 1.0)
+
+
+func _wind_up(inp: Dictionary) -> void:
+	for b in ["grab", "j", "k"]:
+		buf[b] = 0
+	if inp.x != 0:
+		face = inp.x
+	aim = Vector2(0.25 * face, -1.0) if inp.up else Vector2(face, 0.3) if inp.down else Vector2(face, -0.55)
+	set_state("hurl")
 
 
 ## A few frames before the jump: an up attack pressed here replaces the jump.
@@ -932,6 +952,8 @@ func _try_attack(inp: Dictionary, world) -> bool:
 	if _wants_l():
 		return _try_l(inp, world)
 	if buf.j > 0:
+		if wielding() and not inp.up and not inp.down:
+			return start("js1", inp, world)
 		if grounded:
 			return start("ju" if inp.up else "jd" if inp.down else "jf" if inp.x != 0 else "j1", inp, world)
 		return start("ju" if inp.up else "jad" if inp.down else "ja", inp, world)
@@ -991,6 +1013,8 @@ func start(m: String, inp: Dictionary, world) -> bool:
 	set_state("attack")
 	move_id = m
 	move = cfg.moves[m]
+	if m.begins_with("js"):
+		move = Street.fit(world, move, item)
 	if m == "kp":
 		if move.has("echo"):  # what the chain took
 			stolen.echo = move.echo
@@ -1051,6 +1075,8 @@ func _attack(inp: Dictionary, world) -> void:
 	var g: Dictionary = t.global
 	if st <= move.windup:
 		_steer(inp)
+	if move.has("gather") and st == 3:
+		Street.gather(world, self)
 	if move.has("lurk") and st == int(move.windup) and inp.get("l_held", false) and hold_t < move.lurk:
 		hold_t += 1  # drawn, and waiting for L to come up
 		vel.x *= 0.8
@@ -1183,7 +1209,7 @@ func _attack(inp: Dictionary, world) -> void:
 					return
 			elif move_id in ["jf", "jd"] and start("j3", inp, world):
 				return
-		if move.has("next") and buf.j > 0 and not inp.up and not inp.down:
+		if move.has("next") and buf.j > 0 and not inp.up and not inp.down and (move.next != "js2" or wielding()):
 			if start(move.next, inp, world):
 				return
 		# a hit opens every way out; a miss only near the end of the recovery
@@ -1399,6 +1425,12 @@ func _physics(inp: Dictionary, world) -> void:
 	var was := pos
 	var by := vel + Vector2(shove.x, 0.0 if grounded else shove.y)
 	pos += by
+	if s.get("walled", false) and absf(pos.x) > s.half_width - HALF_W:  # the houses on either side
+		pos.x = signf(pos.x) * (s.half_width - HALF_W)
+		if state == "hitstun" and absf(vel.x) > 7.0:
+			stun += 10
+			world.event("slam", {"pos": pos, "id": id})
+		vel.x *= -0.35 if state == "hitstun" else 0.0
 	var shoved: bool = shove.length() > 0.3 and state != "dash"
 	shove *= 0.84
 	if shove.length() < 0.05:

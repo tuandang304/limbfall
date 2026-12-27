@@ -126,7 +126,7 @@ func think(world) -> Dictionary:
 
 	if f.state == "free" and f.grounded and f.able("arm") and not f.downed():
 		var got: Dictionary = world.in_reach(f)
-		if got.has("foe") and rng.randf() < 0.1 + d.smart * 0.4 or got.has("item") and absf(gap.x) > 160 and rng.randf() < 0.02:
+		if got.has("foe") and rng.randf() < 0.1 + d.smart * 0.4 or got.has("item") and absf(gap.x) > 160 and not f.wielding() and rng.randf() < (0.12 if got.item.has("scrap") else 0.02):
 			out.grab = true
 			return out
 	called = world.beasts.filter(func(b): return b.owner == me).size()

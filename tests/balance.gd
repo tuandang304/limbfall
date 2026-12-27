@@ -3,7 +3,7 @@
 # Date: 2026-12-25
 extends SceneTree
 ## Balance report after a tuning change, CPU against CPU. It judges nothing.
-## Run: godot --headless --path . -s tests/balance.gd [-- saku|gozo|... [rival]]
+## Run: godot --headless --path . -s tests/balance.gd [-- saku|gozo|... [rival [map]]]
 ## All of them at once, one process each, is much faster than one run without a name.
 
 const World := preload("res://scripts/world.gd")
@@ -14,6 +14,9 @@ const SEEDS := 8
 func _init() -> void:
 	var t: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tuning.json"))
 	var people: Array = t.fighters.keys()
+	if OS.get_cmdline_user_args().size() > 2:
+		t.stage = t.maps[OS.get_cmdline_user_args()[2]]
+	var swings := {}
 	var kos := {}
 	var how := {}
 	var mends := 0
@@ -60,6 +63,8 @@ func _init() -> void:
 							at.append(had[e.id])
 							last[e.id] = "nothing"
 							had[e.id] = 0.0
+						if e.kind in ["wreck", "art", "scrap_gone"]:
+							swings[e.kind] = swings.get(e.kind, 0) + 1
 						ups += int(e.kind == "upgrade")
 						backfires += int(e.kind == "backfire")
 						if e.kind == "upgrade" and e.what == "might" and first < 0:
@@ -76,6 +81,8 @@ func _init() -> void:
 		print("%-6s wins of %d: %s" % [a, SEEDS, ", ".join(wins)])
 	at.sort()
 	frames.sort()
+	if not swings.is_empty():
+		print("wreckage: %s" % swings)
 	print("match seconds: %d / %d / %d   damage at a fall: %d / %d / %d   limbs cut per match: %.1f   stumbled off: %.1f" % [frames[0] / 60, frames[frames.size() / 2] / 60, frames[-1] / 60, at[at.size() / 10], at[at.size() / 2], at[at.size() * 9 / 10], cuts / float(frames.size()), topples / float(frames.size())])
 	print("lives lost by: %s   healed %.1f times a match, limbs grown back %.1f" % [how, mends / float(frames.size()), regrown / float(frames.size())])
 	print("upgrades taken per match %.1f, backfires in all %d, first to the power light won %d of %d" % [ups / float(frames.size()), backfires, lead[1], lead[0] + lead[1]])

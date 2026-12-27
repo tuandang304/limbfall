@@ -6,6 +6,7 @@ extends RefCounted
 
 const Fighter := preload("res://scripts/fighter.gd")
 const Army := preload("res://scripts/army.gd")
+const Street := preload("res://scripts/street.gd")
 
 var t: Dictionary
 var fighters: Array = []
@@ -13,6 +14,7 @@ var shots: Array = []
 var events: Array = []     ## things the view draws or plays; it empties the list
 var frame := 0
 var items: Array = []      ## severed limbs lying around: {n, id, limb, pos, vel, turn, still}
+var props: Array = []      ## what stands on the stage and can be wrecked, see Street
 var lights: Array = []     ## upgrades to take: {n, what, pos, age, still}
 var next_light := 0
 var beasts: Array = []     ## Sukana's pair: {n, owner, kind arito|maho, pos, vel, face, hp, age, cd, act, st, flash, grounded}
@@ -29,7 +31,7 @@ var winner := -1
 
 
 func _init(tuning: Dictionary, people: Array, p_seed := 1) -> void:
-	t = tuning
+	t = Street.own(tuning)
 	rng.seed = p_seed
 	next_light = int(t.lights.first)
 	for i in people.size():
@@ -37,10 +39,12 @@ func _init(tuning: Dictionary, people: Array, p_seed := 1) -> void:
 		f.face = 1 if i % 2 == 0 else -1
 		f.pos = Vector2(-f.face * t.stage.spawn_x, 0)
 		fighters.append(f)
+	Street.build(self)
 
 
 func use_tuning(tuning: Dictionary) -> void:
-	t = tuning
+	t = Street.own(tuning)
+	Street.floors(self)
 	for f in fighters:
 		f.use_tuning(t)
 
@@ -78,6 +82,9 @@ func step(inputs: Array) -> void:
 	_step_shots()
 	_step_lights()
 	_step_items()
+	Street.step(self)
+	if t.stage.get("walled", false):
+		Street.hold_in(self)
 	if not over:
 		_falls()
 
@@ -832,6 +839,7 @@ func _parted(p: Vector2, d) -> bool:
 
 ## Whatever crosses a wall wears it down, unless it is its owner's. Worn out, the whole space breaks.
 func _strike_walls(f, area: Rect2, dmg: float, marks: Array) -> bool:
+	Street.strike(self, area, dmg, marks)
 	var struck := false
 	for it in realms.duplicate():
 		var mark := "wall%d" % it.n
@@ -1007,6 +1015,7 @@ func echo(at: Vector2, fallen := false) -> void:
 ## One blow to everyone in a box, beasts too. Those already hit by the running move are left out.
 func blow(f, area: Rect2, row: Dictionary, id: String) -> void:
 	var m: Dictionary = row.merged({"shot": {}, "needs": "none", "cls": "mage"})
+	Street.strike(self, area, m.dmg * f.power(), f.hit_ids)
 	for b in beasts.duplicate():
 		if b.owner != f.id and not f.hit_ids.has(-b.n) and area.intersects(_beast_box(b)):
 			_hurt_beast(b, m.dmg * f.power(), 1 if b.pos.x >= area.get_center().x else -1, m.kb, id)
@@ -1193,7 +1202,7 @@ func _tugs() -> void:
 				f.move = f.cfg.moves.limb
 				f.move_id = "limb"
 				spawn_shot(f)
-				shots[-1].item = i
+				Street.load_shot(self, shots[-1], i)
 				f.move = was[0]
 				f.move_id = was[1]
 				f.tug = {}
@@ -1324,10 +1333,11 @@ func in_reach(f) -> Dictionary:
 	for d in fighters:
 		if d.id != f.id and d.can_be_lifted() and not apart(f, d) and _near(f, d.pos):
 			return {"foe": d.id}
+	var best := {}
 	for i in items:
-		if _near(f, i.pos):
-			return {"item": i}
-	return {}
+		if _near(f, i.pos) and (best.is_empty() or i.pos.distance_to(f.pos) < best.item.pos.distance_to(f.pos)):
+			best = {"item": i}
+	return best
 
 
 func _near(f, p: Vector2) -> bool:
@@ -1371,7 +1381,7 @@ func hurl(f) -> void:
 		f.move = f.cfg.moves.limb
 		f.move_id = "limb"
 		spawn_shot(f)
-		shots[-1].item = f.item
+		Street.load_shot(self, shots[-1], f.item)
 		shots[-1].vel = f.aim.normalized() * f.move.shot.speed if f.aim.y < -0.9 else Vector2(f.face * f.move.shot.speed, 0)
 		f.item = {}
 		f.move_id = ""
@@ -1426,7 +1436,7 @@ func _holding() -> void:
 				d.pos = to
 				d.face = -f.face  # face down over the back
 				d.vel = f.vel
-		if not f.item.is_empty() and not steady:
+		if not f.item.is_empty() and not steady and not (f.wielding() and f.state in ["attack", "block", "dash", "roll", "mend", "hitstun"]):
 			_drop(f.item, f.pos + Vector2(0, -50), Vector2(-f.face * 1.5, -4.0))
 			f.item = {}
 
@@ -1435,6 +1445,13 @@ func _drop(i: Dictionary, p: Vector2, v: Vector2) -> void:
 	i.pos = p
 	i.vel = v
 	i.still = false
+	if i.has("scrap"):
+		if i.uses <= 0:
+			event("scrap_gone", {"pos": p, "scrap": i.scrap})
+			return
+		var lying := items.filter(func(x): return x.has("scrap"))
+		if lying.size() >= t.scrap.most:
+			items.erase(lying[0])
 	items.append(i)
 	if items.size() > 18:
 		items.pop_front()
@@ -1541,6 +1558,8 @@ func _landed(a, d, m: Dictionary, power: float, res: String) -> void:
 	if not m.has("shot"):
 		a.freeze = pause
 		a.connected = true
+		if a.move_id.begins_with("js") and a.move == m and a.item.has("scrap"):
+			Street.wear(self, a)
 	if res == "hit":
 		a.meter = minf(100.0, a.meter + m.dmg * power * t.global.meter_per_damage_dealt * (0.0 if m.get("sever", "") == "any" or m.has("quiet") else 1.0))
 		a.stats.dealt += m.dmg * power
@@ -1592,6 +1611,8 @@ func _landed(a, d, m: Dictionary, power: float, res: String) -> void:
 			a.restore(m.drain.least + m.drain.more * a.frail() + bonus)
 			event("drain", {"pos": a.pos, "id": a.id, "to": d.pos})
 		a.stats.cut += int(d.cut_now)
+		if a.move_id == "js2" and a.move == m:
+			event("art", {"pos": d.pos + Vector2(0, -40), "id": a.id, "dir": a.face})
 		a.stats.broken += int(d.broke_now)
 
 
@@ -1693,7 +1714,7 @@ func _step_shots() -> void:
 			s.vel *= s.move.shot.get("drag", 1.0)
 		if s.kind == "trap":
 			_drop_trap(s)
-		var alive: bool = s.age < s.life and absf(s.pos.x) < t.stage.blast_x
+		var alive: bool = s.age < s.life and absf(s.pos.x) < t.stage.blast_x and not (s.has("item") and t.stage.get("walled", false) and absf(s.pos.x) > t.stage.half_width)
 		if alive and _into_wall(s, from):
 			alive = false
 		elif s.kind == "beam" and s.age == 1:
@@ -1703,6 +1724,8 @@ func _step_shots() -> void:
 		_haul(s, not alive)
 		if alive and s.age >= s.arm and s.age <= s.move.get("shot", {}).get("live", 99999):
 			var box := Rect2(s.pos - s.size / 2.0, s.size)
+			if s.kind != "beam":  # that one has struck already
+				Street.strike(self, box, s.move.dmg * s.power, s.hits)
 			if not beasts.is_empty() and _into_beasts(s, box):
 				alive = false
 			for d in fighters:
@@ -1860,7 +1883,7 @@ func _step_lights() -> void:
 		next_light = int(t.lights.every)
 		if frame < t.lights.first + 5:  # one power light each to begin with
 			for x in [-1, 1]:
-				_light("might", x * absf(t.stage.platforms[0][0]))
+				_light("might", x * float(t.stage.light_x if t.stage.has("light_x") else absf(t.stage.platforms[0][0])))
 		else:
 			var kinds := ["might", "armor"].filter(func(k): return fighters.any(func(f): return f.wants(k)))
 			if not kinds.is_empty():
@@ -1938,7 +1961,7 @@ func _falls() -> void:
 	for f in fighters:
 		if f.gone():
 			continue
-		if absf(f.pos.x) < s.blast_x and f.pos.y < s.blast_bottom and f.pos.y > s.blast_top:
+		if s.get("walled", false) or absf(f.pos.x) < s.blast_x and f.pos.y < s.blast_bottom and f.pos.y > s.blast_top:
 			continue
 		if f.held_by >= 0:
 			let_go(f, false)
