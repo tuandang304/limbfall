@@ -933,7 +933,7 @@ func _haunted(foe := "warrior", gap := 200.0):
 	return w
 
 
-## WASD+L: claws that way, or a bite that brings back the rival's K.
+## WASD+L: claws the nearest rival, or a bite that brings back the rival's K.
 func _borrowed() -> void:
 	var w = _haunted("warrior", 300.0)
 	var f = w.fighters[0]
@@ -946,15 +946,40 @@ func _borrowed() -> void:
 		var from: Vector2 = f.phantom.pos
 		play(w, 24, way.merged({"l": true}))
 		var gone: Vector2 = f.phantom.pos - from
-		check(gone.x * way.get("x", 0) > 90.0 if way.has("x") else gone.y < -90.0, "it goes where he points: %s %s" % [way, gone])
+		check(gone.x > 90.0, "it goes for the rival, wherever he points: %s %s" % [way, gone])
 		f.set_state("free")
-		play(w, 20)
+		play(w, 40)
 	check(w.realms.is_empty(), "and it is not the super")
 	w = _haunted("warrior", 200.0)
 	f = w.fighters[0]
 	d = w.fighters[1]
 	play(w, 30, {"l": true, "x": 1})
 	check(is_equal_approx(d.damage, f.cfg.moves.lf.sic.claw.dmg) and f.loan.is_empty(), "far away it claws: %.1f" % d.damage)
+	for side in [-1, 1]:  # past its tether, on either side, with the key held the other way
+		w = _haunted("warrior", 480.0)
+		f = w.fighters[0]
+		d = w.fighters[1]
+		f.pos.x = -240.0 * side
+		d.pos.x = 240.0 * side
+		f.phantom.pos = f.pos + Vector2(0, -12)
+		play(w, 50, {"l": true, "x": -side})
+		check(is_equal_approx(d.damage, f.cfg.moves.lf.sic.claw.dmg), "it reaches a far rival: %d %.1f" % [side, d.damage])
+		play(w, 60)
+		check(f.phantom.pos.distance_to(f.pos) < f.phantom.row.tether, "and comes back")
+	w = _haunted("warrior", 480.0)  # aimed once
+	f = w.fighters[0]
+	d = w.fighters[1]
+	play(w, 16, {"l": true, "x": 1})
+	d.pos.y -= 220.0
+	d.vel.y = -8.0
+	play(w, 34)
+	check(d.damage == 0.0, "who leaves in time is missed")
+	w = _haunted("warrior", 200.0)  # nobody left: where he points
+	f = w.fighters[0]
+	w.fighters[1].set_state("dead")
+	var stood: Vector2 = f.phantom.pos
+	play(w, 24, {"l": true, "up": true})
+	check(w.rival(f.id, f.pos) == null and f.phantom.pos.y < stood.y - 90.0, "alone, it goes where he points")
 	for foe in ["gozo", "saku", "tojill", "sylos", "jino", "warrior", "mage", "archer"]:
 		w = _haunted(foe, 60.0)
 		f = w.fighters[0]

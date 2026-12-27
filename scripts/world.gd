@@ -211,14 +211,15 @@ func order_beam(f) -> void:
 	event("gather", {"pos": f.phantom.pos, "id": f.id})
 
 
-## Sent the way he points: it rushes there with its claws out. A rival right beside it is seized instead.
+## Sent at the nearest rival, claws out, whichever way he points. One right beside it is seized instead.
+## With nobody left to hunt it goes the way he points.
 func sic(f) -> void:
 	var b: Dictionary = f.phantom
 	if b.is_empty():
 		return
 	var foe = rival(f.id, b.pos)
 	var seize: bool = foe != null and b.hug_cd == 0 and foe.pos.distance_to(b.pos) < b.row.hug.near and not _parted(b.pos + Vector2(0, -40), foe)
-	b.merge({"act": "grasp" if seize else "rake", "st": 0, "way": f.cast_way(), "sic": f.move.sic, "bit": false}, true)
+	b.merge({"act": "grasp" if seize else "rake", "st": 0, "way": f.cast_way(), "sic": f.move.sic, "fly": int(f.move.sic.frames), "bit": false}, true)
 	if seize:
 		b.face = 1 if foe.pos.x >= b.pos.x else -1
 		b.hug_cd = int(b.row.hug.miss)
@@ -233,7 +234,7 @@ func _split_by_wall(b: Dictionary, f) -> bool:
 ## Floats at his back, goes for a rival who comes near him, and is never far away.
 func _step_phantom(b: Dictionary, f) -> void:
 	var row: Dictionary = b.row
-	if b.pos.distance_to(f.pos) > row.tether or _split_by_wall(b, f):
+	if b.pos.distance_to(f.pos) > row.tether and b.act != "rake" or _split_by_wall(b, f):
 		event("phantom", {"pos": b.pos, "id": f.id})
 		b.pos = _behind(f)
 		b.vel = Vector2.ZERO
@@ -259,7 +260,12 @@ func _step_phantom(b: Dictionary, f) -> void:
 				b.act = "run"
 		"rake":
 			goal = b.pos
-			if b.st > b.sic.windup and b.st <= b.sic.windup + b.sic.frames:
+			if b.st == int(b.sic.windup) and foe != null:  # aimed once, as it leaves: who moves on slips it
+				var to: Vector2 = foe.pos + Vector2(0, -10) - b.pos
+				b.way = to.normalized()
+				b.fly = clampi(ceili(to.length() / b.sic.speed) + 3, int(b.sic.frames), int(b.sic.far))
+				b.face = 1 if to.x >= 0.0 else -1
+			if b.st > b.sic.windup and b.st <= b.sic.windup + b.fly:
 				b.vel = b.way * b.sic.speed
 				b.pos += b.vel
 				if absf(b.pos.x) < t.stage.half_width:
@@ -268,7 +274,7 @@ func _step_phantom(b: Dictionary, f) -> void:
 					b.bit = true
 					_claw(b, f, foe, b.sic.claw)
 				return
-			if b.st > b.sic.windup + b.sic.frames + 10:
+			if b.st > b.sic.windup + b.fly + 10:
 				b.act = "run"
 				b.cd = maxi(b.cd, 60)
 		"grasp":  # arms wide, then shut. No block helps; a jump, a roll or a dash does

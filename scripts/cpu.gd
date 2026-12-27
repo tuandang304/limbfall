@@ -365,8 +365,7 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 			var off: Vector2 = f.pos + gap - f.phantom.pos
 			var close: bool = off.length() < f.phantom.row.hug.near - 12.0
 			if f.ready("lf") and (close and f.phantom.hug_cd == 0 and f.loan.is_empty() or not close and off.length() < 220.0) and rng.randf() < 0.15 + d.smart * 0.35:
-				var tall: bool = absf(off.y) > absf(off.x) * 0.5
-				_press("l", 1 if off.x >= 0.0 else -1, tall and off.y < 0.0, tall and off.y > 0.0)
+				_press("l", 1 if off.x >= 0.0 else -1, false, false)
 				return true
 			if f.ready("kp") and even and dist > 90 and dist < 430 and rng.randf() < 0.15 + d.smart * 0.35:
 				f.face = side

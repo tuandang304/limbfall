@@ -195,7 +195,7 @@
             "claw": {"dmg": 4, "kb": 2.0, "angle": 28, "part": "torso"}, "row": {"dmg": 2, "kb": 1.2, "angle": 24, "part": "torso"},
             "hug": {"near": 130, "speed": 11, "windup": 12, "hold": 90, "at": 26, "every": 600, "miss": 150, "keep": 720, "bite": {"dmg": 8, "kb": 5.0, "angle": 40, "part": "arm"}}}},
         "lf": {"name": "PHANTOM CLAW", "cooldown": 110, "cost": 10, "needs": "none", "anim": "cast", "windup": 4, "active": 2, "recover": 9, "dmg": 0, "kb": 0, "angle": 0, "part": "torso",
-          "sic": {"windup": 7, "frames": 13, "speed": 15, "claw": {"dmg": 7, "kb": 4.6, "angle": 32, "part": "torso"}}},
+          "sic": {"windup": 7, "frames": 13, "far": 40, "speed": 15, "claw": {"dmg": 7, "kb": 4.6, "angle": 32, "part": "torso"}}},
         "kp": {"name": "PURE BEAM", "cooldown": 720, "cost": 25, "needs": "arm", "anim": "cast", "windup": 8, "active": 2, "recover": 14, "dmg": 0, "kb": 0, "angle": 0, "part": "torso",
           "order": {"charge": 30, "beam": {"name": "PURE BEAM", "needs": "none", "dmg": 3, "kb": 1.2, "angle": 8, "part": "torso", "hold": 8, "shot": {"kind": "beam", "speed": 0, "life": 26, "w": 520, "h": 58, "y": -44, "x": 290, "pierce": true, "every": 6, "end": {"dmg": 7, "kb": 10.5, "angle": 26, "hold": 0}}}}},
         "kf": {"name": "CURSED DASH SLASH", "cooldown": 210, "cost": 15, "reach": 185, "needs": "weapon", "anim": "lance", "windup": 9, "active": 9, "recover": 17, "dmg": 6, "kb": 1.0, "angle": 14, "box": [-20, -72, 72, 62], "part": "arm", "dash": 24, "hold": 18, "after": {"at": 24, "dmg": 6, "kb": 5.6, "angle": 44, "part": "arm", "sever": "arm"}},

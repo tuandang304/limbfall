@@ -23,7 +23,7 @@ static func draw(ci: CanvasItem, b: Dictionary, p: Vector2, clock: float) -> voi
 		var u: float = b.st / float(b.row.windup)
 		reach = -u if u < 0.7 else clampf((u - 0.7) * 5.0 - 0.7, -0.7, 1.0) if u < 1.6 else maxf(0.0, 1.0 - (u - 1.6) * 2.0)
 	elif b.act == "rake":
-		reach = -0.7 if b.st < b.sic.windup else 1.0 if b.st < b.sic.windup + b.sic.frames + 4 else 0.3
+		reach = -0.7 if b.st < b.sic.windup else 1.0 if b.st < b.sic.windup + b.fly + 4 else 0.3
 	elif b.act == "grasp":
 		reach = -0.6 if b.st < b.row.hug.windup - 3 else 0.9
 	elif b.act == "hug":

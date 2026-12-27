@@ -132,7 +132,7 @@ A calm swordsman with 150 energy, more than anyone. It refills by itself and by 
 |---|---|
 | J, J, J | Level cut, slanting cut, thrust. The thrust pushes back a little. |
 | S+L | Phantom Manifest (30 energy), once per life. The Phantom has 180 health of its own, strikes after every J that hits, and claws at rivals who come near. It stays until it is beaten or Yunta falls. |
-| WASD+L while it lives | Phantom Claw (10 energy, 1.8-second cooldown): it rushes that way, claws out. A rival close to it is seized and bitten instead, at most every 10 seconds. Blocking does not help; jumping, dashing or rolling away does, and mashing breaks free. |
+| WASD+L while it lives | Phantom Claw (10 energy, 1.8-second cooldown): it rushes at the nearest rival, claws out, whichever way is held, up to 600 px away. It aims as it leaves, so moving on in time slips it. With no rival in play it goes the way that is held. A rival close to it is seized and bitten instead, at most every 10 seconds. Blocking does not help; jumping, dashing or rolling away does, and mashing breaks free. |
 | K after a bite | The rival's own K. For 12 seconds K, A/D+K, W+K and S+K are all theirs, with everything that belongs to them: Gozo's pin and purple, Sylos's second W+K, Tojill's chained specials. Theirs stay with them. Without a copy K does nothing. |
 | Hold L while it lives | Pure Beam (25 energy, 12-second cooldown): the Phantom charges for half a second, then fires a wide beam the way Yunta faced. It hits many times and throws far. |
 | A/D+K | Cursed Dash Slash (15 energy): cuts through everyone in the way, and cuts them again 0.4 seconds later. |

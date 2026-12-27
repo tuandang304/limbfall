@@ -608,7 +608,7 @@ func _moves(f, r: Rect2) -> void:
 		elif m.has("borrow"):
 			info = "the rival's K moves, once the Phantom bites"
 		elif m.has("sic"):
-			info = "claws that way; close by, bites and copies K"
+			info = "claws the nearest; close by, bites and copies K"
 		elif m.has("order"):
 			info = "the Phantom fires, throws far"
 		elif m.has("after"):
