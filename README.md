@@ -244,4 +244,4 @@ Twenty-fourth build (2026-12-26), by machine only: each upgrade light is taken o
 
 Measure it: `godot --path . -s tests/bench.gd`. A fight with sound as a video: as above, with `reel` in place of `demo`.
 
-Bodies (2026-12-27), by machine only: a worn-out head only bursts, whoever it is and whatever hit it; the body stays whole. Dead bodies and severed limbs hang on bones (`scripts/doll.gd`) and fall limp. Looks only: carrying and throwing limbs is unchanged.
+Bodies (2026-12-27), by machine only: a worn-out head only bursts, whoever it is and whatever hit it; the body stays whole. Dead bodies and severed limbs hang on bones (`scripts/doll.gd`) and fall limp. A body is carried over the shoulder, a limb by the wrist or ankle, a head by the hair; thrown pieces tumble on their bones and drop where they strike. Looks only: the rules for carrying and throwing are unchanged. Film it with `tests/shots.gd -- <folder> carry <0-5>`.

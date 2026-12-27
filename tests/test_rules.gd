@@ -258,6 +258,51 @@ func _bones() -> void:
 	for i in 120:
 		held.step(Vector2(0, -80), Vector2.ZERO, false, true, t.global.gravity, [[0.0, 0.0, 600.0]])
 	check(held.at.Al.distance_to(Vector2(0, -80)) < 1.0 and held.at.N.y > -62.0, "an arm carried by the wrist hangs from it")
+	for side in [1.0, -1.0]:  # legs astride, nothing to tip them
+		var legs = Doll.new("bottom", stand.merged({"lean": 0.0, "tr": -35.0, "sr": -50.0, "tl": 45.0, "sl": 20.0}, true), side, {}, false, Vector2(0, -24), Vector2.ZERO, 0.0)
+		for i in 200:
+			legs.step(Vector2.ZERO, Vector2.ZERO, i > 30, false, t.global.gravity, [[0.0, 0.0, 600.0]])
+		check(absf(legs.at.N.y - legs.at.H.y) < 7.0, "two legs do not stay standing: %.0f high" % (legs.at.H.y - legs.at.N.y))
+	for spin in [0.03, -0.06]:  # it lies with its head left, then right
+		var b = Doll.new("body", stand, 1.0, {}, true, Vector2(0, -30), Vector2(2, -3), spin)
+		for i in 150:
+			b.step(Vector2.ZERO if i < 90 else Vector2(10, -58), Vector2.ZERO, i > 40 and i < 90, i >= 90, t.global.gravity, [[0.0, 0.0, 600.0]], false, i >= 90)
+		check(b.at.D.y > -50.0 and b.at.Fl.y > -50.0 and b.at.Fr.y > -50.0, "whichever way it lay, both ends hang: %s %s" % [b.at.D.round(), b.at.Fl.round()])
+	for only in ["body", "top", "bottom", "head", "arm_r", "leg_l"]:  # lifted off the floor, carried, thrown, struck
+		var b = Doll.new(only, stand, 1.0, {}, true, Vector2(0, -30), Vector2(2, -3), 0.03)
+		var floors := [[0.0, 0.0, 600.0]]
+		for i in 90:
+			b.step(Vector2.ZERO, Vector2.ZERO, i > 40, false, t.global.gravity, floors)
+		var hand := Vector2(10, -58 if only == "body" else -44)
+		var jump := 0.0
+		var before: Dictionary = b.at.duplicate()
+		var moved := func() -> float:
+			var most := 0.0
+			for j in b.at:
+				most = maxf(most, b.at[j].distance_to(before[j]))
+			before.merge(b.at, true)
+			return most
+		for i in 60:
+			b.step(hand, Vector2.ZERO, false, true, t.global.gravity, floors, false, only == "body")
+			jump = maxf(jump, moved.call())
+		check(b.at[b.grip].distance_to(hand) < 1.0 and b.center().y > hand.y, "%s hangs from the hand: %.0f below" % [only, b.center().y - hand.y])
+		if only == "body":
+			check(b.at.D.y > hand.y + 8.0 and b.at.Fl.y > hand.y + 8.0, "a body folds over the shoulder, head %.0f and feet %.0f below it" % [b.at.D.y - hand.y, b.at.Fl.y - hand.y])
+		var p := hand + Vector2(0, -8)
+		var bent := []
+		for i in 30:
+			p.x += 11.0
+			b.step(p, Vector2(11, 0), false, false, t.global.gravity, floors, true)
+			jump = maxf(jump, moved.call())
+			bent.append((b.at[b.bones[0][1]] - b.at[b.bones[0][0]]).angle())
+		check(b.center().distance_to(p) < 2.0 and absf(angle_difference(bent[0], bent[12])) > 0.4, "%s tumbles along its path" % only)
+		var v := Vector2(-1.5, -3.0)
+		for i in 20:
+			v.y += t.global.gravity
+			p += v
+			b.step(p, v, false, false, t.global.gravity, floors)
+			jump = maxf(jump, moved.call())
+		check(jump < 34.0, "%s never jumps from one frame to the next: %.0f px at most" % [only, jump])
 
 
 ## A worn-out torso or head is a life, whatever the limbs are like.

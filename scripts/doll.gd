@@ -20,10 +20,16 @@ var bends := []         ## [joint before, joint, joint after, least, most] in de
 var flip := 1.0
 var asleep := false
 var quiet := 0
+var grip := ""          ## the joint someone holds it by; "H" = slung over a shoulder
+var gap := Vector2.ZERO  ## how far it still is from the hand, or from its flight path: closed smoothly, never in a jump
+var flying := false
+var legs_only := false
+var was := Vector2.ZERO ## its middle one frame ago, to draw in between
 
 
 ## pose: angles as Rig has them. gone: limbs it no longer has. hip: where the hip is.
 func _init(only: String, pose: Dictionary, p_flip: float, gone: Dictionary, armed: bool, hip: Vector2, v: Vector2, turn: float) -> void:
+	legs_only = only == "bottom"
 	flip = 1.0 if p_flip >= 0.0 else -1.0
 	var whole := only == "body"
 	var up := -_way(-pose.lean)
@@ -63,6 +69,7 @@ func _init(only: String, pose: Dictionary, p_flip: float, gone: Dictionary, arme
 	var mid := center()
 	for j in at:
 		old[j] = at[j] - v - (at[j] - mid).orthogonal() * -turn
+	was = mid
 
 
 func _way(deg: float) -> Vector2:
@@ -89,21 +96,53 @@ func center() -> Vector2:
 
 
 ## One game frame. goal: where the rules have it; loose = it lies still there. held: hangs from that point instead.
+## fly: thrown, it tumbles around the goal with every joint loose. sling: held over a shoulder, not in a hand.
 ## floors: [middle, height, half its width] each.
-func step(goal: Vector2, v: Vector2, loose: bool, held: bool, gravity: float, floors: Array) -> void:
+func step(goal: Vector2, v: Vector2, loose: bool, held: bool, gravity: float, floors: Array, fly := false, sling := false) -> void:
+	was = center()
 	if held or not loose:
 		asleep = false
 		quiet = 0
 	if asleep:
 		return
+	if held and grip == "":
+		grip = "H" if sling else _handle(goal)
+		gap = at[grip] - goal
+		if sling and (at.N.x - at.H.x) * flip < 0.0:  # rolled over first, or its back would have to fold
+			flip = -flip
+	elif not held:
+		grip = ""
+	if fly and not flying:  # let go with a swing: heavy things turn slower
+		gap = was - goal
+		_kick(v, 0.0, signf(v.x) * (0.24 if at.has("N") and at.has("H") else 0.27))
+	elif flying and not fly and not held:  # it struck something: thrown back, half its swing left
+		_kick(v, 0.5, 0.0)
+	flying = fly
+	gap *= 0.88 if at.has("N") and at.has("H") else 0.8
 	var from := at.duplicate()
 	for j in at:
-		var move: Vector2 = (at[j] - old[j]) * 0.985
-		if not held and not loose:
+		var move: Vector2 = (at[j] - old[j]) * (0.9 if held else 0.985)
+		if not held and not loose and not fly:
 			move = move.lerp(v, 0.06)
-		at[j] += move.limit_length(22.0) + Vector2(0, gravity)
+		at[j] += move.limit_length(22.0) + Vector2(0, gravity * (1.7 if held else 1.0))  # dead weight in the hand
+	if grip == "H":  # belly on the shoulder: the head falls down one side, the legs down the other
+		for j in ["N", "Kl", "Kr"]:
+			if at.has(j):
+				at[j] += Vector2(flip * 0.25, 0) if j == "N" else Vector2(flip * -0.25, 0.6)  # the legs weigh as much as the chest
+	elif at.has("N") and at.has("H") and not held and not fly and _rests_any(floors):
+		var up: Vector2 = at.N - at.H
+		if up.y < -5.0:  # nobody dead stays sitting or standing: it goes over, backwards if nothing decides
+			var to := signf(up.x) if absf(up.x) > 6.0 else -flip
+			at.N += Vector2(to * 0.7, gravity)
+			if legs_only:  # and the legs slide out the other way, or they prop it up
+				for j in ["Kl", "Kr", "Fl", "Fr"]:
+					if at.has(j) and (at[j].x - at.H.x) * to > -10.0:
+						at[j].x -= to * 1.6
 	var off := goal - center()
-	if not held:
+	if fly:
+		for j in at:
+			at[j] += off + gap
+	elif not held:
 		if off.length() > 90.0:  # it got lost, over an edge or through a platform
 			for j in at:
 				at[j] += off
@@ -113,7 +152,7 @@ func step(goal: Vector2, v: Vector2, loose: bool, held: bool, gravity: float, fl
 				at[j] += Vector2(off.x * 0.05, 0.0 if loose or goal.y > -12.0 else off.y * 0.05)
 	for n in 7:
 		if held:
-			at[_grip()] = goal
+			at[grip] = goal + gap
 		for b in bones:
 			var d: Vector2 = at[b[1]] - at[b[0]]
 			var far := maxf(d.length(), 0.01)
@@ -133,14 +172,26 @@ func step(goal: Vector2, v: Vector2, loose: bool, held: bool, gravity: float, fl
 			old[j].x = lerpf(old[j].x, at[j].x, 0.45)
 	quiet = quiet + 1 if loose and most < 0.35 else 0
 	asleep = quiet > 12
+	if asleep:
+		was = center()
 
 
-## The wrist or ankle someone carries it by.
-func _grip() -> String:
-	for j in ["Al", "Ar", "Fl", "Fr"]:
-		if at.has(j):
-			return j
-	return at.keys()[0]
+## The wrist or ankle someone carries it by, the nearest one; a head by the hair.
+func _handle(hand: Vector2) -> String:
+	var ends: Array = ["Al", "Ar", "Fl", "Fr"].filter(func(j): return at.has(j))
+	if ends.is_empty():
+		return "D" if at.has("D") else at.keys()[0]
+	ends.sort_custom(func(p, q): return at[p].distance_to(hand) < at[q].distance_to(hand))
+	return ends[0]
+
+
+## A new speed for the whole of it. keep: how much each joint keeps of its own movement. turn: a swing on top.
+func _kick(v: Vector2, keep: float, turn: float) -> void:
+	var mean := Vector2.ZERO
+	for j in at:
+		mean += (at[j] - old[j]) / at.size()
+	for j in at:
+		old[j] = at[j] - v - (at[j] - old[j] - mean) * keep + (at[j] - was).orthogonal() * turn
 
 
 func _bend(b: Array) -> void:
@@ -148,12 +199,18 @@ func _bend(b: Array) -> void:
 	var two: Vector2 = at[b[2]] - at[b[1]]
 	var is_hip: bool = b[1] == "H"
 	var deg := rad_to_deg(one.angle_to(two)) * -flip
-	var over := deg - clampf(deg, b[3], b[4])
+	var over := deg - clampf(deg, b[3], 140.0 if is_hip and (grip == "H" or flying) else b[4])
 	if absf(over) < 0.5:
 		return
-	var turn := deg_to_rad(over) * flip * (0.35 if is_hip else 0.4)
-	at[b[2]] = at[b[1]] + two.rotated(turn)
-	at[b[0]] = at[b[1]] - one.rotated(-turn * 0.3)
+	# both sides give way, the light one more, and the three together stay where they are: a joint cannot push itself up
+	var turn := deg_to_rad(over) * flip * 0.5
+	var share := one.length_squared() / (one.length_squared() + two.length_squared())
+	var far := two.rotated(turn * share) - two
+	var near := one - one.rotated(-turn * (1.0 - share))
+	var mean := (far + near) / 3.0
+	at[b[2]] += far - mean
+	at[b[0]] += near - mean
+	at[b[1]] -= mean
 
 
 func _land(j: String, from: Vector2, floors: Array) -> void:
@@ -162,6 +219,10 @@ func _land(j: String, from: Vector2, floors: Array) -> void:
 	for p in floors:  # what hangs below while the body is above has been pushed through, not dropped
 		if at[j].y > p[1] - r and (from.y <= p[1] + 3.0 or mid < p[1] and at[j].y < p[1] + 20.0) and absf(at[j].x - p[0]) <= p[2]:
 			at[j].y = p[1] - r
+
+
+func _rests_any(floors: Array) -> bool:
+	return at.keys().any(func(j): return _rests(j, floors))
 
 
 func _rests(j: String, floors: Array) -> bool:

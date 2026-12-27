@@ -3,7 +3,7 @@
 # Date: 2026-12-25
 extends SceneTree
 ## Pictures of every screen. Run (needs a window):
-## godot --path . -s tests/shots.gd -- <folder> [select|feedback|limbs|guards|moves|states|menus|gozo|saku|duo|pact_moves|play|fps|demo|reel|sylos|jino|tojill|grip|dead|yunta|take|angle <fighter>]
+## godot --path . -s tests/shots.gd -- <folder> [select|feedback|limbs|guards|moves|states|menus|gozo|saku|duo|pact_moves|play|fps|demo|reel|sylos|jino|tojill|grip|dead|carry <first case>|yunta|take|angle <fighter>]
 ## demo plays Saku's moves one after another ("demo gozo": Gozo's, "demo sylos": Sylos); record it with --write-movie <file.avi> --fixed-fps 60 before -s
 
 const Cpu := preload("res://scripts/cpu.gd")
@@ -1017,6 +1017,42 @@ func _dead() -> void:
 				main.view.zoom = 1.6
 				main.view.remember()
 				await snap("%s-%s-%d" % [who, how, i])
+
+
+## Pieces are picked up, carried left and right, and thrown at a rival. Record it with --write-movie.
+func _carry() -> void:
+	for c in [["tojill", "gozo", "body"], ["gozo", "tojill", "arm_r"], ["tojill", "yunta", "top"], ["saku", "sylos", "body"], ["yunta", "saku", "leg_l"], ["jino", "gozo", "head"]].slice(int(OS.get_cmdline_user_args()[2])).slice(0, 1 if OS.get_cmdline_user_args().size() < 4 else 6):
+		begin(c[0], c[1])
+		main.view.still = false
+		run(140)
+		var w = main.world
+		w.next_light = 100000
+		var f = w.fighters[0]
+		var d = w.fighters[1]
+		f.pos.x = -60.0
+		d.pos.x = 0.0
+		await process_frame
+		w.shed(d, c[2], 1, Vector2(1.0, -4.0))
+		await process_frame
+		d.pos.x = 330.0
+		print(c, " at ", Engine.get_process_frames())
+		for i in 250:
+			var p := {}
+			if i == 60:
+				f.pos.x = w.items[0].pos.x - 34.0 if not w.items.is_empty() else f.pos.x
+				p = {"grab": true}
+			elif i >= 90 and i < 108:
+				p = {"x": -1}
+			elif i >= 114 and i < 132:
+				p = {"x": 1}
+			elif i == 160:
+				p = {"grab": true, "x": 1}
+			run(1, p)
+			d.lives = 3
+			main.view.cam = Vector2(110, -50)
+			main.view.zoom = 1.7
+			main.view.remember()
+			await process_frame
 
 
 ## Tojill in every state and blow, facing both ways: is the sword ever held backwards?

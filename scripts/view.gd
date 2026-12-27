@@ -811,7 +811,7 @@ func _draw() -> void:
 			Chains.shackle(self, at(f), clock + a)
 	for i in world.items:
 		if loose.has(i.n):
-			_limb(i, loose[i.n].doll.center())
+			_limb(i, loose[i.n].doll.was.lerp(loose[i.n].doll.center(), a))
 	for f in world.fighters:
 		if not f.item.is_empty():
 			if loose.has(f.item.n):
@@ -1090,19 +1090,30 @@ func _limbs() -> void:
 ## The bones of every piece move on by one game frame.
 func _dolls() -> void:
 	var floors: Array = [[0.0, 0.0, world.t.stage.half_width]] + world.t.stage.platforms
+	var pulled := {}  # drawn through the air to someone's hand
+	for f in world.fighters:
+		if f.tug.has("item"):
+			pulled[f.tug.item.n] = f.pos
 	for i in world.items:
-		if loose.has(i.n) and not loose[i.n].doll.asleep:
+		if loose.has(i.n) and pulled.has(i.n):
+			loose[i.n].doll.step(i.pos, (pulled[i.n] - i.pos).limit_length(8.0), false, false, world.t.global.gravity, floors, true)
+			loose[i.n].fall()
+		elif loose.has(i.n) and not loose[i.n].doll.asleep:
 			loose[i.n].doll.step(i.pos + Vector2(0, -6), i.vel, i.still, false, world.t.global.gravity, floors)
 			loose[i.n].fall()
 	for f in world.fighters:
 		if not f.item.is_empty() and loose.has(f.item.n):
-			loose[f.item.n].doll.step(f.pos + rigs[f.id].hold_at + Vector2(0, 6), Vector2.ZERO, false, true, world.t.global.gravity, floors)
+			loose[f.item.n].doll.step(f.pos + rigs[f.id].hold_at, Vector2.ZERO, false, true, world.t.global.gravity, floors, false, f.item.limb == "body")
 			loose[f.item.n].fall()
+	for s in world.shots:
+		if s.has("item") and loose.has(s.item.n):
+			loose[s.item.n].doll.step(s.pos + Vector2(0, 5), s.vel, false, false, world.t.global.gravity, floors, true)
+			loose[s.item.n].fall()
 
 
-func _limb(i: Dictionary, p: Vector2, turn := 0.0) -> void:
+func _limb(i: Dictionary, p: Vector2) -> void:
 	if loose.has(i.n):
-		_cam(Transform2D(turn, p))
+		_cam(Transform2D(0.0, p))
 		var part: Texture2D = loose[i.n].get_texture()
 		if fine:
 			draw_texture_rect(part, Rect2(-Rig.MID + Vector2(0, -2), Rig.SIZE), false, Color(4, 2.4, 1.6))
@@ -1235,7 +1246,7 @@ func _shot(s: Dictionary) -> void:
 		"cross":
 			Blades.cut(self, p, s.vel, 0.75, clock + a)
 			Blades.cut(self, p + Vector2(dir * 5, 0), s.vel, -0.75, clock + a)
-		"limb": _limb(s.item, p + Vector2(0, 5), clock * 0.4 * dir)
+		"limb": _limb(s.item, loose[s.item.n].doll.center() + p - s.pos if loose.has(s.item.n) else p)
 		"wave":
 			for ring in 3:
 				var pts := PackedVector2Array()

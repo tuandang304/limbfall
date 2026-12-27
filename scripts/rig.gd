@@ -101,6 +101,7 @@ var level := {"head": 0, "torso": 0, "arm_l": 0, "arm_r": 0, "leg_l": 0, "leg_r"
 var doll                        ## the bones it hangs on, once there is no life in it
 var only := ""                  ## draw just this severed limb, or "top" / "bottom" of a body
 var hold_at := Vector2(6, -40)  ## the carrying hand, seen from the feet
+var slung_by := -1.0        ## a body on the shoulder; 0 = it lies there, 1 = swung up into the hands
 var hands := {"l": Vector2(6, -40), "r": Vector2(-6, -40)}  ## both hands, seen from the feet
 var chain_out := false          ## the chains are busy: the view draws them
 var tick_at := 0.0
@@ -199,6 +200,7 @@ func follow(f, clock: float, delta: float, spin: float, kick: float) -> void:
 	var turn_speed := 11.0
 	var loose := 1.0            ## how far a broken limb just hangs, 1 = fully
 	hide_shield = (f.state == "block" and f.cfg.guard == "shield") or not f.item.is_empty()
+	slung_by = -1.0 if f.item.get("limb", "") != "body" else smoothstep(2.0, 10.0, f.st) if f.state == "hurl" else 0.0
 	bare = f.bare()
 	wield = f.move.get("wield", "dagger") if f.state == "attack" else "cleaver"
 	shouldered = false
@@ -428,8 +430,13 @@ func _crawl(p: Dictionary, going: float) -> void:
 	p.merge({"lean": 74.0, "nod": -52.0, "tr": -84.0, "sr": -88.0, "tl": -76.0, "sl": -84.0, "ur": 50.0 + s * 40.0, "fr": 80.0 + s * 20.0, "ul": 50.0 - s * 40.0, "fl": 80.0 - s * 20.0, "wp": 92.0}, true)
 
 
+## A whole body in the hands, alive or not, goes over the shoulder.
+func _heavy(f) -> bool:
+	return f.holds >= 0 or f.item.get("limb", "") == "body"
+
+
 func _lift_arms(p: Dictionary, f) -> void:
-	if f.holds >= 0:
+	if _heavy(f):
 		# one arm over the legs, the other hand behind on the back; bent a little under the weight
 		p.merge({"lean": p.lean + 9.0, "nod": 5.0, "ur": 40.0, "fr": 104.0, "ul": 62.0, "fl": 118.0, "wp": 250.0}, true)
 		if f.grounded and f.state == "free" and absf(f.vel.x) < 0.6:
@@ -462,12 +469,12 @@ func _lift(p: Dictionary, f) -> float:
 		var side := "l" if f.able("off") else "r"
 		p["u" + side] = reach + 10.0
 		p["f" + side] = reach - 4.0
-		if f.holds >= 0 or f.item.is_empty() and f.able("both"):
+		if _heavy(f) or f.item.is_empty() and f.able("both"):
 			p.merge({"ur": reach + 2.0, "fr": reach - 12.0}, true)
 		if f.st > f.LIFT_GRAB + 3:  # nothing there: get up again
 			_mix(p, REST, smoothstep(f.LIFT_GRAB + 3, f.LIFT_LIGHT, f.st))
 		return 36.0
-	if f.holds >= 0 and f.st < f.LIFT_DONE - 7:  # a shoulder under it, the weight on the thighs
+	if _heavy(f) and f.st < f.LIFT_DONE - 7:  # a shoulder under it, the weight on the thighs
 		p.merge({"lean": 34.0, "nod": -10.0, "tl": 80.0, "sl": -16.0, "tr": 18.0, "sr": -72.0, "ur": 44.0, "fr": 96.0, "ul": 56.0, "fl": 112.0, "wp": 200.0}, true)
 		return 24.0
 	_lift_arms(p, f)
@@ -490,7 +497,7 @@ func _hurl(p: Dictionary, f) -> void:
 	if f.st < f.HURL_AT:
 		var u := smoothstep(0.0, 1.0, f.st / float(f.HURL_AT))
 		_lift_arms(p, f)
-		if f.holds >= 0:
+		if _heavy(f):
 			_mix(p, {"lean": -22.0, "nod": -8.0, "ur": 178.0, "fr": 196.0, "ul": 184.0, "fl": 202.0, "tr": -34.0, "sr": -62.0, "tl": 44.0, "sl": 14.0}, u)
 		else:
 			_mix(p, {"lean": -24.0, "u" + side: -70.0, "f" + side: -130.0, "tr": -26.0, "sr": -58.0, "tl": 46.0, "sl": 20.0}, u)
@@ -684,6 +691,8 @@ func _paint() -> void:
 	if look.get("shield", false) or praying:
 		_arm("l", neck + _shoulder("l"), true)
 	_arm("r", neck + _shoulder("r"), false)
+	if slung_by >= 0.0:
+		hold_at = (neck + Vector2(0, -6) - FEET).lerp((hands.l + hands.r) / 2.0, slung_by)
 	_c.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
