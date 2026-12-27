@@ -704,7 +704,7 @@ func _react(e: Dictionary) -> void:
 				var from: Vector2 = e.to + Vector2(0, -42) + Vector2.from_angle(i * 0.52) * 24.0
 				puff(from, (e.pos + Vector2(0, -44) - from) / 18.0, Color("7af0a0") if i % 2 else Color("e8fff0"), 18 + i % 5, 6)
 		"pinned": label(e.pos + Vector2(0, -112), "PINNED", Color("ff9a3c"), 45)
-		"unpaid": label(e.pos + Vector2(0, -112), "ENERGY NOT FULL", Color("ffd165"), 26)
+		"unpaid": label(e.pos + Vector2(0, -112), "NEEDS %d%% SUPER" % e.much, Color("ffd165"), 26)
 		"cooling": label(e.pos + Vector2(0, -112), "NOT READY", Color("a8b4d8"), 22)
 		"regrow":
 			label(e.pos + Vector2(0, -126 - 16 * world.fighters[e.id].LIMBS.find(e.limb)), e.limb.get_slice("_", 0).to_upper() + " GROWN BACK", Color("7af0a0") if world.fighters[e.id].revel == 0 else Color("e8f4ff") if world.fighters[e.id].me.get("halves", false) else Color("ff5060"), 70)

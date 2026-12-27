@@ -85,7 +85,7 @@ func _process(_delta: float) -> void:
 			f.lives, f.might, f.armor, f.charges, int(f.umbra), int(f.focus), f.brands, f.heat_left, f.meter, f.speed_mult(), f.power(),
 			f.stolen.get("name"), f.loot.size(), f.stolen.get("cls"), ceili(f.stolen_left / 60.0),
 			f.cool.get("super", 0) == 0, f.wounds.duplicate(), lost])
-		_refresh(i + 4, [owner, lost, f.might, f.pair_called, f.cool.get("lf"), f.brands, f.can_pin(w), f.again > 0, f.stolen.is_empty(),
+		_refresh(i + 4, [owner, lost, int(f.meter), f.might, f.pair_called, f.cool.get("lf"), f.brands, f.can_pin(w), f.again > 0, f.stolen.is_empty(),
 			f.mend_cd, f.cool.get("k"), f.cool.get("ku"), f.cool.get("kf"), f.cool.get("kd"), f.cool.get("kp"), int(f.umbra) if f.shady() or f.vigorous() else 0, f.phantom.is_empty(), f.phantom_called, f.cool.get("lf"), f.cool.get("ld"), f.loan.get("name"), ceili(f.loan.get("left", 0) / 60.0), f.phantom.get("act", "") in ["run", "claw", "strike"], f.recruit.get("kind"), f.recruit.get("price")])
 
 
@@ -264,7 +264,7 @@ func _brief(ci: Node2D, side: int) -> void:
 	ci.draw_rect(Rect2(x + 72, 48, 50, 20), Color(BASE, 0.76))
 	Text.put(ci, "%d%%" % roundi(balance * 100), Vector2(x + 97, 50), 14, Color.WHITE, 0.5, true)
 	ci.draw_rect(Rect2(x + 72, 74, 132, 12), LIFT)
-	ci.draw_rect(Rect2(x + 72, 74, 1.32 * minf(f.meter, 100), 12), GOLD if f.meter >= 100.0 else Color("425ec3"))
+	ci.draw_rect(Rect2(x + 72, 74, 1.32 * minf(f.meter, 100), 12), GOLD if f.meter >= f.toll("super") else Color("425ec3"))
 	ci.draw_set_transform(Vector2(x + 231, 22), 0.0, Vector2(0.78, 0.78))
 	_doll(ci, f, Vector2.ZERO)
 	ci.draw_set_transform(Vector2.ZERO)
@@ -305,7 +305,7 @@ func _plate(ci: Node2D, side: int) -> void:
 	for i in range(1, 10):
 		ci.draw_rect(Rect2(tx + roundf(i * 24.8), 55, 2, 25), Color(BASE, 0.45))
 	ci.draw_rect(Rect2(tx, 55, 126, 25), Color(BASE, 0.76))
-	var full: bool = f.meter >= 100.0 and f.can_use("super") and f.cool.get("super", 0) == 0
+	var full: bool = f.meter >= f.toll("super") and f.can_use("super") and f.cool.get("super", 0) == 0
 	var flash := _pulse(f, "super", full)
 	if flash > 0:
 		ci.draw_rect(Rect2(tx - 3, 83, 254, 30), Color(GOLD, flash))
@@ -331,7 +331,7 @@ func _plate(ci: Node2D, side: int) -> void:
 		ci.draw_rect(Rect2(x + 5 + i * 140, 122, 2, 22), LIFT)
 	Text.put(ci, f.me.name, Vector2(tx, 20), 26, Color.WHITE, 0.0, true)
 	Text.put(ci, "BALANCE  %d%%" % roundi(balance * 100), Vector2(tx + 63, 58), 15, Color.WHITE, 0.5, true)
-	Text.put(ci, "SUPER READY   L" if full else "SUPER   %d%%" % int(f.meter), Vector2(tx + 124, 89), 15, BASE if full else Color.WHITE, 0.5, true)
+	Text.put(ci, ("SUPER   %d%%   L READY" if full else "SUPER   %d%%") % int(f.meter), Vector2(tx + 124, 89), 15, BASE if full else Color.WHITE, 0.5, true)
 	var stats := ["SPEED  %d%%" % roundi(values[0] * 100), "POWER  %d%%" % roundi(values[1] * 100),
 		"MARKS  %d / %d" % [f.charges, f.me.passive.max] if marks else "SHADOW  %d" % int(f.umbra) if f.shady() else "ENERGY  %d" % int(f.umbra) if f.vigorous() else "FOCUS  %d" % int(f.focus) if f.focused() else "UPGRADED" if f.might else "NO UPGRADE"]
 	if kiln:
@@ -417,6 +417,12 @@ func _cooling(ci: Node2D, side: int) -> void:
 			all[-1].append("BLAZE")
 		if f.cfg.moves[k[1]].has("echo") and f.stolen.is_empty() and f.might > 0:
 			all[-1].append("EMPTY")
+		var toll: float = f.toll(k[1])
+		if toll > 0.0 and f.can_use(k[1]):
+			if all[-1].size() < 6:
+				all[-1].append("%d%%" % toll)
+			if toll > f.meter:
+				all[-1][3] = Color("3a3f5c")
 		if f.shady() and f.can_use(k[1]):  # what it takes, or what it would raise
 			if k[1] == "kd":
 				all[-1].append("FULL" if f.recruit.is_empty() else "%s %d" % [f.recruit.kind.to_upper(), ceili(f.recruit.price)])
@@ -742,6 +748,8 @@ func _moves(f, r: Rect2) -> void:
 			c = LEVEL_COLOR[2].lightened(0.25)
 		if f.vigorous() and m.has("cost"):
 			info += "  ·  %d energy" % m.cost
+		if m.has("bar"):
+			info += "  ·  %d%% super" % m.bar
 		if m.has("cooldown"):
 			info += "  ·  %.1f s" % (m.cooldown / 60.0)
 		Text.put(self, info, Vector2(r.end.x - 18, y + 3), 14, c, 1.0)

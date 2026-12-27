@@ -31,7 +31,7 @@ godot --path .
 |---|---|
 | A D, W or Space, S | move, jump (twice), crouch, or with jump drop through a platform |
 | J, K, H, Shift | attack, special, block, dash |
-| L | super (full bar) |
+| L | super. Every move on L is paid from the one super bar, each with its own share, and none has a cooldown |
 | L (hold) | the held move: Gozo's purple orb, Sukana's fire, Tojill's Apex Predator, Yunta's beam, Sun Jino's dance. Sylos: L takes all of a rival's L moves, see below |
 | J | near an upgrade light, also in the air, with no rival near: take it |
 | U | take an upgrade light, lift a rival who cannot stand, or pick up a limb; U again throws it (hold a direction, W up, S down) |
@@ -112,8 +112,21 @@ Two arcs orbit Gozo when he has enough Focus to intercept two attacks. Each inte
 | S+K | Consume the anchor, warp past it and strike both sides. With no anchor, step up to 190 pixels toward the rival. |
 | W+K | Blink upward and launch nearby targets. Hold a direction to move sideways too. |
 | Hold L | Release early for a contact blast. Release at the white ring to pierce and detonate at the end. Holding for 80 charge frames causes a backfire. |
-| Tap L at full meter | Silent Horizon, 8 seconds: foes are held for the first second, then slowed, and a sure hit wounds the head every second. Whoever is still inside at the end is stunned for 24 frames. When it ends, Focus is emptied, and K, side+K, S+K and held L go on cooldown for at least 3 seconds. |
+| Tap L at full meter | Silent Horizon, 8 seconds: foes are held for the first second, then slowed, and a sure hit wounds the head every second. Whoever is still inside at the end is stunned for 24 frames. When it ends, Focus is emptied, and K, side+K and S+K go on cooldown for at least 3 seconds. |
 | S+H while injured | Restore limbs and heal wounds. Completing the surge restores 60 Focus. It leaves cooldowns in place. |
+
+### What L costs
+
+| | Tap L | Hold L | S+L | A/D+L |
+|---|---|---|---|---|
+| Gozo | 100% | 45% | | |
+| Sukana | 100% | 40% | 60% | 80% |
+| Tojill | 70% | 50% | | |
+| Yunta | 100% | 40% | 30% | 15% (the claw, WASD+L) |
+| Sylos | 80%, then what he took is free | | | |
+| Sun Jino | 100% | 50% | | |
+
+`bar` on a move in `tuning.json`. Null Fang still locks a rival's moves for 1.5 seconds, and a robbed super still rests for 3.
 
 ### Sukana
 
@@ -125,13 +138,13 @@ Land two different cuts to ignite White Fire. The timer starts at eight seconds 
 | A/D+K | Gain Rend. Deals 15 damage in the first five frames of flight, 18 against armour before mitigation, 10 at range. An intact shell still blocks it. |
 | W+K or air J | Gain Rend with a rising cut or an aerial slash. |
 | A/D+J, S+J | Rush and strike twice, or sweep a broken leg. |
-| Hold L | Normal fire charges for 56 frames and deals 21. Both seals change the next blast to White Fire, which charges for 38 frames and deals 39 at up to 470 pixels. Releasing early keeps the seals. |
+| Hold L | Normal fire charges for 56 frames and deals 21. Both seals change the next blast to White Fire, which charges for 38 frames and deals 39 at up to 470 pixels. Releasing early keeps the seals and gives the super back. |
 | Tap L at full meter | Scarlet Court, 8 seconds: a sure cut on a random limb every half second. The fourth one lights both seals. |
 | S+K | Spread a web on both sides. A grounded hit roots the rival for 54 frames and grants Rend. |
 | S+L | Call Maho and Arito together once per match, even across respawns. Maho adapts to repeated attacks and uses a blade. Arito heals itself, grabs and calls lightning. A successful summon marks the command USED. |
-| A/D+L | World Split needs both arms. After 43 frames the cut travels 730 pixels in the chosen direction, bypasses guard and takes one life. Interrupt the windup, jump or roll through it. Cooldown is 20 seconds. |
+| A/D+L | World Split needs both arms. After 43 frames the cut travels 730 pixels in the chosen direction, bypasses guard and takes one life. Interrupt the windup, jump or roll through it. |
 
-Both directional L moves leave the super bar intact. Try S+J → J → hold L to light both seals and fire, or J → W+J → air J → J to launch and dive.
+Try S+J → J → hold L to light both seals and fire, or J → W+J → air J → J to launch and dive.
 
 ### Tojill
 
@@ -146,8 +159,8 @@ No magic at all: steel, speed and timing. A purple worm lies round his shoulders
 | A/D+K | Blind Spot: runs past a rival within 230 pixels and cuts from behind. With nobody there he is left open. |
 | W+K | Sky Hunter: leaps up with the heavy blade. |
 | S+K | Iron Leash: a hook, a pull, then a knee. The knee only comes if the hook lands. |
-| Tap L at full meter | Execution Hunt: if the rush lands, six cuts at different limbs, one heavy cleave, then the sword turned round in his fist and driven down into the head. That last blow always wounds the head; it cuts nothing off. Can be blocked. |
-| Hold L | Apex Predator: 6 seconds of more speed, longer dashes, faster blows and 50% more on hurt limbs. Any J or K can be broken off into a dash. Cooldown 21 seconds. |
+| Tap L | Execution Hunt: if the rush lands, six cuts at different limbs, one heavy cleave, then the sword turned round in his fist and driven down into the head. That last blow always wounds the head; it cuts nothing off. Can be blocked. |
+| Hold L | Apex Predator: 6 seconds of more speed, longer dashes, faster blows and 50% more on hurt limbs. Any J or K can be broken off into a dash. |
 
 A special that lands can run straight into another one that is ready. Try S+K, then A/D+K, then K.
 
@@ -158,10 +171,10 @@ A calm swordsman with 150 energy, more than anyone. It refills by itself and by 
 | Input | Effect |
 |---|---|
 | J, J, J | Level cut, slanting cut, thrust. The thrust pushes back a little. |
-| S+L | Phantom Manifest (30 energy), once per life. The Phantom has 180 health of its own, strikes after every J that hits, and claws at rivals who come near. It stays until it is beaten or Yunta falls. |
-| WASD+L while it lives | Phantom Claw (10 energy, 1.8-second cooldown): it rushes at the nearest rival, claws out, whichever way is held, up to 600 px away. It aims as it leaves, so moving on in time slips it. With no rival in play it goes the way that is held. A rival close to it is seized and bitten instead, at most every 10 seconds. Blocking does not help; jumping, dashing or rolling away does, and mashing breaks free. |
+| S+L | Phantom Manifest (30% super), once per life. The Phantom has 180 health of its own, strikes after every J that hits, and claws at rivals who come near. It stays until it is beaten or Yunta falls. |
+| WASD+L while it lives | Phantom Claw (15% super): it rushes at the nearest rival, claws out, whichever way is held, up to 600 px away. It aims as it leaves, so moving on in time slips it. With no rival in play it goes the way that is held. A rival close to it is seized and bitten instead, at most every 10 seconds. Blocking does not help; jumping, dashing or rolling away does, and mashing breaks free. |
 | K after a bite | The rival's own K. For 12 seconds K, A/D+K, W+K and S+K are all theirs, with everything that belongs to them: Gozo's pin and purple, Sylos's second W+K, Tojill's chained specials. Theirs stay with them. Without a copy K does nothing. |
-| Hold L while it lives | Pure Beam (25 energy, 12-second cooldown): the Phantom charges for half a second, then fires a wide beam the way Yunta faced. It hits many times and throws far. |
+| Hold L while it lives | Pure Beam (40% super): the Phantom charges for half a second, then fires a wide beam the way Yunta faced. It hits many times and throws far. |
 | A/D+K | Cursed Dash Slash (15 energy): cuts through everyone in the way, and cuts them again 0.4 seconds later. |
 | | Too far from Yunta, the Phantom blinks back to him. When it is beaten he is stunned for 0.4 seconds, loses 40% of his energy, and the Phantom, its claw and its beam are gone until his next life. A copy already taken runs on. |
 | W+K | Rising Dash Slash: the same upward, and his way back to the stage. |

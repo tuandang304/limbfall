@@ -238,7 +238,7 @@ func exhaust() -> void:
 		return
 	focus = 0.0
 	focus_delay = int(me.focus.burn)
-	for key in ["k", "kf", "kd", "kp"]:
+	for key in ["k", "kf", "kd"]:  # nothing on L ever cools down
 		cool[key] = maxi(cool.get(key, 0), focus_delay)
 
 
@@ -489,7 +489,12 @@ func gone() -> bool:
 
 ## Has the body for it, and it is not cooling down.
 func ready(m: String) -> bool:
-	return can_use(m) and cool.get(m, 0) == 0 and price(m) <= umbra
+	return can_use(m) and cool.get(m, 0) == 0 and price(m) <= umbra and toll(m) <= meter
+
+
+## What a move on L takes out of the one super bar, in percent.
+func toll(m: String) -> float:
+	return cfg.moves[m].get("bar", 100.0 if m == "super" else 0.0)
 
 
 ## Shadow Energy a move takes. More than there can ever be = nobody left to raise.
@@ -728,7 +733,7 @@ func step(inp: Dictionary, world) -> void:
 			prev_x = inp.x
 			return
 		"hitstun", "daze":
-			if state == "daze" and buf.l > 0 and meter >= 100.0 and world.may_answer(self) and start("super", inp, world):
+			if state == "daze" and buf.l > 0 and meter >= toll("super") and world.may_answer(self) and start("super", inp, world):
 				vel = Vector2.ZERO
 				prev_x = inp.x
 				return
@@ -955,10 +960,6 @@ func _try_l(inp: Dictionary, world) -> bool:
 	if not stolen.is_empty():
 		_choose(inp)
 	var m := "kp" if l_t > t.global.tap_frames or not stolen.is_empty() else "super"
-	if m == "super" and can_use(m) and meter < 100.0:
-		buf.l = 0
-		world.event("unpaid", {"pos": pos, "id": id})
-		return false
 	return start(m, inp, world)
 
 
@@ -1027,14 +1028,18 @@ func start(m: String, inp: Dictionary, world) -> bool:
 			buf[key] = 0
 			world.event("cooling", {"pos": pos, "id": id})
 		return false
+	if toll(m) > meter:
+		buf[key] = 0
+		l_t = 0
+		world.event("unpaid", {"pos": pos, "id": id, "much": toll(m)})
+		return false
 	if price(m) > umbra:
 		buf[key] = 0
 		l_t = 0
 		world.event("starved", {"pos": pos, "id": id, "full": cfg.moves[m].has("muster") and recruit.is_empty()})
 		return false
 	cool[m] = int(cfg.moves[m].get("cooldown", 0) * (boon.get("cooldown", {}).get(m, 1.0) if reign > 0 else 1.0))
-	if m == "super":
-		meter = 0.0
+	meter -= toll(m)
 	buf[_key(m)] = 0
 	if key == "l":
 		l_t = 0
@@ -1126,7 +1131,7 @@ func _attack(inp: Dictionary, world) -> void:
 	if move.has("charge") and st < move.windup:
 		vel.x *= 0.8
 		if not inp.get("l_held", false):  # let go too soon: nothing comes
-			cool[move_id] = 40
+			meter = minf(100.0, meter + toll(move_id))  # and nothing is paid
 			set_state("free")
 			return
 	if move.has("realm") and st >= move.windup and st < move.windup + move.active and not grounded:

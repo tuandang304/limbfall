@@ -172,9 +172,9 @@ func tick(world, to: Transform2D) -> void:
 			if _walked[f.id] > 62.0:
 				_walked[f.id] = 0.0
 				play("step", -20.0, here)
-		if f.meter >= 100.0 and not _full.get(f.id, false):
+		if f.meter >= f.toll("super") and not _full.get(f.id, false):
 			play("full", -10.0, here)
-		_full[f.id] = f.meter >= 100.0
+		_full[f.id] = f.meter >= f.toll("super")
 
 
 ## A move lets go: the sound of what leaves the hand, or of the air it cuts.

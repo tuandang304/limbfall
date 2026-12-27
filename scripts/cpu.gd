@@ -22,6 +22,8 @@ var drift := 0
 var last_jump := 0
 var smart := false        ## plays the next exchange well; rolled once per exchange
 var broken_at := 70.0
+var saving := false        ## keeps the bar for the super; rolled each time some of it is spent
+var bar := 0.0
 var closing := false      ## walking in instead of shooting
 
 
@@ -29,6 +31,11 @@ func _init(p_me: int, row: Dictionary, p_seed: int) -> void:
 	me = p_me
 	d = row
 	rng.seed = p_seed
+
+
+## The small moves on L share the bar with the super: without this no rival would ever fill it.
+func _afford(f, m: String) -> bool:
+	return f.ready(m) and not (saving and f.toll(m) > 0.0)
 
 
 static func blank() -> Dictionary:
@@ -45,6 +52,9 @@ func think(world) -> Dictionary:
 	for o in world.fighters:
 		if o.id != me and o.state != "dead" and (foe == null or o.pos.distance_to(f.pos) < foe.pos.distance_to(f.pos)):
 			foe = o
+	if f.meter < bar:
+		saving = rng.randf() < 0.5
+	bar = f.meter
 	if foe == null or f.gone():
 		return out
 	seen.append({"pos": foe.pos, "state": foe.state, "move": foe.move_id, "face": foe.face, "air": not foe.grounded, "damage": foe.damage, "bound": foe.rooted > 0 or foe.slowed > 0, "wounds": foe.wounds.duplicate(), "lost": foe.lost.duplicate()})
@@ -58,7 +68,7 @@ func think(world) -> Dictionary:
 	holding = maxi(0, holding - 1)
 	out.l_held = holding > 0
 
-	if f.state == "daze" and f.meter >= 100.0 and world.may_answer(f):  # answer a space with their own
+	if f.state == "daze" and f.meter >= f.toll("super") and world.may_answer(f):  # answer a space with their own
 		out.l = rng.randf() < 0.02 + d.smart * 0.1
 		return out
 	if f.state == "held":  # wriggle: better rivals press faster
@@ -254,13 +264,13 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 	if dist < 200 and absf(gap.y) < 60 and smart and world.blade_near(f):
 		_press("l", 0, false, false)
 		return true
-	if f.meter >= 100.0 and not (takes and not f.stolen.is_empty()) and not world.realms.any(func(r): return r.owner == f.id) and dist < (330 if takes or f.cfg.moves.super.has("realm") else 420 if f.cfg.moves.super.has("night") and world_nights == 0 else 170) and absf(gap.y) < 60 and smart and f.can_use("super"):
+	if f.meter >= f.toll("super") and not (takes and not f.stolen.is_empty()) and not world.realms.any(func(r): return r.owner == f.id) and dist < (330 if takes or f.cfg.moves.super.has("realm") else 420 if f.cfg.moves.super.has("night") and world_nights == 0 else 170) and absf(gap.y) < 60 and smart and f.can_use("super"):
 		holding = 0
 		_press("l", 0 if f.me.has("kiln") or f.vigorous() else side, false, false)
 		return true
 	if smart and f.might > 0 and absf(gap.y) < 52:
 		if f.me.has("kiln"):
-			if f.brands == 3 and f.ready("kp") and dist > 85 and dist < 410:
+			if f.brands == 3 and _afford(f, "kp") and dist > 85 and dist < 410:
 				f.face = side
 				holding = 60
 				_press("l", 0, false, false)
@@ -364,10 +374,10 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 		if not f.phantom.is_empty():
 			var off: Vector2 = f.pos + gap - f.phantom.pos
 			var close: bool = off.length() < f.phantom.row.hug.near - 12.0
-			if f.ready("lf") and (close and f.phantom.hug_cd == 0 and f.loan.is_empty() or not close and off.length() < 220.0) and rng.randf() < 0.15 + d.smart * 0.35:
+			if _afford(f, "lf") and (close and f.phantom.hug_cd == 0 and f.loan.is_empty() or not close and off.length() < 220.0) and rng.randf() < 0.15 + d.smart * 0.35:
 				_press("l", 1 if off.x >= 0.0 else -1, false, false)
 				return true
-			if f.ready("kp") and even and dist > 90 and dist < 430 and rng.randf() < 0.15 + d.smart * 0.35:
+			if _afford(f, "kp") and even and dist > 90 and dist < 430 and rng.randf() < 0.15 + d.smart * 0.35:
 				f.face = side
 				holding = 24
 				_press("l", 0, false, false)
@@ -388,7 +398,7 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 		return false
 	if f.me.has("arsenal"):
 		var level: bool = absf(gap.y) < 45
-		if f.ready("kp") and f.reign == 0 and dist > 150 and rng.randf() < 0.15 + d.smart * 0.3:
+		if _afford(f, "kp") and f.reign == 0 and dist > 150 and rng.randf() < 0.15 + d.smart * 0.3:
 			holding = 30
 			_press("l", 0, false, false)
 			return true
@@ -412,7 +422,7 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 		if f.ready("kd") and dist > 110 and rng.randf() < 0.35 + d.smart * 0.5:
 			_press("k", 0, false, true)
 			return true
-		if f.ready("kp") and dist < 190 and dist > 60 and absf(gap.y) < 40 and rng.randf() < 0.2 + d.smart * 0.4:
+		if _afford(f, "kp") and dist < 190 and dist > 60 and absf(gap.y) < 40 and rng.randf() < 0.2 + d.smart * 0.4:
 			f.face = side
 			holding = 45 + rng.randi_range(0, 14)
 			_press("l", 0, false, false)
@@ -447,24 +457,24 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 		if dist > 140 and f.ready("ld") and rng.randf() < 0.4:
 			_press("l", 0, false, true)
 			return true
-		if f.ready("lf") and absf(gap.y) < 40 and dist < 650 and (s.bound or dist > 190) and rng.randf() < 0.35:
+		if _afford(f, "lf") and absf(gap.y) < 40 and dist < 650 and (s.bound or dist > 190) and rng.randf() < 0.35:
 			_press("l", side, false, false)
 			return true
 		if f.ready("kd") and dist < 175:
 			_press("k", 0, false, true)
 			return true
 	if f.cfg.moves.has("kp") and f.cfg.moves.kp.has("cone"):
-		if f.ready("kp") and dist > 80 and dist < 250 and absf(gap.y) < 60 and rng.randf() < 0.25 + d.smart * 0.4:
+		if _afford(f, "kp") and dist > 80 and dist < 250 and absf(gap.y) < 60 and rng.randf() < 0.25 + d.smart * 0.4:
 			f.face = side
 			holding = 75
 			_press("l", 0, false, false)
 			return true
 	elif f.cfg.moves.has("kp") and f.cfg.moves.kp.has("echo"):  # a copy in hand: let it go
-		if f.ready("kp") and dist > 40 and dist < (300 if f.stolen.has("realm") else 170) and absf(gap.y) < 60 and rng.randf() < 0.3 + d.smart * 0.5:
+		if _afford(f, "kp") and dist > 40 and dist < (300 if f.stolen.has("realm") else 170) and absf(gap.y) < 60 and rng.randf() < 0.3 + d.smart * 0.5:
 			f.face = side
 			_press("l", 0, false, false)
 			return true
-	elif f.cfg.moves.has("kp") and f.ready("kp") and dist > 110 and absf(gap.y) < 60 and rng.randf() < 0.3 + d.smart * 0.5:
+	elif f.cfg.moves.has("kp") and _afford(f, "kp") and dist > 110 and absf(gap.y) < 60 and rng.randf() < 0.3 + d.smart * 0.5:
 		f.face = side
 		holding = 46 + rng.randi_range(0, 30) if rng.randf() < 0.6 + d.smart * 0.4 else 130  # a weak rival forgets to let go
 		_press("l", 0, false, false)

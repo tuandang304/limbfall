@@ -563,6 +563,7 @@ func _gozo(level: int, gap := 260.0):
 	var w = World.new(t, ["gozo", "warrior"])
 	for i in level:
 		w.fighters[0].gain("might")
+	w.fighters[0].meter = 100.0
 	w.fighters[0].pos.x = -gap / 2
 	w.fighters[1].pos.x = gap / 2
 	return w
@@ -674,7 +675,7 @@ func _orbs() -> void:
 	check(w.shots.size() == 1 and w.shots[0].kind == "purple" and w.fighters[0].damage == 0.0, "let go: the purple orb flies")
 	check(w.shots[0].size.x < 80.0, "no bigger than it was in the hands")
 	play(w, 120)
-	check(w.fighters[1].damage >= t.fighters.gozo.own.kp.dmg * 0.8 and w.fighters[0].cool.kp > 0, "and hits hard, once: %.0f" % w.fighters[1].damage)
+	check(w.fighters[1].damage >= t.fighters.gozo.own.kp.dmg * 0.8 and w.fighters[0].cool.get("kp", 0) == 0, "and hits hard, once: %.0f" % w.fighters[1].damage)
 	check(w.events.filter(func(e): return e.kind == "boom").size() == 1 and w.fighters[0].damage == 0.0, "it blows up on touch; far away Gozo is safe")
 	for gap in [110.0, 900.0]:
 		w = _gozo(1, gap)
@@ -758,6 +759,7 @@ func _versus(a: String, b: String, la: int, lb: int, gap := 300.0):
 		w.fighters[i].pos.x = [-gap / 2, gap / 2][i]
 		for n in [la, lb][i]:
 			w.fighters[i].gain("might")
+	w.fighters[0].meter = 100.0  # every move on L is paid from it
 	return w
 
 
@@ -1002,7 +1004,7 @@ func _phantom() -> void:
 	var d = w.fighters[1]
 	var row: Dictionary = f.cfg.moves.ld.phantom
 	play(w, 32, {"l": true, "down": true})
-	check(w.beasts.size() == 1 and f.phantom.hp == row.hp and f.umbra < 130.0, "S+L calls the Phantom")
+	check(w.beasts.size() == 1 and f.phantom.hp == row.hp and f.meter == 70.0 and f.umbra == 150.0, "S+L calls the Phantom, for 30% super")
 	f.phantom.cd = 9999
 	play(w, 26, {"j": true})
 	check(d.damage == f.cfg.moves.j1.dmg + row.row.dmg, "it strikes after his J: %.1f" % d.damage)
@@ -1032,9 +1034,10 @@ func _phantom() -> void:
 	f.phantom.cd = 9999
 	hold_l(w, 24)
 	play(w, 70)
-	check(d.damage - before > 15.0 and not f.phantom.is_empty() and f.cool.kp > 300, "L held: the Phantom fires, and stays: %.1f" % (d.damage - before))
+	check(d.damage - before > 15.0 and not f.phantom.is_empty() and f.cool.get("kp", 0) == 0, "L held: the Phantom fires, and stays: %.1f" % (d.damage - before))
+	f.meter = f.toll("kp") - 1.0
 	hold_l(w, 24)
-	check(f.state == "free", "the beam has to rest")
+	check(f.state == "free" and f.phantom.act != "charge", "too little in the bar: no beam")
 	f.umbra = 100.0
 	w._hurt_beast(f.phantom, 9999.0, 1)
 	check(f.phantom.is_empty() and w.beasts.is_empty() and f.state == "daze" and is_equal_approx(f.umbra, 60.0), "its death stuns him and takes energy: %s %.0f" % [f.state, f.umbra])
@@ -1297,7 +1300,7 @@ func _kiln() -> void:
 	check(f.brands == 3, "a second kind of cut opens white fire")
 	play(w, 20, {"l": true, "l_held": true})
 	play(w, 45)
-	check(f.brands == 3 and f.cool.kp == 0, "cancelled fire preserves both seals")
+	check(f.brands == 3 and f.meter == 100.0, "cancelled fire preserves both seals and costs nothing")
 	var target = w.fighters[1]
 	target.pos = f.pos + Vector2(435, 0)
 	target.vel = Vector2.ZERO
@@ -1367,7 +1370,7 @@ func _pact_moves() -> void:
 	var f = w.fighters[0]
 	f.meter = 100
 	play(w, 50, {"l": true, "down": true, "l_held": true})
-	check(f.pair_called and f.meter == 100 and w.beasts.size() == 2, "S+L calls once without spending the domain")
+	check(f.pair_called and f.meter == 40.0 and w.beasts.size() == 2, "S+L calls once, for 60%")
 	w.lose_life(f, "fall")
 	f.gain("might")
 	f.cool.clear()
@@ -1386,7 +1389,7 @@ func _pact_moves() -> void:
 		f.meter = 100
 		play(w, 1, {"l": true, "l_held": true, "x": side})
 		play(w, 55, {}, {"block": true})
-		check(f.meter == 100 and w.fighters[1].lives == 2 and w.items.any(func(i): return i.limb == "top"), "split bypasses guard and cuts once in direction %d" % side)
+		check(f.meter == 20.0 and w.fighters[1].lives == 2 and w.items.any(func(i): return i.limb == "top"), "split bypasses guard and cuts once in direction %d" % side)
 	w = _versus("saku", "warrior", 1, 1, 200.0)
 	play(w, 30, {"l": true, "x": 1})
 	play(w, 20, {}, {"jump": true})
@@ -1471,10 +1474,10 @@ func _saku() -> void:
 	w = _versus("saku", "warrior", 1, 1, 200.0)
 	play(w, 40, {"l": true, "l_held": true})
 	play(w, 60)
-	check(w.fighters[1].damage == 0.0 and w.fighters[0].cool.kp < 60, "L let go too soon: no fire, and no long wait")
+	check(w.fighters[1].damage == 0.0 and w.fighters[0].meter == 100.0, "L let go too soon: no fire, and nothing paid")
 	w = _versus("saku", "warrior", 1, 1, 200.0)
 	play(w, 110, {"l": true, "l_held": true})
-	check(w.fighters[1].damage == t.fighters.saku.own.kp.dmg and w.fighters[0].cool.kp > 300, "held long enough the fire comes, in one blow: %.0f" % w.fighters[1].damage)
+	check(w.fighters[1].damage == t.fighters.saku.own.kp.dmg and w.fighters[0].cool.get("kp", 0) == 0, "held long enough the fire comes, in one blow: %.0f" % w.fighters[1].damage)
 	var struck := []
 	for gap in [60.0, 270.0]:
 		w = _versus("saku", "warrior", 1, 1, gap)
@@ -1847,11 +1850,12 @@ func _jino() -> void:
 	check(d.damage == 0.0 and f.move_id == "kp", "the dance waits for L to come up")
 	play(w, 110)
 	check(w.events.filter(func(e): return e.kind == "gash").size() == 8, "one and eight more cuts: %d" % w.events.filter(func(e): return e.kind == "gash").size())
-	check(d.damage > 22.0 and f.umbra < 50.0, "the dance hurts, %.1f, and costs" % d.damage)
+	check(d.damage > 22.0 and f.umbra >= 50.0 and f.meter < 100.0, "the dance hurts, %.1f, and costs super, not shadow" % d.damage)
 	w = _versus("jino", "warrior", 1, 1, 200.0)
+	w.fighters[0].meter = 49.0
 	play(w, 40, {"l": true, "l_held": true})
 	play(w, 60, {}, {"block": true})
-	check(w.fighters[0].move_id != "kp", "no energy, no dance")
+	check(w.fighters[0].move_id != "kp", "no super, no dance")
 	w = _versus("jino", "warrior", 1, 1, 160.0)
 	w.fighters[0].umbra = 50.0
 	w.fighters[1].face = -1
@@ -2322,7 +2326,7 @@ func _tojill() -> void:
 	f.meter = 100.0
 	var calm: int = f.dash_time()
 	play(w, 45, {"l": true, "l_held": true})
-	check(f.reign > 0 and f.meter == 100.0 and f.dash_time() > calm and f.speed_mult() > 1.0 and w.nights.is_empty(), "held L: faster, and the super is kept")
+	check(f.reign > 0 and f.meter == 50.0 and f.dash_time() > calm and f.speed_mult() > 1.0 and w.nights.is_empty(), "held L: faster, for half the bar")
 	play(w, 9, {"j": true})
 	check(f.state == "attack", "a blow at the air")
 	play(w, 2, {"dash": true, "x": 1})
@@ -2385,6 +2389,33 @@ func _taking() -> void:
 	play(w, 60)
 	check(w.lights.filter(func(l): return l.what == "armor").size() == 2 and w.lights.all(func(l): return not l.has("to")), "a light on its way to someone who falls stays in the fight")
 	_the_l_key()
+	_one_bar()
+
+
+## Everything on L is paid from the one bar and may be used again at once.
+func _one_bar() -> void:
+	for who in t.fighters:
+		var shares := []
+		for m in ["super", "kp", "ld", "lf"]:
+			var row: Dictionary = t.fighters[who].get("own", {}).get(m, {})
+			if row.is_empty() or row.has("echo"):
+				continue
+			check(row.get("bar", 0) > 0 and not row.has("cooldown") and not row.has("cost"), "%s %s: a share of the bar, no wait, no other price" % [who, m])
+			check(not row.bar in shares, "%s %s: a share of its own, %d" % [who, m, row.bar])
+			shares.append(row.bar)
+	var w = _gozo(1, 900.0)
+	var f = w.fighters[0]
+	for left in [55.0, 10.0]:
+		f.set_state("free")
+		play(w, 14, {"l": true, "l_held": true})
+		check(f.move_id == "kp" and f.meter == left, "purple twice in a row: %.0f left" % f.meter)
+	f.set_state("free")
+	play(w, 14, {"l": true, "l_held": true})
+	check(f.state == "free", "a third time the bar is too low")
+	f.meter = 100.0
+	f.focus = 60.0
+	f.exhaust()
+	check(f.ready("kp") and not f.ready("k"), "his space tires K, not L")
 
 
 ## One key, three uses: the super at a tap, the held move, and what Sylos took.
@@ -2396,15 +2427,15 @@ func _the_l_key() -> void:
 		play(w, held, {"l": true, "l_held": true})
 		play(w, 2)
 		check(w.fighters[0].move_id == ("kp" if held > tap else "super"), "L down for %d frames: %s" % [held, w.fighters[0].move_id])
-		check((w.fighters[0].meter == 100.0) == (held > tap), "only the super takes the energy")
+		check(w.fighters[0].meter == (55.0 if held > tap else 0.0), "each takes its own share: %.0f left" % w.fighters[0].meter)
 	var w = _versus("gozo", "warrior", 1, 1, 700.0)
+	w.fighters[0].meter = 99.0
 	play(w, 20, {"l": true})
 	check(w.fighters[0].state == "free" and w.events.any(func(e): return e.kind == "unpaid"), "a tap without the energy says so")
 	w = _versus("gozo", "warrior", 1, 1, 700.0)
-	w.fighters[0].meter = 100.0
-	w.fighters[0].cool.kp = 200
+	w.fighters[0].meter = 44.0
 	play(w, 60, {"l": true, "l_held": true})
-	check(w.fighters[0].state == "free" and w.fighters[0].meter == 100.0 and w.events.filter(func(e): return e.kind == "cooling").size() == 1, "held while purple cools: told once, and the super is not spent by mistake")
+	check(w.fighters[0].state == "free" and w.fighters[0].meter == 44.0 and w.events.filter(func(e): return e.kind == "unpaid").size() == 1, "held with too little for purple: told once, and nothing is spent")
 	w = _versus("gozo", "warrior", 1, 1, 700.0)
 	w.fighters[0].cool.k = 100
 	play(w, 45, {"l": true, "l_held": true})
