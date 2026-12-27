@@ -72,6 +72,7 @@ var l_face := 0
 var l_way := Vector2.ZERO   ## the direction held with it
 var l_t := 0               ## frames L has been down; 0 = up, or already answered
 var stolen := {}           ## a super taken from someone else, ready for the next L
+var loot: Array = []       ## the rest of their L moves, taken with it; each comes up as the one before is spent
 var stolen_left := 0       ## frames until it fades
 var leash := {}            ## a chain round someone, pulling its owner there: {foe, left, move}
 var brands := 0            ## bit 1 for a split, bit 2 for a rend
@@ -266,6 +267,7 @@ func heal() -> void:
 	leash = {}
 	wheel = {}
 	stolen = {}
+	loot = []
 	charges = 0
 	haste = 0
 	veil = 0
@@ -387,12 +389,12 @@ func can_use(m: String) -> bool:
 		return false
 	if (cfg.moves[m].has("sic") or cfg.moves[m].has("order")) and not phantom.get("act", "") in ["run", "claw", "strike"]:  # it is not there, or busy
 		return false
-	if cfg.moves[m].has("echo") and stolen.is_empty():
+	if cfg.moves[m].has("echo") and (stolen.is_empty() or (stolen.has("order") or stolen.has("sic")) and not phantom.get("act", "") in ["run", "claw", "strike"]):
 		return false
 	return might >= cfg.moves[m].get("level", 0) and able(cfg.moves[m].needs)
 
 
-## Take a copy of someone's super, or of their strongest special if that is itself a theft.
+## Take a copy of everything someone does with L, their super first, or of their strongest special if that is itself a theft.
 func steal(d, keep: int, world) -> void:
 	var own: Dictionary = d.cfg.moves
 	var best := "super"
@@ -401,11 +403,20 @@ func steal(d, keep: int, world) -> void:
 		for m in ["kf", "ku", "kd"]:
 			if _worth(own[m]) > _worth(own[best]):
 				best = m
-	stolen = own[best].duplicate(true)
-	for k in ["level", "cooldown", "again", "prey"]:
-		stolen.erase(k)
-	stolen.from = best
-	stolen.needs = "arm"  # the chains do it, whatever its owner needed
+	var taken := [best]
+	if best == "super":
+		taken += ["ld", "kp", "lf"].filter(func(m): return own.has(m))
+	loot = []
+	for m in taken:
+		var row: Dictionary = own[m].duplicate(true)
+		if row.has("beasts") and pair_called or row.has("phantom") and phantom_called or (row.has("order") or row.has("sic")) and phantom_called and phantom.is_empty():  # one pact is all anyone gets
+			continue
+		for k in ["level", "cooldown", "again", "prey", "cost"]:
+			row.erase(k)
+		row.from = m
+		row.needs = "arm"  # the chains do it, whatever its owner needed
+		loot.append(row)
+	stolen = loot.pop_front()
 	stolen_left = keep
 	d.cool[best] = maxi(d.cool.get(best, 0), int(t.global.robbed))
 	world.event("steal", {"pos": pos, "id": id, "to": d.pos, "name": stolen.name})
@@ -644,10 +655,16 @@ func step(inp: Dictionary, world) -> void:
 	reign = maxi(0, reign - 1)
 	charge_up(me.get("energy", {}).get("regen", 0.0))
 	again = maxi(0, again - 1)
-	stolen_left = maxi(0, stolen_left - 1)
-	if stolen_left == 0 and not stolen.is_empty():
-		stolen = {}
-		world.event("faded", {"pos": pos, "id": id})
+	if stolen_left > 0:
+		stolen_left -= 1
+		if stolen_left == 0:
+			if not stolen.is_empty():
+				world.event("faded", {"pos": pos, "id": id})
+			stolen = {}
+			loot = []
+			if not phantom.is_empty() and not vigorous():  # a borrowed one goes home
+				world._end_beast(phantom)
+				phantom_called = false
 	frames += 1
 	if not loan.is_empty():
 		loan.left = maxi(0, loan.left - 1)
@@ -935,12 +952,28 @@ func _try_l(inp: Dictionary, world) -> bool:
 		buf.l = 0
 		l_t = 0
 		return true
+	if not stolen.is_empty():
+		_choose(inp)
 	var m := "kp" if l_t > t.global.tap_frames or not stolen.is_empty() else "super"
 	if m == "super" and can_use(m) and meter < 100.0:
 		buf.l = 0
 		world.event("unpaid", {"pos": pos, "id": id})
 		return false
 	return start(m, inp, world)
+
+
+## Which of the taken moves comes next: W their held one, S or a side the one its owner has there, else in turn.
+func _choose(inp: Dictionary) -> void:
+	var want := "kp" if inp.up else "ld" if inp.down else "lf" if inp.x != 0 else ""
+	var ready := func(row: Dictionary) -> bool: return not (row.has("order") or row.has("sic")) or phantom.get("act", "") in ["run", "claw", "strike"]
+	var all := [stolen] + loot
+	for row in all:
+		if row.from == want and ready.call(row) or want == "" and ready.call(row):
+			all.erase(row)
+			all.push_front(row)
+			break
+	stolen = all.pop_front()
+	loot = all
 
 
 ## Which key a move answers to.
@@ -1019,7 +1052,7 @@ func start(m: String, inp: Dictionary, world) -> bool:
 		if move.has("echo"):  # what the chain took
 			stolen.echo = move.echo
 			move = stolen
-			stolen = {}
+			stolen = loot.pop_front() if not loot.is_empty() else {}
 		if not move.has("frenzy") and not move.has("order"):
 			world.event("fuse", {"pos": pos, "id": id})
 	if move.has("kindled") and brands == 3:

@@ -36,8 +36,9 @@ const WORDS := ["カラオケ", "ラーメン", "ホテル", "サウナ", "ゲ�
 const CELLS := {
 	"karaoke": Rect2(0, 0, 220, 170), "ramen": Rect2(220, 0, 220, 170), "gate": Rect2(440, 0, 300, 260),
 	"vending": Rect2(0, 180, 60, 90), "neon": Rect2(60, 180, 60, 120), "lamp": Rect2(120, 180, 70, 165), "bike": Rect2(190, 180, 80, 52),
+	"arcade": Rect2(0, 340, 220, 250), "sushi": Rect2(220, 420, 220, 170),
 	"sign": Rect2(280, 180, 80, 40), "pole": Rect2(280, 224, 100, 24), "slab": Rect2(380, 180, 60, 44), "scrap_bike": Rect2(280, 252, 80, 48), "vend": Rect2(360, 252, 80, 48)}
-const PROPS := Vector2i(740, 350)
+const PROPS := Vector2i(740, 600)
 const SIDE := 240.0        ## how wide the houses at both ends are drawn
 const DEEP := 300.0
 
@@ -238,6 +239,8 @@ static func _foot(what: String) -> Vector2:
 static func props(n: Node2D) -> void:
 	_booth(n, _foot("karaoke"), 0)
 	_booth(n, _foot("ramen"), 1)
+	_booth(n, _foot("sushi"), 2)
+	_arcade(n, _foot("arcade"))
 	_gate(n, _foot("gate"))
 	_vending(n, _foot("vending"))
 	var o := _foot("neon")
@@ -280,7 +283,7 @@ static func props(n: Node2D) -> void:
 
 
 static func _booth(n: Node2D, o: Vector2, kind: int) -> void:
-	var wall: Color = [Color("5a2f58"), Color("7a4630")][kind]
+	var wall: Color = [Color("5a2f58"), Color("7a4630"), Color("28507a")][kind]
 	n.draw_rect(Rect2(o + Vector2(-96, -106), Vector2(192, 106)), INK)
 	n.draw_rect(Rect2(o + Vector2(-93, -104), Vector2(186, 102)), wall)
 	n.draw_rect(Rect2(o + Vector2(-93, -104), Vector2(5, 102)), wall.lightened(0.25))
@@ -303,9 +306,9 @@ static func _booth(n: Node2D, o: Vector2, kind: int) -> void:
 			n.draw_line(b + Vector2(-2, -9), b + Vector2(-3, -15), Color(1, 1, 1, 0.6), 1.5)
 			n.draw_line(b + Vector2(2, -8), b + Vector2(4, -16), Color(1, 1, 1, 0.5), 1.5)
 		for i in 6:  # cloth over the opening
-			n.draw_rect(Rect2(o + Vector2(-80 + i * 27, -62), Vector2(25, 17)), Color("b02434"))
+			n.draw_rect(Rect2(o + Vector2(-80 + i * 27, -62), Vector2(25, 17)), Color("b02434") if kind == 1 else Color("1c3c7c"))
 			n.draw_rect(Rect2(o + Vector2(-72 + i * 27, -57), Vector2(9, 7)), Color("fff0dc"))
-	board(n, Rect2(o + Vector2(-88, -98), Vector2(176, 30)), ["カラオケ", "ラーメン"][kind], [3, 1][kind], false)
+	board(n, Rect2(o + Vector2(-88, -98), Vector2(176, 30)), ["カラオケ", "ラーメン", "スシ"][kind], [3, 1, 2][kind], false)
 	for i in 15:  # bulbs round the board
 		n.draw_circle(o + Vector2(-86 + i * 12.3, -66), 1.7, Color("fff4c0"))
 	# the roof people stand on
@@ -317,6 +320,33 @@ static func _booth(n: Node2D, o: Vector2, kind: int) -> void:
 		n.draw_rect(Rect2(l + Vector2(-6, -9), Vector2(12, 19)), INK)
 		n.draw_rect(Rect2(l + Vector2(-5, -7), Vector2(10, 15)), Color("ff4a3c"))
 		n.draw_rect(Rect2(l + Vector2(-2, -5), Vector2(4, 11)), Color("ffc890"))
+
+
+## Two floors of games.
+static func _arcade(n: Node2D, o: Vector2) -> void:
+	n.draw_rect(Rect2(o + Vector2(-96, -192), Vector2(192, 192)), INK)
+	n.draw_rect(Rect2(o + Vector2(-93, -190), Vector2(186, 188)), Color("3a3470"))
+	n.draw_rect(Rect2(o + Vector2(-93, -190), Vector2(5, 188)), Color("6a62b0"))
+	for i in 4:  # upstairs
+		var w := Rect2(o + Vector2(-82 + i * 42, -146), Vector2(36, 34))
+		n.draw_rect(w.grow(2), INK)
+		n.draw_rect(w, Color("bfe4ff") if i % 2 else Color("ffd9a0"))
+		n.draw_rect(Rect2(w.position, Vector2(36, 8)), Color.WHITE)
+		n.draw_rect(Rect2(w.position + Vector2(10 + i * 3, 14), Vector2(9, 20)), Color("3a3458"))
+	n.draw_rect(Rect2(o + Vector2(-96, -108), Vector2(192, 6)), INK)
+	board(n, Rect2(o + Vector2(-88, -100), Vector2(176, 28)), "ゲーム", 4, false)
+	n.draw_rect(Rect2(o + Vector2(-84, -66), Vector2(168, 62)), INK)
+	n.draw_rect(Rect2(o + Vector2(-82, -64), Vector2(164, 58)), Color("6a4ac8"))
+	for i in 5:  # cabinets, each with a lit screen
+		var c := o + Vector2(-76 + i * 32, -54)
+		n.draw_rect(Rect2(c, Vector2(24, 48)), INK)
+		n.draw_rect(Rect2(c + Vector2(2, 2), Vector2(20, 44)), DARK[(i + 2) % 5])
+		n.draw_rect(Rect2(c + Vector2(4, 6), Vector2(16, 13)), NEON[(i + 1) % 5].lightened(0.3))
+		n.draw_rect(Rect2(c + Vector2(4, 24), Vector2(16, 5)), Color("d8d0e4"))
+	board(n, Rect2(o + Vector2(-60, -184), Vector2(120, 30)), "ゲームバー", 0, false)
+	n.draw_rect(Rect2(o + Vector2(-102, -197), Vector2(204, 10)), INK)
+	n.draw_rect(Rect2(o + Vector2(-100, -196), Vector2(200, 7)), Color("a49cb8"))
+	n.draw_rect(Rect2(o + Vector2(-100, -196), Vector2(200, 2)), Color("f2ecff"))
 
 
 static func _gate(n: Node2D, o: Vector2) -> void:
@@ -369,10 +399,6 @@ static func _bike(n: Node2D, o: Vector2, k: float) -> void:
 # ---- drawn every frame ---------------------------------------------------------
 static func standing(ci: CanvasItem, tex: Texture2D, world, clock: float) -> void:
 	for p in world.props:
-		if p.hp <= 0.0:
-			if p.back < 45:  # a sign that it is about to stand there again
-				ci.draw_rect(Rect2(p.x - 40, -3, 80, 3), Color(1, 0.9, 0.6, 0.35 + 0.3 * sin(clock * 0.5)))
-			continue
 		var c: Rect2 = CELLS[p.kind]
 		var jolt := Vector2(sin(clock * 2.6) * p.flash * 0.35, 0)
 		var at := Rect2(Vector2(p.x - c.size.x / 2.0, 6.0 - c.size.y) + jolt, c.size)

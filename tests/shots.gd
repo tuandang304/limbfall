@@ -25,6 +25,41 @@ func _initialize() -> void:
 	quit()
 
 
+## Four at once: the menu, both maps, a mirror match and the result.
+func _four() -> void:
+	main.map = "ruins"
+	main.picks = ["gozo", "saku", "", ""]
+	await snap("two")
+	main.act("side:2")
+	await snap("three")
+	main.picks = ["tojill", "saku", "yunta", "sylos"]
+	main.row = 3
+	main.slot = 3
+	await snap("menu")
+	for place in ["ruins", "shinjuku"]:
+		main.map = place
+		main.start_fight()
+		main.set_physics_process(false)
+		main.view.still = true
+		main.brains = range(4).map(func(i): return Cpu.new(i, main.tuning.cpu.hard, 5 + i))
+		for i in 4:
+			for k in 160:
+				main.screen = "fight"
+				main._physics_process(0.016)
+			await snap("%s-%d" % [place, i])
+	main.picks = ["saku", "saku", "saku", "saku"]
+	main.screen = "select"
+	await snap("same-menu")
+	main.start_fight()
+	main.world.frame = 200
+	for k in 3:
+		main._physics_process(0.016)
+	await snap("same")
+	main.world.winner = 0
+	main.screen = "result"
+	await snap("result")
+
+
 ## Shinjuku: the menu, the street, each kind of wreckage in the hand and every fighter's own blow with it.
 func _street() -> void:
 	main.act("map") if main.map == "ruins" else null
@@ -44,7 +79,7 @@ func _street() -> void:
 	w.fighters[1].pos.x = 200.0
 	run(60)
 	await snap("cracked")
-	for p in w.props:
+	for p in w.props.duplicate():
 		w.Street.hurt(w, p, 999.0, Vector2(p.x, -40))
 	run(6)
 	await snap("wreck")

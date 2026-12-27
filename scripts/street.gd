@@ -3,7 +3,7 @@
 # Date: 2026-12-28
 extends RefCounted
 ## What stands on a stage and can be wrecked, and the wreckage people fight with. Rules only; Town draws it.
-## A prop: {n, kind, x, hp, full, back (frames until it stands again), flash, bump}. Wreckage lies in world.items as
+## A prop: {n, kind, x, hp, full, flash, bump}. What is wrecked is gone for the match. Small ones can be taken whole. Wreckage lies in world.items as
 ## {n, scrap (its kind), uses, ...}, next to the severed limbs.
 
 
@@ -21,13 +21,13 @@ static func build(w) -> void:
 	for row in w.t.stage.get("props", []):
 		w.shot_count += 1
 		var hp := float(w.t.scrap.props[row[0]].hp)
-		w.props.append({"n": w.shot_count, "kind": row[0], "x": float(row[1]), "hp": hp, "full": hp, "back": 0, "flash": 0, "bump": 0})
+		w.props.append({"n": w.shot_count, "kind": row[0], "x": float(row[1]), "hp": hp, "full": hp, "flash": 0, "bump": 0})
 	floors(w)
 
 
 ## The roofs of whatever still stands. What lay on one that is gone falls.
 static func floors(w) -> void:
-	if w.props.is_empty():
+	if not w.t.stage.has("props"):
 		return
 	w.t.stage.platforms = []
 	for p in w.props:
@@ -45,13 +45,47 @@ static func boxes(w, p: Dictionary) -> Array:
 	return row.get("parts", [[-row.wide / 2.0, -row.tall, row.wide, row.tall]]).map(func(b): return Rect2(p.x + b[0], b[1], b[2], b[3]))
 
 
-## A blow over an area. marks: what this blow has touched already.
+## A blow over an area: what stands there, and what lies there, remains too. marks: what this blow has touched already.
 static func strike(w, area: Rect2, dmg: float, marks: Array) -> void:
-	for p in w.props:
+	for p in w.props.duplicate():
 		var mark := "prop%d" % p.n
 		if p.hp > 0.0 and dmg > 0.0 and not marks.has(mark) and boxes(w, p).any(func(b): return b.intersects(area)):
 			marks.append(mark)
 			hurt(w, p, dmg, area.get_center())
+	for i in w.items.duplicate():
+		var mark := "item%d" % i.n
+		if i.still and dmg > 0.0 and not marks.has(mark) and lying(i).intersects(area):
+			marks.append(mark)
+			i.hp = i.get("hp", toughness(w, i)) - dmg
+			if i.hp <= 0.0:
+				w.items.erase(i)
+				if i.has("scrap"):
+					w.event("scrap_gone", {"pos": i.pos, "scrap": i.scrap})
+				else:
+					w.event("remains_gone", {"pos": i.pos, "id": i.id, "big": i.limb in ["body", "top", "bottom"]})
+
+
+static func lying(i: Dictionary) -> Rect2:
+	var wide := 34.0 if i.has("scrap") or i.limb in ["body", "top", "bottom"] else 16.0
+	return Rect2(i.pos - Vector2(wide, 30), Vector2(wide * 2.0, 30))
+
+
+static func toughness(w, i: Dictionary) -> float:
+	return float(w.t.scrap.kinds[i.scrap].hp if i.has("scrap") else w.t.scrap.remains["body" if i.limb in ["body", "top", "bottom"] else "limb"])
+
+
+static func make(w, kind: String) -> Dictionary:
+	w.shot_count += 1
+	return {"n": w.shot_count, "scrap": kind, "uses": int(w.t.scrap.kinds[kind].uses), "limb": "", "id": -1, "turn": 0.0}
+
+
+## The nearest thing small enough to be picked up as it stands.
+static func whole(w, f, x: float) -> Dictionary:
+	var best := {}
+	for p in w.props:
+		if w.t.scrap.props[p.kind].has("take") and w._near(f, Vector2(p.x, 0)) and (best.is_empty() or absf(p.x - x) < absf(best.x - x)):
+			best = p
+	return best
 
 
 static func hurt(w, p: Dictionary, dmg: float, at: Vector2) -> void:
@@ -62,26 +96,18 @@ static func hurt(w, p: Dictionary, dmg: float, at: Vector2) -> void:
 	if p.hp > 0.0:
 		return
 	p.hp = 0.0
-	p.back = int(w.t.scrap.rebuild)
+	w.props.erase(p)
 	w.event("wreck", {"pos": Vector2(p.x, -row.tall / 2.0), "prop": p.kind, "size": Vector2(row.wide, row.tall)})
 	floors(w)
 	for i in row.drops.size():
-		w.shot_count += 1
 		var off: float = (i + 0.5) / row.drops.size() - 0.5
-		w._drop({"n": w.shot_count, "scrap": row.drops[i], "uses": int(w.t.scrap.kinds[row.drops[i]].uses), "limb": "", "id": -1, "turn": 0.0}, Vector2(p.x + off * row.wide * 0.7, -row.tall * 0.6), Vector2(off * 5.0, -5.5 - i % 2))
+		w._drop(make(w, row.drops[i]), Vector2(p.x + off * row.wide * 0.7, -row.tall * 0.6), Vector2(off * 5.0, -5.5 - i % 2))
 
 
 static func step(w) -> void:
-	for p in w.props:
+	for p in w.props.duplicate():
 		p.flash = maxi(0, p.flash - 1)
 		p.bump = maxi(0, p.bump - 1)
-		if p.hp <= 0.0:
-			p.back -= 1
-			if p.back <= 0:
-				p.hp = p.full
-				floors(w)
-				w.event("rebuilt", {"pos": Vector2(p.x, 0), "prop": p.kind})
-			continue
 		for f in w.fighters:  # someone thrown into it
 			if p.hp > 0.0 and p.bump == 0 and f.state == "hitstun" and f.vel.length() > w.t.scrap.driven.speed and boxes(w, p).any(func(b): return b.intersects(f.hurtbox())):
 				p.bump = 30

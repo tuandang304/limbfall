@@ -19,12 +19,12 @@ func _initialize() -> void:
 		main.set("fine", false)
 	for i in 5:  # the menu comes first, as in a real game
 		await process_frame
-	main.picks = [who[0], who[1]] if who.size() > 1 else ["saku", "gozo"]
+	main.picks = Array(who).filter(func(a): return main.tuning.fighters.has(a)) if who.size() > 1 else ["saku", "gozo"]
 	main.map = "shinjuku" if who.has("shinjuku") else "ruins"
 	main.start_fight()
 	main.world = World.new(main.on_map(), main.picks, 7)
-	main.view.reset(main.world, [0, 0], main.world.fighters.map(func(f): return f.me.look))
-	main.brains = [Cpu.new(0, main.tuning.cpu.hard, 5), Cpu.new(1, main.tuning.cpu.normal, 9)]
+	main.view.reset(main.world, main.world.fighters.map(func(_f): return 0), main.world.fighters.map(func(f): return f.me.look))
+	main.brains = main.world.fighters.map(func(f): return Cpu.new(f.id, main.tuning.cpu.normal if f.id % 2 else main.tuning.cpu.hard, 5 + 4 * f.id))
 	for f in main.world.fighters:
 		f.gain("might")
 	main.set_physics_process(false)

@@ -84,7 +84,7 @@ func _ready() -> void:
 	add_child(shrine)
 	var field := BladeField.new()
 	add_child(field)
-	for i in 2:
+	for i in 4:
 		var sp := {"port": SubViewport.new(), "pane": ColorRect.new(), "looks": {}, "t": -1, "left": 0.0, "pos": Vector2.ZERO, "radius": 1.0, "grow": 24.0, "style": "sky"}
 		for k in ["sky", "shrine", "blades"]:
 			sp.looks[k] = ShaderMaterial.new()
@@ -146,12 +146,12 @@ func reset(p_world, p_skins: Array, p_looks: Array) -> void:
 
 func tint(id: int) -> Color:
 	var c := Color(world.fighters[id].me.color)
-	return other(c) if skins[id] == 1 else c
+	return other(c, skins[id])
 
 
-## The second colour in a mirror match.
-static func other(c: Color) -> Color:
-	return Color.from_hsv(fmod(c.h + 0.45, 1.0), c.s, c.v)
+## The nth colour of the same person in the same clothes.
+static func other(c: Color, n := 1) -> Color:
+	return c if n == 0 else Color.from_hsv(fmod(c.h + 0.45 * n, 1.0), c.s, c.v)
 
 
 ## Before the world moves: keep where everything was.
@@ -195,18 +195,21 @@ func _process(delta: float) -> void:
 ## Where each open space lies on the screen now, and where a second one presses on it.
 func _spaces() -> void:
 	var to_uv := _screen().scaled(Vector2(1 / 1280.0, 1 / 720.0))
-	for i in 2:
+	for i in spaces.size():
 		var sp: Dictionary = spaces[i]
 		sp.port.render_target_update_mode = SubViewport.UPDATE_ALWAYS if sp.t >= 0 else SubViewport.UPDATE_DISABLED
 		if sp.t < 0:
 			continue
 		var m: ShaderMaterial = sp.looks[sp.style]
 		sp.pane.material = m
-		var other_one: Dictionary = spaces[1 - i]
+		var other_one: Dictionary = sp
 		var way := Vector2.ZERO
-		if other_one.t >= 0 and sp.pos.distance_to(other_one.pos) < sp.radius + other_one.radius:
-			way = other_one.pos - sp.pos
-			way = way.normalized() if way.length() > 12.0 else Vector2(1 - i * 2, 0)
+		for j in spaces.size():
+			if j != i and spaces[j].t >= 0 and sp.pos.distance_to(spaces[j].pos) < sp.radius + spaces[j].radius:
+				other_one = spaces[j]
+				way = other_one.pos - sp.pos
+				way = way.normalized() if way.length() > 12.0 else Vector2(1 if i < j else -1, 0)
+				break
 		m.set_shader_parameter("age", sp.t + a)
 		m.set_shader_parameter("left", sp.left)
 		m.set_shader_parameter("origin", to_uv * sp.pos)
@@ -218,12 +221,12 @@ func _spaces() -> void:
 
 
 ## Both spaces turn black and break, first where they met, then outward along the line of the collision.
-func _break_spaces(from: Vector2, way: Vector2, whose := -1) -> void:
+func _break_spaces(from: Vector2, way: Vector2, whose: Array) -> void:
 	var to_uv := _screen().scaled(Vector2(1 / 1280.0, 1 / 720.0))
 	var step := 92.0
 	for i in spaces.size():
 		var sp: Dictionary = spaces[i]
-		if sp.t < 0 or whose >= 0 and whose != i:
+		if sp.t < 0 or not i in whose:
 			continue
 		sp.t = -1
 		var n := int(sp.radius / step) + 1
@@ -275,7 +278,7 @@ func tick() -> void:
 	clock += 1
 	_dolls()
 	shake *= 0.86
-	for i in 2:
+	for i in spaces.size():
 		var sp: Dictionary = spaces[i]
 		if sp.t >= 0:
 			sp.t += 1
@@ -353,9 +356,12 @@ func _follow() -> void:
 			box = box.expand(Vector2(clampf(f.pos.x + ahead, -edge, edge), clampf(f.pos.y - 36, -430, 190)))
 	for r in world.realms:  # the whole circle, as far as it goes
 		box = box.expand(r.pos - Vector2(r.r.radius - 70.0, 200)).expand(r.pos + Vector2(r.r.radius - 70.0, 100))
-	var want := clampf(minf(640.0 / (box.size.x + 300.0), 360.0 / (box.size.y + 270.0)), 0.42, 0.9)
+	var want := clampf(minf(640.0 / (box.size.x + 300.0), 360.0 / (box.size.y + 270.0)), 0.34 if world.t.stage.get("walled", false) else 0.42, 0.9)
 	zoom = lerpf(zoom, want, 0.05 if world.realms.is_empty() else 0.1)
 	cam = cam.lerp(box.get_center() + Vector2(0, -26.0), 0.08)
+	if world.t.stage.get("walled", false):  # never past the houses at the ends
+		var far := maxf(0.0, world.t.stage.half_width + Town.SIDE - 320.0 / zoom)
+		cam.x = clampf(cam.x, -far, far)
 
 
 ## Limbs just grown back: Gozo steams with the joy of the fight, Sukana burns dark and looks down on it all.
@@ -605,7 +611,7 @@ func _react(e: Dictionary) -> void:
 			bend(e.pos, 1.0, 34)
 			fx.append({"kind": "star", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 14, "col": Color.WHITE, "r": 90.0})
 			label(e.pos + Vector2(0, -120), "SHATTERED!", Color("ffffff"), 60)
-			_break_spaces(e.pos, e.way, e.get("id", -1))
+			_break_spaces(e.pos, e.way, e.get("ids", [e.get("id", -1)]))
 		"wall":
 			shake = maxf(shake, 4.0)
 			label(e.pos + Vector2(0, -60), "WALL  %d%%" % ceili(e.left * 100.0), Color("e8e0f4"), 26)
@@ -625,9 +631,10 @@ func _react(e: Dictionary) -> void:
 				fx.append({"kind": "chip", "pos": from, "vel": (from - e.pos) * 0.05 + Vector2(sin(i * 5.0) * 2.0, -3.5 - i % 3), "g": 0.26, "age": 0, "life": 34 + i % 5 * 4, "col": Town.NEON[i % 6] if i % 2 else Color("8d8798"), "size": 2.0 if i % 3 else 3.2})
 			for i in 16:
 				puff(Vector2(e.pos.x + (i / 15.0 - 0.5) * e.size.x * 1.2, -4.0 - i % 4 * e.size.y * 0.2), Vector2((i - 7.5) * 0.25, -0.8 - i % 3 * 0.5), Color("b8aebc", 0.8), 32, 12)
-		"rebuilt":
-			for i in 10:
-				puff(e.pos + Vector2(i * 12 - 54, -4), Vector2((i - 4.5) * 0.3, -1.2), Color("ffe6b0"), 22, 6)
+		"remains_gone":
+			shake = maxf(shake, 5.0 if e.big else 2.5)
+			for i in 26 if e.big else 11:
+				fx.append({"kind": "chip", "pos": e.pos + Vector2(sin(i * 2.1) * (24.0 if e.big else 8.0), -8), "vel": Vector2(sin(i * 4.3) * 3.2, -2.5 - i % 4), "g": 0.24, "age": 0, "life": 30 + i % 5 * 4, "col": [Color("c8323c"), Color("8a1c28"), tint(e.id)][i % 3], "size": 2.0 if i % 3 else 3.0})
 		"scrap_gone":
 			for i in 12:
 				fx.append({"kind": "chip", "pos": e.pos, "vel": Vector2.from_angle(i * 0.53) * (3.0 + i % 3), "g": 0.2, "age": 0, "life": 24, "col": Color("8d8798") if i % 2 else Town.NEON[i % 5], "size": 2.0})
@@ -929,7 +936,7 @@ func _light_up() -> void:
 		if p.hp > 0.0:
 			var row: Dictionary = world.t.scrap.props[p.kind]
 			if p.kind != "bike" and not _hidden(Vector2(p.x, -row.tall * 0.7)):
-				_glow(Vector2(p.x, -row.tall * 0.75), 50.0 + row.wide * 0.55, {"karaoke": Town.NEON[3], "ramen": Color("ffb040"), "neon": Town.NEON[3], "vending": Color("bfe4ff")}.get(p.kind, Color("ffd9a0")), 0.26 + 0.03 * sin(clock * 0.2 + p.x))
+				_glow(Vector2(p.x, -row.tall * 0.75), 50.0 + row.wide * 0.55, {"karaoke": Town.NEON[3], "arcade": Town.NEON[4], "sushi": Town.NEON[2], "ramen": Color("ffb040"), "neon": Town.NEON[3], "vending": Color("bfe4ff")}.get(p.kind, Color("ffd9a0")), 0.26 + 0.03 * sin(clock * 0.2 + p.x))
 	for l in world.lights:
 		_glow(l.pos + Vector2(0, -30), 100.0, Orbs.LIGHT[l.what][1], 0.5 + 0.1 * sin(clock * 0.1))
 	for s in world.shots:
@@ -1480,10 +1487,12 @@ func _marker(f, to: Transform2D) -> void:
 	var col := tint(f.id)
 	var here := at(f)
 	var p: Vector2 = to * (here + Vector2(0, -104))
-	Text.put(self, "YOU" if f.id == 0 else "CPU", p + Vector2(0, -24), 17, col.lightened(0.35), 0.5, true, 5)
+	Text.put(self, "YOU" if f.id == 0 else "CPU" if world.fighters.size() == 2 else "CPU %d" % f.id, p + Vector2(0, -24), 17, col.lightened(0.35), 0.5, true, 5)
 	_poly(PackedVector2Array([p + Vector2(-8, -1), p + Vector2(8, -1), p + Vector2(0, 8)]), col)
 	if f.id == 0 and not f.loaded() and f.state == "free" and f.able("arm") and not f.downed() and not world.light_near(f).is_empty():
 		Text.put(self, "J / U  TAKE", p + Vector2(0, -52), 22, Color("ffe060"), 0.5, true, 7)
+	elif f.id == 0 and f.item.is_empty() and f.state == "free" and f.able("arm") and not f.downed() and world.in_reach(f).get("item", {}).has("scrap"):
+		Text.put(self, "U  TAKE", p + Vector2(0, -52), 22, Color("ffe060"), 0.5, true, 7)
 	if f.id != 0 and f.can_be_lifted() and not world.fighters[0].loaded() and world._near(world.fighters[0], f.pos):
 		Text.put(self, "U  LIFT", p + Vector2(0, -52), 22, Color("ffe060"), 0.5, true, 7)
 	if f.state == "held":

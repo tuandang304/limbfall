@@ -37,7 +37,7 @@ func _init(tuning: Dictionary, people: Array, p_seed := 1) -> void:
 	for i in people.size():
 		var f = Fighter.new(i, people[i], t)
 		f.face = 1 if i % 2 == 0 else -1
-		f.pos = Vector2(-f.face * t.stage.spawn_x, 0)
+		f.pos = Vector2(-f.face * (t.stage.spawn_x + 190.0 * (i / 2)), 0)
 		fighters.append(f)
 	Street.build(self)
 
@@ -197,7 +197,7 @@ func call_beasts(f) -> void:
 
 # ---- Yunta's phantom -------------------------------------------------------
 func call_phantom(f) -> void:
-	var row: Dictionary = f.cfg.moves.ld.phantom
+	var row: Dictionary = f.move.phantom if f.move.has("phantom") else f.cfg.moves.ld.phantom
 	shot_count += 1
 	f.phantom = {"n": shot_count, "owner": f.id, "kind": "phantom", "pos": _behind(f), "vel": Vector2.ZERO, "face": f.face, "hp": float(row.hp), "full": float(row.hp), "row": row,
 		"age": 0, "cd": 40, "act": "rise", "st": 0, "flash": 0, "seen": {}, "turn": 0, "wheel": 0.0, "hug_cd": 0, "grounded": false}
@@ -308,7 +308,8 @@ func _step_phantom(b: Dictionary, f) -> void:
 				b.act = "run"
 				foe.set_state("daze")
 				foe.stun = 10
-				f.borrow(foe, int(row.hug.keep), self)
+				if f.vigorous():  # a thief's Phantom only bites
+					f.borrow(foe, int(row.hug.keep), self)
 				_claw(b, f, foe, row.hug.bite)
 			else:
 				foe.pos = b.pos + Vector2(b.face * 27.0, -2.0)
@@ -411,7 +412,7 @@ func _hurt_beast(b: Dictionary, dmg: float, dir: int, kb := 3.0, by := "", learn
 
 func _end_beast(b: Dictionary) -> void:
 	_loosen(b)
-	if b.kind == "maho" and not fighters[b.owner].gone():
+	if b.kind == "maho" and not fighters[b.owner].gone() and fighters[b.owner].me.has("kiln"):  # no thief can wear his wheel
 		var from: Vector2 = b.pos + Vector2(0, -108)
 		from.y = minf(from.y, 120.0)  # thrown into the void, it still finds its way
 		crowns.append({"owner": b.owner, "pos": from, "vel": Vector2(0, -7.0), "age": 0, "adapt": b.adapt, "seen": b.seen, "turn": b.turn, "wheel": b.wheel})
@@ -675,7 +676,7 @@ static func _signing(f) -> bool:
 
 ## Someone caught may answer with a space of their own, for a short while.
 func may_answer(d) -> bool:
-	return d.cfg.moves.super.has("realm") and realms.size() == 1 and realms[0].caught.has(d.id) and realms[0].age <= realms[0].r.answer
+	return d.cfg.moves.super.has("realm") and not realms.any(func(it): return it.owner == d.id) and realms.any(func(it): return it.caught.has(d.id) and it.age <= it.r.answer)
 
 
 func _step_realms() -> void:
@@ -693,19 +694,27 @@ func _step_realms() -> void:
 		elif not it.blades.is_empty():
 			draw_blade(fighters[it.owner], true)
 	strain = 0.0
-	if realms.size() == 2 and realms[0].pos.distance_to(realms[1].pos) < realms[0].r.radius + realms[1].r.radius:
-		var first: Dictionary = realms[0]
+	var pair := _pressing()
+	if not pair.is_empty():
+		var first: Dictionary = pair[0]
 		var need: int = first.r.crush
-		var left: int = need - realms[1].age
+		var left: int = need - pair[1].age
 		strain = clampf(1.0 - left / float(need), 0.05, 1.0)
 		if left <= 0:
-			_shatter()
+			_shatter(pair)
 			return
-		if first.age != realms[1].age:  # the faster one is felt, the slower one is not
-			_feel(first)
-		return
 	for it in realms:
-		_feel(it)
+		if pair.is_empty() or not is_same(it, pair[1]) and (not is_same(it, pair[0]) or it.age != pair[1].age):  # the faster one is felt, the slower one is not
+			_feel(it)
+
+
+## The two oldest spaces that share a place.
+func _pressing() -> Array:
+	for i in realms.size():
+		for j in range(i + 1, realms.size()):
+			if realms[i].pos.distance_to(realms[j].pos) < realms[i].r.radius + realms[j].r.radius:
+				return [realms[i], realms[j]]
+	return []
 
 
 ## The space ends: its swords and its wall go with it.
@@ -730,6 +739,7 @@ func _feel(it: Dictionary) -> void:
 	var blow: bool = since >= 0 and since % int(r.every) == 0
 	var dmg: float = it.move.dmg * it.power
 	if blow:
+		Street.strike(self, Rect2(it.pos - Vector2.ONE * r.radius * 0.8, Vector2.ONE * r.radius * 1.6), dmg, [])
 		for b in beasts.duplicate():
 			if b.owner != f.id and _within(it, b.pos):
 				_hurt_beast(b, dmg, 0, 0.0, "super", since == 0)
@@ -948,18 +958,19 @@ func _later(f, d, m: Dictionary, row: Dictionary, wait: int, id: String) -> void
 
 
 ## Two spaces cannot share one place: both break, and both owners are thrown back.
-func _shatter() -> void:
-	var side := 1.0 if realms[1].pos.x >= realms[0].pos.x else -1.0
-	var way: Vector2 = realms[1].pos - realms[0].pos
-	event("shatter", {"pos": (realms[0].pos + realms[1].pos) / 2.0, "way": way.normalized() if way.length() > 12.0 else Vector2(side, 0)})
+func _shatter(two: Array) -> void:
+	var side := 1.0 if two[1].pos.x >= two[0].pos.x else -1.0
+	var way: Vector2 = two[1].pos - two[0].pos
+	event("shatter", {"ids": [two[0].owner, two[1].owner], "pos": (two[0].pos + two[1].pos) / 2.0, "way": way.normalized() if way.length() > 12.0 else Vector2(side, 0)})
 	for i in 2:
-		var f = fighters[realms[i].owner]
+		var f = fighters[two[i].owner]
 		f.exhaust()
 		f.set_state("daze")
-		f.stun = int(realms[i].r.reel)
+		f.stun = int(two[i].r.reel)
 		f.vel = Vector2(side * (7.0 if i == 1 else -7.0), -3.0)
 		f.grounded = false
-	realms.clear()
+	for it in two:
+		realms.erase(it)
 	strain = 0.0
 
 
@@ -1329,14 +1340,18 @@ func _clashes() -> void:
 
 # ---- lifting and throwing -------------------------------------------------
 ## The nearest downed fighter in reach, else the nearest limb.
-func in_reach(f) -> Dictionary:
+func in_reach(f, near := Vector2.INF) -> Dictionary:
+	var from: Vector2 = f.pos if near == Vector2.INF else near
 	for d in fighters:
 		if d.id != f.id and d.can_be_lifted() and not apart(f, d) and _near(f, d.pos):
 			return {"foe": d.id}
 	var best := {}
 	for i in items:
-		if _near(f, i.pos) and (best.is_empty() or i.pos.distance_to(f.pos) < best.item.pos.distance_to(f.pos)):
+		if _near(f, i.pos) and (not i.has("scrap") or f.bare()) and (best.is_empty() or i.pos.distance_to(from) < best.item.pos.distance_to(from)):
 			best = {"item": i}
+	var p := Street.whole(self, f, from.x) if best.is_empty() and f.bare() else {}  # who has a weapon in hand takes no other
+	if not p.is_empty():
+		best = {"item": {"scrap": t.scrap.props[p.kind].take, "pos": Vector2(p.x, 0)}, "prop": p}
 	return best
 
 
@@ -1345,7 +1360,7 @@ func _near(f, p: Vector2) -> bool:
 
 
 func pick_up(f) -> bool:
-	var got := in_reach(f)
+	var got := in_reach(f, f.lift_at)  # what the hands went for, however close the next thing is
 	if got.has("foe"):
 		var d = fighters[got.foe]
 		f.holds = d.id
@@ -1358,6 +1373,9 @@ func pick_up(f) -> bool:
 	elif got.has("item"):
 		f.item = got.item
 		items.erase(got.item)
+		if got.has("prop"):
+			props.erase(got.prop)
+			f.item = Street.make(self, got.item.scrap)
 	return not got.is_empty()
 
 
@@ -1436,6 +1454,8 @@ func _holding() -> void:
 				d.pos = to
 				d.face = -f.face  # face down over the back
 				d.vel = f.vel
+		if f.item.has("scrap") and not f.bare():  # the power light puts a weapon there instead
+			steady = false
 		if not f.item.is_empty() and not steady and not (f.wielding() and f.state in ["attack", "block", "dash", "roll", "mend", "hitstun"]):
 			_drop(f.item, f.pos + Vector2(0, -50), Vector2(-f.face * 1.5, -4.0))
 			f.item = {}
@@ -1452,9 +1472,11 @@ func _drop(i: Dictionary, p: Vector2, v: Vector2) -> void:
 		var lying := items.filter(func(x): return x.has("scrap"))
 		if lying.size() >= t.scrap.most:
 			items.erase(lying[0])
+	elif items.size() >= 18:
+		var limbs := items.filter(func(x): return not x.has("scrap"))
+		if limbs.size() >= 18:
+			items.erase(limbs[0])
 	items.append(i)
-	if items.size() > 18:
-		items.pop_front()
 
 
 ## limb: a body part, or "top" and "bottom" for the halves of a body.

@@ -96,6 +96,7 @@ func _init() -> void:
 		_taking()
 		_practice()
 		_town()
+		_crowd()
 		t.global.stray = stray
 		_straying()
 	for c in CLASSES:
@@ -134,19 +135,59 @@ func _town() -> void:
 		check(d.lives == 3 and absf(d.pos.x) <= w.t.stage.half_width and d.pos.y <= 0.5, "%s does not throw him out of the street, at %s" % [way, d.pos])
 	w = _in_town("gozo", "tojill")
 	f = w.fighters[0]
-	check(w.t.stage.platforms.size() == 3, "three things have a roof")
-	var stall: Dictionary = w.props[0]
+	check(w.t.stage.platforms.size() == 5, "five things have a roof")
+	var stall: Dictionary = w.props.filter(func(p): return p.kind == "karaoke")[0]
 	f.pos = Vector2(stall.x, -stall_top(w, stall))
 	f.grounded = true
 	play(w, 3)
 	check(f.grounded and f.pos.y < -100.0, "one stands on the roof, at %.0f" % f.pos.y)
 	w.Street.hurt(w, stall, 999.0, f.pos)
-	check(w.t.stage.platforms.size() == 2 and t.maps.shinjuku.platforms.is_empty(), "wrecked: its roof is gone, the numbers in the file are not touched")
+	check(w.t.stage.platforms.size() == 4 and t.maps.shinjuku.platforms.is_empty(), "wrecked: its roof is gone, the numbers in the file are not touched")
 	check(w.items.size() == 3 and w.items.all(func(i): return i.has("scrap")), "it leaves three pieces")
 	play(w, 120)
 	check(f.grounded and absf(f.pos.y) < 0.5 and w.items.all(func(i): return i.still and absf(i.pos.y) < 1.0), "whoever stood on it, and the pieces, come down to the street")
-	play(w, int(t.scrap.rebuild))
-	check(stall.hp == stall.full and w.t.stage.platforms.size() == 3, "it stands again later")
+	play(w, 1800)
+	check(w.t.stage.platforms.size() == 4 and not w.props.has(stall), "what is wrecked stays wrecked")
+	for p in w.props.duplicate():
+		w.Street.hurt(w, p, 9999.0, Vector2.ZERO)
+	check(w.t.stage.platforms.is_empty(), "with everything down there is no roof left")
+
+	# small things are taken as they stand, by whoever has no weapon in hand
+	for who in ["gozo", "tojill", "jino"]:
+		for power in [0, 1]:
+			w = _in_town(who, "saku", 500.0)
+			f = w.fighters[0]
+			if power:
+				f.gain("might")
+			var machine: Dictionary = w.props.filter(func(p): return p.kind == "vending")[0]
+			f.pos.x = machine.x + 20.0
+			play(w, 40, {"grab": true})
+			var may: bool = power == 0 or who == "gozo"
+			check((f.item.get("scrap", "") == "vend") == may and w.props.has(machine) != may, "%s, power %d: takes a vending machine: %s, has %s at %s" % [who, power, may, f.item, f.pos])
+	w = _in_town("tojill", "saku", 500.0)
+	_armed(w, "sign")
+	w.fighters[0].gain("might")
+	play(w, 2)
+	check(w.fighters[0].item.is_empty(), "the power light brings his swords: the sign falls")
+
+	# what lies there can be destroyed, remains too
+	w = _in_town("gozo", "tojill", 500.0)
+	w.props.clear()
+	f = w.fighters[0]
+	f.pos.x = 0.0
+	f.face = 1
+	w.shed(f, "body", 1, Vector2(0.1, 0))
+	w._drop(w.Street.make(w, "sign"), Vector2(30, -3), Vector2.ZERO)
+	w.items[0].pos = Vector2(30, -3)
+	play(w, 60)
+	check(w.items.size() == 2, "a body and a sign lie there")
+	var blows := 0
+	while w.items.size() > 0 and blows < 30:
+		f.pos.x = 0.0
+		f.face = 1
+		play(w, 40, {"j": true, "down": true})
+		blows += 1
+	check(w.items.is_empty() and blows > 3, "enough blows destroy both: %d" % blows)
 
 	w = _in_town("gozo", "tojill", 500.0)
 	f = w.fighters[0]
@@ -154,11 +195,11 @@ func _town() -> void:
 	f.pos.x = vending.x - 40.0
 	f.face = 1
 	play(w, 30, {"j": true, "x": 1})
-	check(vending.hp < vending.full, "a fist dents a vending machine")
+	check(vending.hp < vending.full or not w.props.has(vending), "a fist dents a vending machine")
 	w = _in_town("gozo", "tojill", 500.0)
 	f = w.fighters[0]
 	f.pos.x = -100.0
-	w._drop({"n": 5000, "scrap": "pole", "uses": 7, "limb": "", "id": -1, "turn": 0.0}, Vector2(-100, -4), Vector2.ZERO)
+	w._drop(w.Street.make(w, "pole"), Vector2(-100, -4), Vector2.ZERO)
 	play(w, 10)
 	play(w, 40, {"grab": true})
 	check(f.item.get("scrap", "") == "pole" and f.wielding() and not f.loaded(), "U picks a piece up, and fists make it a weapon")
@@ -2078,7 +2119,9 @@ func _sylos() -> void:
 		f.cool.clear()
 		play(w, 460 if who == "jino" else 200, {"l": true, "l_held": who != "gozo"})  # a great night takes its time
 		check(d.damage > 10.0 or d.lives < 3 or d.state == "burst", "L again lets %s's go: %.1f" % [who, d.damage])
-		check(f.stolen.is_empty() and not f.can_use("kp") and f.state != "attack", "once, and then it is gone")
+		var more: Array = [] if mirror else ["ld", "kp", "lf"].filter(func(m): return d.cfg.moves.has(m))
+		check(([f.stolen] + f.loot if not f.stolen.is_empty() else []).map(func(r): return r.from) == more, "%s: the super is spent, the rest of L comes up: %s" % [who, more])
+	_loot()
 	w = _versus("sylos", "warrior", 1, 1, 180.0)
 	f = w.fighters[0]
 	f.steal(w.fighters[1], 90, w)
@@ -2089,6 +2132,75 @@ func _sylos() -> void:
 	f.meter = 100.0
 	play(w, 45, {"l": true}, {"block": true})
 	check(f.stolen.is_empty() and w.fighters[1].stolen.is_empty(), "a block or a parry keeps the super where it was")
+
+
+## Every L move of everyone works in Sylos's hands.
+func _loot() -> void:
+	for who in ["gozo", "saku", "tojill", "yunta", "jino"]:
+		for m in ["ld", "kp", "lf"]:
+			if not t.fighters[who].own.has(m):
+				continue
+			var w = _versus("sylos", who, 1, 1, 100.0)
+			var f = w.fighters[0]
+			var d = w.fighters[1]
+			d.focus = 0
+			f.steal(d, 960, w)
+			if who == "yunta" and m != "ld":  # they need the Phantom there
+				play(w, 2, {"l": true, "down": true})
+				check(f.move.has("phantom"), "S+L is their S+L")
+				play(w, 60)
+				check(not f.phantom.is_empty(), "a Phantom of his own")
+				f.cool.clear()
+				d.heal()
+			var before: float = d.damage
+			play(w, 1, {"l": true, "l_held": true, "up": m == "kp", "down": m == "ld", "x": 1 if m == "lf" else 0})
+			check(f.move_id == "kp" and f.move.get("from", "") == m, "%s: the key of %s gives %s" % [who, m, f.move.get("from", "nothing")])
+			var there := false
+			for i in 170:
+				play(w, 1, {"l_held": true})
+				there = there or d.damage > before + 1.0 or d.lives < 3 or f.reign > 0 or not f.phantom.is_empty() and m == "ld" or w.beasts.size() == 2
+			check(there, "%s %s does something for him" % [who, m])
+	var w = _versus("sylos", "saku", 1, 1, 500.0)
+	w.fighters[0].steal(w.fighters[1], 960, w)
+	play(w, 1, {"l": true, "down": true})
+	play(w, 60)
+	for b in w.beasts.duplicate():
+		w._end_beast(b)
+	play(w, 120)
+	check(w.beasts.is_empty() and w.crowns.is_empty() and w.fighters[0].wheel.is_empty(), "the wheel of a stolen Maho goes to nobody")
+	w = _versus("sylos", "yunta", 1, 1, 500.0)
+	var f = w.fighters[0]
+	f.steal(w.fighters[1], 200, w)
+	play(w, 1, {"l": true, "down": true})
+	play(w, 60)
+	check(not f.phantom.is_empty(), "the Phantom came")
+	play(w, 200)
+	check(f.phantom.is_empty() and f.loot.is_empty() and f.stolen.is_empty() and not f.phantom_called, "and leaves when the theft fades")
+
+
+## Up to four, everyone for themselves.
+func _crowd() -> void:
+	var w = World.new(t, ["gozo", "saku", "yunta", "jino"], 3)
+	var spots: Array = w.fighters.map(func(f): return f.pos.x)
+	check(spots == [-200.0, 200.0, -390.0, 390.0], "four places to start: %s" % [spots])
+	for i in 3:  # three circles pressing on each other
+		var f = w.fighters[i]
+		f.gain("might")
+		f.pos.x = i * 200.0 - 200.0
+		f.meter = 100.0
+		f.start("super", Cpu.blank(), w)
+	var most := 0
+	for i in 200:
+		w.step([Cpu.blank(), Cpu.blank(), Cpu.blank(), Cpu.blank()])
+		most = maxi(most, w.realms.size())
+	check(most == 3 and w.realms.size() <= 1, "of three spaces in one place the first two break: %d, then %d" % [most, w.realms.size()])
+	for i in [3, 1, 2]:
+		check(not w.over, "it goes on while two are left")
+		w.fighters[i].lives = 1
+		w.lose_life(w.fighters[i], "blast")
+		for k in 200:
+			w.step([Cpu.blank(), Cpu.blank(), Cpu.blank(), Cpu.blank()])
+	check(w.over and w.winner == 0, "the last one standing wins")
 
 
 ## J beside a light takes it, unless there is someone to hit. And both keys are quick about it.
@@ -2198,7 +2310,7 @@ func _tojill() -> void:
 	var hit := 0
 	for l in d.LIMBS:
 		hit += int(d.wounds[l] > 0.0 or d.lost[l])
-	check(hit >= 4 and d.damage > 25.0 and d.damage < 48.0 and w.events.any(func(e): return e.kind == "gash" and e.get("stab", false)) and f.flurry.is_empty() and d.wounds.head >= 11.5 * t.wounds.wound_per_damage / t.wounds.toughness.head, "the hunt: %d parts, %.1f" % [hit, d.damage])
+	check(hit >= 4 and d.damage > 37.0 and d.damage < 60.0 and w.events.any(func(e): return e.kind == "gash" and e.get("stab", false)) and f.flurry.is_empty() and d.wounds.head >= 23.0 * t.wounds.wound_per_damage / t.wounds.toughness.head, "the hunt: %d parts, %.1f" % [hit, d.damage])
 	w = _versus("tojill", "warrior", 1, 1, 150.0)
 	w.fighters[0].meter = 100.0
 	play(w, 10, {}, {"block": true})
@@ -2310,7 +2422,7 @@ func _the_l_key() -> void:
 	w.fighters[0].meter = 100.0
 	w.fighters[0].steal(w.fighters[1], 600, w)
 	play(w, 1, {"l": true, "l_held": true})
-	check(w.fighters[0].move_id == "kp" and w.fighters[0].stolen.is_empty() and w.fighters[0].meter == 100.0, "a stolen super goes off at the press")
+	check(w.fighters[0].move_id == "kp" and w.fighters[0].stolen.get("from", "") != "super" and w.fighters[0].meter == 100.0, "a stolen super goes off at the press")
 	w = duel("warrior", "warrior", 40.0)
 	w.fighters[0].meter = 100.0
 	play(w, 8, {"j": true})

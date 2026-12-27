@@ -100,26 +100,28 @@
     "spawn_x": 200
   },
   "maps": {
-    "shinjuku": {"look": "shinjuku", "walled": true, "half_width": 700, "thickness": 64, "platforms": [], "light_x": 385, "blast_x": 1250, "blast_top": -900, "blast_bottom": 620, "spawn_x": 200,
-      "props": [["karaoke", -440], ["gate", 0], ["ramen", 440], ["vending", -275], ["neon", 215], ["bike", -190], ["bike", 285], ["lamp", -620], ["lamp", 620]]}
+    "shinjuku": {"look": "shinjuku", "walled": true, "half_width": 860, "thickness": 64, "platforms": [], "light_x": 440, "blast_x": 1250, "blast_top": -900, "blast_bottom": 620, "spawn_x": 200,
+      "props": [["arcade", -735], ["karaoke", -440], ["gate", 0], ["ramen", 440], ["sushi", 735], ["vending", -590], ["vending", 285], ["neon", 205], ["neon", -290], ["bike", -200], ["bike", 590], ["bike", -545], ["lamp", -840], ["lamp", 840], ["lamp", 335]]}
   },
   "scrap": {
-    "most": 8, "rebuild": 1500, "driven": {"speed": 8, "dmg": 14},
+    "most": 20, "remains": {"limb": 16, "body": 45}, "driven": {"speed": 8, "dmg": 14},
     "props": {
-      "karaoke": {"wide": 200, "tall": 112, "roof": 112, "hp": 100, "drops": ["sign", "slab", "pole"]},
-      "ramen": {"wide": 200, "tall": 112, "roof": 112, "hp": 100, "drops": ["sign", "slab", "pole"]},
-      "gate": {"wide": 270, "tall": 206, "roof": 206, "hp": 90, "drops": ["sign", "pole", "slab", "pole"], "parts": [[-135, -206, 270, 52], [-128, -154, 16, 154], [112, -154, 16, 154]]},
-      "vending": {"wide": 42, "tall": 76, "hp": 40, "drops": ["vend"]},
-      "neon": {"wide": 34, "tall": 104, "hp": 20, "drops": ["sign"]},
-      "lamp": {"wide": 20, "tall": 150, "hp": 20, "drops": ["pole"]},
-      "bike": {"wide": 64, "tall": 40, "hp": 12, "drops": ["bike"]}
+      "karaoke": {"wide": 200, "tall": 112, "roof": 112, "hp": 380, "drops": ["sign", "slab", "pole"]},
+      "sushi": {"wide": 200, "tall": 112, "roof": 112, "hp": 380, "drops": ["sign", "slab", "pole"]},
+      "arcade": {"wide": 200, "tall": 196, "roof": 196, "hp": 600, "drops": ["sign", "slab", "pole", "slab", "vend"]},
+      "ramen": {"wide": 200, "tall": 112, "roof": 112, "hp": 380, "drops": ["sign", "slab", "pole"]},
+      "gate": {"wide": 270, "tall": 206, "roof": 206, "hp": 320, "drops": ["sign", "pole", "slab", "pole"], "parts": [[-135, -206, 270, 52], [-128, -154, 16, 154], [112, -154, 16, 154]]},
+      "vending": {"wide": 42, "tall": 76, "hp": 40, "drops": ["vend"], "take": "vend"},
+      "neon": {"wide": 34, "tall": 104, "hp": 20, "drops": ["sign"], "take": "sign"},
+      "lamp": {"wide": 20, "tall": 150, "hp": 20, "drops": ["pole"], "take": "pole"},
+      "bike": {"wide": 64, "tall": 40, "hp": 12, "drops": ["bike"], "take": "bike"}
     },
     "kinds": {
-      "sign": {"name": "NEON SIGN", "long": 66, "uses": 6, "reach": 14, "dmg": 1.0, "heavy": 1, "kb": 0.5, "hurl": 11},
-      "pole": {"name": "STEEL POLE", "long": 84, "uses": 7, "reach": 34, "dmg": 0.9, "heavy": 0, "kb": 0.0, "hurl": 9},
-      "slab": {"name": "CONCRETE SLAB", "long": 48, "uses": 4, "reach": 0, "dmg": 1.3, "heavy": 3, "kb": 1.5, "hurl": 13},
-      "bike": {"name": "BICYCLE", "long": 62, "uses": 4, "reach": 10, "dmg": 1.15, "heavy": 2, "kb": 1.0, "hurl": 12},
-      "vend": {"name": "VENDING MACHINE", "long": 72, "uses": 4, "reach": 16, "dmg": 1.45, "heavy": 5, "kb": 2.0, "hurl": 16}
+      "sign": {"name": "NEON SIGN", "hp": 16, "long": 66, "uses": 6, "reach": 14, "dmg": 1.0, "heavy": 1, "kb": 0.5, "hurl": 11},
+      "pole": {"name": "STEEL POLE", "hp": 26, "long": 84, "uses": 7, "reach": 34, "dmg": 0.9, "heavy": 0, "kb": 0.0, "hurl": 9},
+      "slab": {"name": "CONCRETE SLAB", "hp": 26, "long": 48, "uses": 4, "reach": 0, "dmg": 1.3, "heavy": 3, "kb": 1.5, "hurl": 13},
+      "bike": {"name": "BICYCLE", "hp": 14, "long": 62, "uses": 4, "reach": 10, "dmg": 1.15, "heavy": 2, "kb": 1.0, "hurl": 12},
+      "vend": {"name": "VENDING MACHINE", "hp": 36, "long": 72, "uses": 4, "reach": 16, "dmg": 1.45, "heavy": 5, "kb": 2.0, "hurl": 16}
     },
     "swing": {"name": "WRECK SWING", "needs": "arm", "anim": "slash", "wield": "none", "windup": 7, "active": 4, "recover": 10, "dmg": 5, "kb": 2.2, "angle": 22, "box": [4, -76, 62, 60], "part": "torso", "next": "js2", "dash": 3, "hold": 4},
     "arts": {
@@ -207,7 +209,7 @@
           "twice": {"at": 8, "caught": true, "needs": "legs", "drop": ["chain", "reel"], "lunge": 9, "anim": "knee", "wield": "none", "box": [-4, -84, 62, 70], "dmg": 12, "kb": 9.4, "angle": 48, "hold": 0, "impact": 4}},
         "kp": {"name": "APEX PREDATOR", "cooldown": 1260, "needs": "none", "anim": "raise", "wield": "none", "windup": 16, "active": 2, "recover": 12, "dmg": 0, "kb": 0, "angle": 0, "part": "torso", "frenzy": {"for": 360, "speed": 1.18, "attack_speed": 1.2, "power": 1.0, "dash": 1.25, "prey": 1.5, "cancel": true}},
         "super": {"name": "EXECUTION HUNT", "needs": "weapon", "anim": "lance", "wield": "dagger", "windup": 15, "active": 12, "recover": 32, "dmg": 4, "kb": 0.6, "angle": 10, "box": [-10, -72, 72, 66], "part": "torso", "dash": 20, "quiet": true,
-          "flurry": {"every": 7, "speed": 30, "spots": [[40, 0], [-42, 0], [38, 0], [-40, -34], [40, 0], [-44, 0], [-46, 0]], "parts": ["arm", "leg", "torso", "head", "leg", "arm", "arm"], "last": [-31, -38], "finish": 22, "sink": 12, "cut": {"dmg": 2.5, "kb": 0.4}, "end": {"anim": "headstab", "wield": "fang", "dmg": 11.5, "kb": 12.5, "angle": 38, "part": "head", "sure": true, "impact": 7}}}
+          "flurry": {"every": 7, "speed": 30, "spots": [[40, 0], [-42, 0], [38, 0], [-40, -34], [40, 0], [-44, 0], [-46, 0]], "parts": ["arm", "leg", "torso", "head", "leg", "arm", "arm"], "last": [-31, -38], "finish": 22, "sink": 12, "cut": {"dmg": 2.5, "kb": 0.4}, "end": {"anim": "headstab", "wield": "fang", "dmg": 23, "kb": 12.5, "angle": 38, "part": "head", "sure": true, "impact": 7}}}
       }},
     "yunta": {"name": "Yunta", "title": "The Borrowed Edge", "main": "warrior", "sub": "mage", "sub_moves": [], "look": "disciple", "color": "8f9be0", "run": 5.4, "jump": 10.8, "air_jump": 10.3, "weight": 0.92, "air_speed": 4.8, "fast_fall": false, "note": "S+L calls the Phantom. Its bite copies K.",
       "mend": {"name": "QUIET BREATH", "kind": "focus", "needs": "none", "start": 28, "rate": 0.15, "max": 320, "cooldown": 950, "regrow": 0},

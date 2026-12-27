@@ -32,9 +32,10 @@ godot --path .
 | A D, W or Space, S | move, jump (twice), crouch, or with jump drop through a platform |
 | J, K, H, Shift | attack, special, block, dash |
 | L | super (full bar) |
-| L (hold) | the held move: Gozo's purple orb, Sukana's fire, Tojill's Apex Predator, Yunta's beam, Sun Jino's dance. Sylos: L takes a super, L again lets it go |
+| L (hold) | the held move: Gozo's purple orb, Sukana's fire, Tojill's Apex Predator, Yunta's beam, Sun Jino's dance. Sylos: L takes all of a rival's L moves, see below |
 | J | near an upgrade light, also in the air, with no rival near: take it |
 | U | take an upgrade light, lift a rival who cannot stand, or pick up a limb; U again throws it (hold a direction, W up, S down) |
+| W S A D on the fighter select | W S goes down the rows: you, three CPU places, CPU level, FIGHT; A D changes. The second and third CPU may stay empty |
 | L on the fighter select | change the map: Ruins or Shinjuku |
 | J, J with wreckage in hand | swing it, then your fighter's own blow with it |
 | S+H (hold) | stand still and heal; mages also grow limbs back; a hit breaks it off |
@@ -45,9 +46,9 @@ godot --path .
 | M | sound on or off; volume and high or low graphics are in the pause menu and are remembered |
 
 ## Shinjuku
-A closed street: nobody can fall out, so lives are lost only through the head and the body. Karaoke stand, ramen stall, gate, vending machine, neon sign, lamps and bicycles break under blows, shots and thrown bodies, roofs and all, and stand again after 25 seconds. U picks a piece up and throws it.
+A closed street: nobody can fall out, so lives are lost only through the head and the body. Five buildings (arcade, karaoke, ramen, sushi, gate) take a long beating before they fall, roofs and all. Vending machines, neon signs, lamps and bicycles can be taken whole with U, no need to break them first. Nothing comes back during a match. Things and remains lying on the floor, on either map, are destroyed by enough damage.
 
-Whoever fights bare-handed (Gozo, Sukana, Sylos), or has not taken the power light yet, swings the piece with J. The second J is their own:
+Only empty hands can take a thing: Gozo, Sukana and Sylos always, Tojill, Yunta and Sun Jino until the power light gives them their weapon. U throws it, J swings it. The second J is their own:
 
 | Fighter | Blow |
 |---|---|
@@ -58,9 +59,17 @@ Whoever fights bare-handed (Gozo, Sukana, Sylos), or has not taken the power lig
 | Sylos | thrown round on a chain, drags them back and slows |
 | Sun Jino | pins them, and his shadow swings again |
 
-Each hit wears the piece down until it breaks. Everyone else can only throw it. The numbers are under `maps` and `scrap` in `tuning.json`; pictures: `tests/shots.gd -- <folder> street`.
+Each hit wears the piece down until it breaks. Limbs and bodies can still be lifted by everyone. The numbers are under `maps` and `scrap` in `tuning.json`; pictures: `tests/shots.gd -- <folder> street`.
+
+## Four fighters
+You and up to three CPU, everyone for themselves; the last one standing wins. Practice is always for two.
+
+## What Sylos takes
+L steals the rival's super and every other L move they have, for 16 seconds. L again lets them go one after another, the super first; W+L picks their held move, S+L and A/D+L what they have on those keys. Each works once. Yunta's Phantom comes along and leaves when the theft fades, so its claw and beam need S+L first.
 
 ## Practice
+Key 3 turns "Auto recharge" off: cooldowns, energy and the super bar then run as in a match.
+
 
 Pick Practice in the CPU level row. Nobody loses a life there. Keys 1 to 5, or a click: with or without my upgrade, what the rival does (stands, blocks, jumps, fights), specials without waiting and a full bar, break the rival's limbs, reset. The bar at the bottom counts the damage of the last hit, the combo and the best combo. The rival heals after 3 seconds of rest (15 if the limbs were broken with 4).
 

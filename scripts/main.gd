@@ -29,9 +29,10 @@ var fine := true:          ## high graphics
 var settings_path := "user://settings.cfg"
 var drawn := -1            ## the clock the display was last drawn at
 var screen := "select"
-var row := 0               ## select screen: 0 you, 1 rival, 2 level, 3 fight
-var picks := ["saku", "gozo"]
-var second := [false, false]  ## wears the second outfit, for those who have one
+var row := 0               ## select screen: 0 you, 1 to 3 rivals, 4 level, 5 fight
+var slot := 1               ## the rival whose card is shown
+var picks := ["saku", "gozo", "", ""]  ## me and up to three rivals; "" = nobody
+var second := [false, false, false, false]  ## wears the second outfit, for those who have one
 var mouse_on := false      ## the mouse was used last, so show what it points at
 var level := "normal"
 var map := "ruins"
@@ -114,9 +115,24 @@ func look(side: int) -> String:
 	return person.alt if second[side] and person.has("alt") else person.look
 
 
-## Same person, same outfit: the second one is recoloured.
-func alike() -> bool:
-	return picks[0] == picks[1] and look(0) == look(1)
+func pick(side: int) -> String:
+	return picks[side] if side < picks.size() else ""
+
+
+## The sides that take part. Practice is for two.
+func roster() -> Array:
+	return range(2 if level == "practice" else picks.size()).filter(func(i): return picks[i] != "")
+
+
+## Same person, same outfit as someone before them: recoloured, each time differently.
+func skin(side: int) -> int:
+	return range(side).filter(func(i): return picks[i] == picks[side] and look(i) == look(side)).size()
+
+
+func _seat(side: int, who: String) -> void:
+	while picks.size() < 4:
+		picks.append("")
+	picks[side] = who
 
 
 ## The numbers with the chosen place in them.
@@ -125,13 +141,16 @@ func on_map() -> Dictionary:
 
 
 func start_fight() -> void:
-	world = World.new(on_map(), picks, randi())
-	brains = [null, Cpu.new(1, tuning.cpu["normal" if level == "practice" else level], randi())]
+	var sides := roster()
+	world = World.new(on_map(), sides.map(pick), randi())
+	brains = [null]
+	for i in range(1, sides.size()):
+		brains.append(Cpu.new(i, tuning.cpu["normal" if level == "practice" else level], randi()))
 	if level == "practice":
 		world.practice = true
 		_drill_reset()
 	sound.reset()
-	view.reset(world, [0, 1 if alike() else 0], [look(0), look(1)])
+	view.reset(world, sides.map(skin), sides.map(look))
 	screen = "fight"
 	over_for = 0
 	pressed.clear()
@@ -244,13 +263,21 @@ func act(what: String) -> void:
 		"quit": get_tree().quit()
 		"drill": _drill_set(what.get_slice(":", 1))
 		"skin": second[int(what.get_slice(":", 1))] = not second[int(what.get_slice(":", 1))]
-		"side": row = int(what.get_slice(":", 1))
+		"side":
+			row = int(what.get_slice(":", 1))
+			slot = maxi(1, row)
+			if pick(row) == "":  # someone who is not in it yet
+				_seat(row, tuning.fighters.keys().filter(func(p): return not p in picks)[0])
+		"drop":
+			_seat(int(what.get_slice(":", 1)), "")
+			row = 1
+			slot = 1
 		"map":
 			map = MAPS[(MAPS.find(map) + 1) % MAPS.size()]
 			_keep()
 		"level": level = what.get_slice(":", 1)
 		"pick":
-			picks[1 if row == 1 else 0] = what.get_slice(":", 1)
+			_seat(row if row < 4 else 0, what.get_slice(":", 1))
 		"sound": _volume(1.0 if volume < 0.1 else maxf(0.0, snappedf(volume - 0.2, 0.2)))
 		"fine":
 			fine = not fine
@@ -293,19 +320,21 @@ func _input(e: InputEvent) -> void:
 				get_tree().quit()
 			elif k == KEY_L:
 				act("map")
-			elif k == KEY_K and row < 2 and tuning.fighters[picks[row]].has("alt"):
+			elif k == KEY_K and row < 4 and pick(row) != "" and tuning.fighters[picks[row]].has("alt"):
 				act("skin:%d" % row)
 			elif k in [KEY_W, KEY_UP]:
-				row = (row + 3) % 4
+				row = (row + 5) % 6
+				slot = row if row in [1, 2, 3] else slot
 			elif k in [KEY_S, KEY_DOWN]:
-				row = (row + 1) % 4
+				row = (row + 1) % 6
+				slot = row if row in [1, 2, 3] else slot
 			elif k in [KEY_A, KEY_LEFT, KEY_D, KEY_RIGHT]:
 				var by := 1 if k in [KEY_D, KEY_RIGHT] else -1
-				if row == 2:
+				if row == 4:
 					level = LEVELS[posmod(LEVELS.find(level) + by, LEVELS.size())]
-				elif row < 2:
-					var people: Array = tuning.fighters.keys()
-					picks[row] = people[posmod(people.find(picks[row]) + by, people.size())]
+				elif row < 4:
+					var people: Array = ([] if row < 2 else [""]) + tuning.fighters.keys()  # the third and fourth may stay away
+					_seat(row, people[posmod(people.find(pick(row)) + by, people.size())])
 		"fight":
 			if k == KEY_ESCAPE:
 				screen = "pause"
@@ -369,7 +398,7 @@ func _physics_process(_delta: float) -> void:
 			view.remember()  # nothing moves, so nothing is drawn in between
 		return
 	var inputs := []
-	for i in 2:
+	for i in world.fighters.size():
 		var ready: bool = world.frame >= 60 and not world.over
 		var inp: Dictionary = _keys() if brains[i] == null else _drill_step() if world.practice else brains[i].think(world)
 		inputs.append(inp if ready else Cpu.blank())
