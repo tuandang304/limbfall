@@ -174,6 +174,8 @@ func _build() -> void:
 	for m in ["k", "kf", "kd", "super", "kp", "lf", "ld"]:
 		if cfg.moves.has(m):
 			cfg.moves[m].level = 1
+	if me.has("kiln"):
+		cfg.cross = me.kiln.cross.merged({"cls": cls, "level": cfg.moves.lf.level})
 	if me.has("instinct"):
 		for m in cfg.moves:
 			cfg.moves[m].prey = me.instinct.prey
@@ -189,7 +191,7 @@ func _build() -> void:
 	for m in ["js1", "js2"]:
 		cfg.moves[m].cls = cls
 	if cfg.moves.has(move_id) and not move.has("from"):  # a copied move is not in the set
-		move = cfg.moves[move_id]
+		move = cfg.cross if move_id == "lf" and me.has("kiln") and move.has("shot") else cfg.moves[move_id]
 
 
 ## Fighting without a weapon: nothing picked up yet, or by choice.
@@ -382,6 +384,13 @@ func able(need: String) -> bool:
 	return true
 
 
+## Resolve the side cast before paying, so World Split stays selected during its windup.
+func move_for(m: String) -> Dictionary:
+	if m == "lf" and me.has("kiln") and meter < 100.0:
+		return cfg.cross
+	return cfg.moves[m]
+
+
 func can_use(m: String) -> bool:
 	if m.begins_with("js") and not wielding():
 		return false
@@ -393,7 +402,8 @@ func can_use(m: String) -> bool:
 		return false
 	if m == "kp" and (stolen.has("order") or stolen.has("sic")) and not phantom.get("act", "") in ["run", "claw", "strike"]:
 		return false
-	return might >= cfg.moves[m].get("level", 0) and able(cfg.moves[m].needs)
+	var row := move_for(m)
+	return might >= row.get("level", 0) and able(row.needs)
 
 
 ## Take a copy of everything someone does with L, their super first, or of their strongest special if that is itself a theft.
@@ -498,7 +508,7 @@ func ready(m: String) -> bool:
 func toll(m: String) -> float:
 	if m == "kp" and not stolen.is_empty():
 		return 0.0
-	return cfg.moves[m].get("bar", 100.0 if m == "super" else 0.0)
+	return move_for(m).get("bar", 100.0 if m == "super" else 0.0)
 
 
 ## Shadow Energy a move takes. More than there can ever be = nobody left to raise.
@@ -1056,7 +1066,8 @@ func start(m: String, inp: Dictionary, world) -> bool:
 		l_t = 0
 		world.event("starved", {"pos": pos, "id": id, "full": cfg.moves[m].has("muster") and recruit.is_empty()})
 		return false
-	cool[m] = int(cfg.moves[m].get("cooldown", 0) * (boon.get("cooldown", {}).get(m, 1.0) if reign > 0 else 1.0))
+	var selected := move_for(m)
+	cool[m] = int(selected.get("cooldown", 0) * (boon.get("cooldown", {}).get(m, 1.0) if reign > 0 else 1.0))
 	meter -= toll(m)
 	buf[_key(m)] = 0
 	if key == "l":
@@ -1068,7 +1079,7 @@ func start(m: String, inp: Dictionary, world) -> bool:
 		face = inp.x
 	set_state("attack")
 	move_id = m
-	move = cfg.moves[m]
+	move = selected
 	if m.begins_with("js"):
 		move = Street.fit(world, move, item)
 	if m == "kp":

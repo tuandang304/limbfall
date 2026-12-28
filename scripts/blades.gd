@@ -27,23 +27,29 @@ static func stroke(ci: CanvasItem, a: Vector2, b: Vector2, w: float, c: Color, b
 	Shape.fill(ci, pts, c)
 
 
-## The air itself, cut: a tall thin crescent with the marks it leaves behind.
-static func cut(ci: CanvasItem, p: Vector2, v: Vector2, tilt: float, clock: float) -> void:
-	var dir := v.normalized()
-	var up := dir.orthogonal().rotated(tilt)
-	for i in 6:
-		var t := fposmod(clock * 0.09 + i * 0.618, 1.0)
-		var spark := p + up * (i - 2.5) * 14 - dir * t * 66
-		ci.draw_line(spark, spark - dir * 10, Color(1, 1, 1, 0.7 * (1.0 - t)), 1.5)
-	for i in 4:
-		var q := p - v * (i + 1) * 0.9
-		stroke(ci, q - up * (36 - i * 5), q + up * (36 - i * 5), 3.0, Color(1, 1, 1, 0.3 - i * 0.07), -14.0)
-	stroke(ci, p - up * 45, p + up * 45, 17.0, Color(EDGE, 0.34), -18.0)  # the air bent round it, seen through
-	stroke(ci, p - up * 42, p + up * 42, 11.0, Color(0.9, 0.95, 1.0, 0.36), -18.0)
-	stroke(ci, p - up * 39, p + up * 39, 4.0, Color(1, 1, 1, 0.95), -19.5)
-	for i in 4:
-		var y := (i - 1.5) * 19.0
-		ci.draw_line(p + up * y - dir * 20, p + up * y - dir * (52 + 26 * absf(sin(clock + i * 2.0))), Color(1, 1, 1, 0.4), 1.5)
+## Keep the cut on the striking arm throughout hit pause.
+static func melee_cut(ci: CanvasItem, box: Rect2, dir: int, cross: bool, u: float) -> void:
+	var center := box.get_center()
+	var fade := 1.0 - u * 0.7
+	for side in ([1, -1] if cross else [1]):
+		var half := Vector2(box.size.x * dir * 0.46, box.size.y * side * 0.48)
+		stroke(ci, center - half, center + half, 13, Color(INK, fade * 0.65), 4)
+		stroke(ci, center - half, center + half, 7, Color("ff334e", fade), 4)
+		stroke(ci, center - half, center + half, 3, Color(Color.WHITE, fade), 4)
+
+
+## A pair of sweeping edges with a short wake behind each tip.
+static func flying_cross(ci: CanvasItem, center: Vector2, size: Vector2, velocity: Vector2, clock: float) -> void:
+	for side in [-1, 1]:
+		var span := size * Vector2(signf(velocity.x), side) * 0.5
+		for i in range(3, 0, -1):
+			var trail := center - velocity * i * 0.85
+			stroke(ci, trail - span, trail + span, 9, Color("ff234b", 0.36 - i * 0.09), side * 12)
+		for edge in [[19, Color(INK, 0.8)], [11, Color("ff234b")], [5, Color.WHITE]]:
+			stroke(ci, center - span, center + span, edge[0], edge[1], side * 12)
+		for i in 6:
+			var spark := center + span * (i * 0.4 - 1.0) - velocity * fposmod(clock * 0.16 + i * 0.7, 1.0)
+			ci.draw_line(spark, spark - velocity * 1.6, Color(1, 0.7, 0.7, 0.8), 1.5)
 
 
 ## A line flying through the shrine. u 0..1: it shoots along itself and is gone.

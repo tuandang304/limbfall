@@ -553,7 +553,7 @@ func _upgrades() -> void:
 	for who in t.fighters:
 		w = World.new(t, [who, "warrior"])
 		w.fighters[0].gain("might")
-		w.fighters[1].pos.x = w.fighters[0].pos.x + (70 if who == "tojill" else 130)  # his is a short thrust
+		w.fighters[1].pos.x = w.fighters[0].pos.x + (70 if who in ["tojill", "saku"] else 130)
 		if who == "yunta":  # his K has to be copied first
 			w.fighters[0].borrow(World.new(t, ["mage", "mage"]).fighters[0], 900, w)
 		play(w, 90, {"k": true})
@@ -1301,10 +1301,30 @@ func _yunta() -> void:
 
 
 func _kiln() -> void:
-	var w = _versus("saku", "warrior", 1, 1, 130.0)
+	for seal in [0, 1, 2]:
+		var far = duel("saku", "warrior", 150.0)
+		var cpu = Cpu.new(0, t.cpu.hard, 1)
+		cpu.smart = true
+		far.fighters[0].brands = seal
+		cpu.wait = 0
+		cpu.think(far)
+		check(cpu.queue.all(func(q): return q.press != "k"), "Sukana CPU closes before using K")
+	var bout = duel("saku", "warrior", 55.0)
+	var brain = Cpu.new(0, t.cpu.hard, 1)
+	play(bout, 1, {"j": true, "x": 1})
+	var chain := []
+	for frame in 130:
+		var f0 = bout.fighters[0]
+		if f0.flow_hit and (chain.is_empty() or chain.back() != f0.move_id):
+			chain.append(f0.move_id)
+		if f0.move_id == "j3" and f0.flow_hit:
+			break
+		bout.step([brain.think(bout), Cpu.blank()])
+	check(chain == ["jf", "j1", "j2", "k", "kd", "j1", "j2", "j3"] and bout.fighters[0].brands == 3, "Sukana CPU confirms both seals in melee: %s" % [chain])
+	var w = _versus("saku", "warrior", 1, 1, 55.0)
 	var f = w.fighters[0]
 	play(w, 36, {"k": true})
-	check(f.brands == 1, "three projectiles of one kind only light one seal")
+	check(f.brands == 1, "the elbow lights Split")
 	play(w, 44, {"k": true, "x": 1})
 	check(f.brands == 3, "a second kind of cut opens white fire")
 	play(w, 20, {"l": true, "l_held": true})
@@ -1318,7 +1338,7 @@ func _kiln() -> void:
 	play(w, 70, {"l": true, "l_held": true})
 	check(is_equal_approx(target.damage - before, f.cfg.moves.kp.kindled.dmg), "white fire reaches beyond ordinary fire")
 	check(f.brands == 0 and f.cfg.moves.kp.dmg == 21, "only that cast spends both seals")
-	w = _versus("saku", "warrior", 1, 1, 140.0)
+	w = _versus("saku", "warrior", 1, 1, 55.0)
 	f = w.fighters[0]
 	play(w, 45, {"k": true}, {"block": true})
 	check(f.brands == 0, "blocked cuts cannot light the kiln")
@@ -1385,11 +1405,35 @@ func _pact_moves() -> void:
 	f.cool.clear()
 	play(w, 70, {"l": true, "down": true})
 	check(not f.can_use("ld") and w.beasts.is_empty(), "pact stays spent after respawn and refill")
-	w = _versus("saku", "warrior", 1, 1, 140.0)
+	w = _versus("saku", "warrior", 1, 1, 55.0)
 	f = w.fighters[0]
 	check(f.can_use("ld"), "a new match restores the pact")
 	play(w, 22, {"k": true, "down": true})
 	check(w.beasts.is_empty() and w.fighters[1].rooted > 0 and f.brands == 2, "the web binds a grounded rival")
+	for side in [-1, 1]:
+		for bar in [25.0, 80.0, 99.9]:
+			w = duel("saku", "warrior", 440.0 * side)
+			f = w.fighters[0]
+			f.meter = bar
+			f.lost.arm_l = bar == 25.0
+			play(w, 1, {"l": true, "x": side})
+			check(f.move_id == "lf" and f.move.has("shot") and is_equal_approx(f.meter, bar - 25.0), "below full, one arm casts Scarlet Cross for 25")
+			f.meter = 100
+			play(w, 25)  # missing an arm slows the windup
+			check(w.shots.size() == 1 and w.shots[0].size == Vector2(84, 118) and w.shots[0].pierce, "wide cross stays selected through windup")
+			play(w, 42)
+			check(is_equal_approx(w.fighters[1].damage, 20.0 * f.power()) and w.fighters[1].lives == 3 and f.brands == 2, "one ranged Rend hit in direction %d" % side)
+	w = duel("saku", "warrior", 260.0)
+	f = w.fighters[0]
+	f.meter = 24
+	play(w, 50, {"l": true, "x": 1})
+	check(f.meter == 24 and w.fighters[1].damage == 0, "not enough meter for Scarlet Cross")
+	f.meter = 50
+	play(w, 50, {"l": true, "x": 1}, {"block": true})
+	check(f.brands == 0 and w.fighters[1].lives == 3 and f.meter == 25, "guard stops Scarlet Cross")
+	f.meter = 100
+	f.lost.arm_l = true
+	check(not f.can_use("lf"), "World Split still needs both arms at full meter")
 	for side in [-1, 1]:
 		w = _versus("saku", "gozo", 1, 1, 360.0)
 		f = w.fighters[0]
@@ -1475,12 +1519,15 @@ func _saku() -> void:
 	for gap in [70.0, 240.0]:
 		var cuts = _versus("saku", "warrior", 1, 1, gap)
 		play(cuts, 40, {"k": true, "x": 1})
-		check(cuts.fighters[1].damage == (15.0 if gap < 100 else 10.0), "cross cut at distance %d" % gap)
+		check(cuts.fighters[1].damage == (15.0 if gap < 100 else 0.0), "cross cut at distance %d" % gap)
 
+	for keys in [{"k": true}, {"k": true, "x": 1}, {"k": true, "down": true}]:
+		var far = duel("saku", "warrior", 125.0)
+		play(far, 1, keys)
+		check(far.fighters[0].move.has("box") and not far.fighters[0].move.has("shot"), "Sukana K moves use melee boxes")
+		play(far, 40)
+		check(far.fighters[1].damage == 0 and far.fighters[0].brands == 0, "no distant hits or seals")
 	var w = _versus("saku", "warrior", 1, 1, 200.0)
-	play(w, 40, {"k": true})
-	check(w.fighters[1].damage > 0.0 and w.fighters[0].bare(), "a tap of K cuts from afar with bare hands")
-	w = _versus("saku", "warrior", 1, 1, 200.0)
 	play(w, 40, {"l": true, "l_held": true})
 	play(w, 60)
 	check(w.fighters[1].damage == 0.0 and w.fighters[0].meter == 100.0, "L let go too soon: no fire, and nothing paid")

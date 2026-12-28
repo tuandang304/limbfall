@@ -109,6 +109,22 @@ func think(world) -> Dictionary:
 	if foe.state == "burst":
 		return out
 
+	# Confirm each close hit before committing to the next swing.
+	if f.me.has("kiln") and f.state == "attack" and f.flow_hit and queue.is_empty() and f.grounded:
+		if f.move_id == "k" and f.ready("kd"):
+			out.k = true
+			out.down = true
+			return out
+		if f.move_id == "jd" and f.can_use("j3"):
+			out.j = true
+			return out
+		if f.move_id in ["kd", "jf", "j1", "j2"] and f.can_use("j1"):
+			if f.move_id == "j2" and f.ready("k") and f.ready("kd"):
+				out.k = true
+			else:
+				out.j = true
+			return out
+
 	if not queue.is_empty():
 		var q: Dictionary = queue[0]
 		if clock >= q.at:
@@ -128,7 +144,7 @@ func think(world) -> Dictionary:
 		var hold := signf(s.pos.x) * (edge - 70)
 		out.x = signi(int((hold - f.pos.x) / 20.0))
 		if wait <= 0 and absf(hold - f.pos.x) < 30:
-			if rng.randf() < d.smart * 0.4 and f.ready("k"):
+			if rng.randf() < d.smart * 0.4 and f.ready("k") and not f.me.has("kiln"):
 				_press("k", 0, false, false, 1)
 				f.face = side
 			_rest()
@@ -284,10 +300,10 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 				holding = 60
 				_press("l", 0, false, false)
 				return true
-			if f.brands == 1 and f.ready("kf") and dist < 290:
+			if f.brands == 1 and dist < _reach(f, "kf"):
 				_press("k", side, false, false)
 				return true
-			if f.brands == 2 and f.ready("k") and dist < 330:
+			if f.brands == 2 and f.ready("k") and dist < f.cfg.moves.k.reach:
 				f.face = side
 				_press("k", 0, false, false)
 				return true
@@ -352,14 +368,14 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 		if r < 0.36:
 			f.face = side
 			_press("j", 0, false, false)
-			if rng.randf() < d.combo:
+			if not (f.me.has("kiln") and f.might > 0) and rng.randf() < d.combo:
 				_press("j", 0, false, false, 14)
 				_press("j", 0, false, false, 28)
 				if rng.randf() < d.combo:
 					_press("k", side, false, false, 40)
 		elif r < 0.62:
 			_press("j", side, false, true)
-			if rng.randf() < d.combo:
+			if not (f.me.has("kiln") and f.might > 0) and rng.randf() < d.combo:
 				_press("k", side, false, false, 12)
 		elif r < 0.88:
 			_press("j", side, false, false)
@@ -463,10 +479,12 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 		if dist > 140 and f.ready("ld") and rng.randf() < 0.4:
 			_press("l", 0, false, true)
 			return true
-		if _afford(f, "lf") and absf(gap.y) < 40 and dist < 650 and (s.bound or dist > 190) and rng.randf() < 0.35:
+		var slash: Dictionary = f.move_for("lf")
+		var reach: float = 650.0 if slash.has("split") else slash.shot.speed * slash.shot.life
+		if _afford(f, "lf") and absf(gap.y) < 40 and dist < reach and (s.bound or dist > 190) and rng.randf() < 0.35:
 			_press("l", side, false, false)
 			return true
-		if f.ready("kd") and dist < 175:
+		if f.ready("kd") and dist < f.cfg.moves.kd.reach and absf(gap.y) < 25:
 			_press("k", 0, false, true)
 			return true
 	if f.cfg.moves.has("kp") and f.cfg.moves.kp.has("cone"):
@@ -486,7 +504,7 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 		holding = 46 + rng.randi_range(0, 30) if rng.randf() < 0.6 + d.smart * 0.4 else 130  # a weak rival forgets to let go
 		_press("l", 0, false, false)
 		return true
-	if not closing and f.ready("k") and dist > 90 and absf(gap.y) < 45 and (dist < 165 or f.cfg.moves.k.get("shot", {}).get("speed", 1) != 0):
+	if not f.me.has("kiln") and not closing and f.ready("k") and dist > 90 and absf(gap.y) < 45 and (dist < 165 or f.cfg.moves.k.get("shot", {}).get("speed", 1) != 0):
 		if f.cls == "archer" and f.ready("kd") and rng.randf() < 0.2:
 			_press("k", 0, false, true)
 		else:
