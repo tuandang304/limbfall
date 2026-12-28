@@ -38,6 +38,8 @@ var connected := false
 var role_links := {}
 var flow_hit := false
 var flow_input := {}
+var flow_foe := -1          ## whoever the last linked blow landed on
+var strung := 0            ## blows of one string taken without a moment of freedom
 var air_jumps := 1
 var air_time := 0
 var used_up := false       ## up special, once per airtime
@@ -93,7 +95,7 @@ var flip_t := 0            ## frames left of the somersault of a second jump; lo
 var focus := 100.0         ## reserve for automatic interception
 var focus_delay := 0
 var umbra := 0.0           ## Shadow Energy, 0..100: won by fighting, spent on soldiers, swaps and limbs
-var recruit := {}          ## the soldier S+K raises next: {kind, price, echo}
+var recruit := {}          ## the soldier S+L raises next: {kind, price, echo}
 var drum := 0              ## frames until another of its soldiers may start a blow
 var veil := 0              ## frames left half unseen after a dash
 var edge := 1.0            ## what the blow out of that gains
@@ -145,7 +147,10 @@ func use_tuning(tuning: Dictionary) -> void:
 ## The move set, with or without the power light.
 func _build() -> void:
 	cfg = t.classes[cls].duplicate(true)
-	role_links = t.classes[me.main].links if might > 0 and me.get("role_combo", false) else {}
+	role_links = t.classes[me.main].links.duplicate(true) if might > 0 and me.get("role_combo", false) else {}
+	if not role_links.is_empty():  # the role's routes stay; a fighter may add their own
+		for m in me.get("links", {}):
+			role_links[m] = role_links.get(m, {}).merged(me.links[m], true)
 	for m in cfg.moves:
 		if m in me.sub_moves:
 			cfg.moves[m] = t.classes[me.sub].moves[m].duplicate(true)
@@ -407,7 +412,7 @@ func steal(d, keep: int, world) -> void:
 				best = m
 	var taken := [best]
 	if best == "super":
-		taken += ["ld", "kp", "lf"].filter(func(m): return own.has(m))
+		taken += ["ld", "kp", "lf"].filter(func(m): return own.has(m) and not own[m].has("muster"))  # soldiers follow only their master
 	loot = []
 	for m in taken:
 		var row: Dictionary = own[m].duplicate(true)
@@ -436,7 +441,7 @@ func sword_moves() -> Array:
 		var row := true_move(m)
 		if ["slip", "swap", "muster"].any(func(k): return row.has(k)):
 			continue
-		for k in ["cost", "cooldown", "level"]:
+		for k in ["cost", "cooldown", "level", "bar"]:
 			row.erase(k)
 		row.merge({"born": true, "cls": cls}, true)
 		out.append(row)
@@ -498,13 +503,15 @@ func ready(m: String) -> bool:
 func toll(m: String) -> float:
 	if m == "kp" and not stolen.is_empty():
 		return 0.0
+	if cfg.moves[m].has("muster"):  # less out of an echo
+		return recruit.get("price", 0.0)
 	return cfg.moves[m].get("bar", 100.0 if m == "super" else 0.0)
 
 
-## Shadow Energy a move takes. More than there can ever be = nobody left to raise.
+## Shadow Energy, or energy, a move takes. More than there can ever be = nobody left to raise.
 func price(m: String) -> float:
 	if cfg.moves[m].has("muster"):
-		return recruit.get("price", 999.0)
+		return 999.0 if recruit.is_empty() else 0.0
 	return cfg.moves[m].get("cost", 0.0)
 
 
@@ -630,6 +637,8 @@ func step(inp: Dictionary, world) -> void:
 	if gone():
 		return
 	var g: Dictionary = t.global
+	if not state in ["hitstun", "daze", "stumble"]:
+		strung = 0
 	for b in buf:
 		buf[b] = int(g.input_buffer) if inp.get(b, false) and b != "l" else maxi(0, buf[b] - 1)
 	if not role_links.is_empty() and state == "attack" and (inp.j or inp.k):
@@ -1136,17 +1145,32 @@ func _role_followup(inp: Dictionary, world) -> bool:
 		# Use the normal K path so air limits, cooldowns and costs still apply.
 		if move_id.begins_with("j"):
 			return _try_attack(aim, world)
-		return aim.down and not aim.up and links.has("kd") and _try_attack(aim, world)
-	var key := "up" if aim.up else "down" if aim.down else "j"
+		return links.has("ku" if aim.up else "kd" if aim.down else "kf" if aim.x != 0 else "k") and _try_attack(aim, world)
+	var key := "up" if aim.up else "down" if aim.down else "side" if aim.x != 0 and links.has("side") else "j"
 	if not links.has(key):
 		return false
 	var follow: String = links[key]
+	var string: Dictionary = me.get("string", {})
 	if follow in ["ja", "jad"] and grounded:
-		return false
+		if string.is_empty():
+			return false
+		# He is on his feet already: the string goes on from there, upward if they are still in the air.
+		var up = world.fighters[flow_foe]
+		follow = "ju" if up.pos.y + up.vel.y * 6.0 < pos.y - 20.0 else "j1" if follow == "ja" else "jd"
+	if not string.is_empty():
+		if not grounded and follow in ["j1", "j2", "j3", "jf", "jd"]:  # pressed on the way down: kept until the feet touch
+			buf.j = maxi(buf.j, 2)
+			return false
+		var foe = world.fighters[flow_foe]
+		if absf(foe.pos.x - pos.x) > 4.0:  # whichever side they ended up on
+			face = 1 if foe.pos.x > pos.x else -1
+			aim.x = face if aim.x != 0 else 0
 	if not start(follow, aim, world):
 		return false
 	# End the opening lunge before the follow-up and carry a launcher into the air.
 	vel.x = 0.0
+	if string.has("chase") and follow != "jad" and not (follow == "ju" and grounded):
+		move = move.merged({"seek": string.chase, "chasing": true}, true)
 	if follow == "ju":
 		move = move.merged({"rise": 6.0})
 	elif follow == "jad":
@@ -1250,7 +1274,7 @@ func _attack(inp: Dictionary, world) -> void:
 		vel.x = move_toward(vel.x, inp.x * me.air_speed * speed_mult(), g.air_accel * 0.7)
 	if move.has("seek") and _key(move_id) == "l" and st == done:
 		vel.x *= 0.15
-	if fast and move.has("seek"):
+	if move.has("seek") and (fast and not (move.has("chasing") and move.has("rise")) or move.has("chasing") and st < move.windup):
 		_seek(world)
 	if fast and move.has("pass"):
 		_pass(world)
@@ -1272,7 +1296,8 @@ func _attack(inp: Dictionary, world) -> void:
 				move.erase(k)
 			hit_ids = []
 			vel.x = face * two.lunge if two.has("lunge") else vel.x
-	if move.has("muster") and st == int(done) and inp.get("k_held", false) and inp.down and price("kd") <= umbra:
+	if move.has("muster") and st == int(done) and inp.get(_key(move_id) + "_held", false) and inp.down and ready(move_id):
+		meter -= toll(move_id)
 		st = int(move.windup) - int(move.muster.next)  # keys still down: another one
 	if reign > 0 and boon.has("cancel") and move_id != "super" and st >= move.windup and buf.dash > 0 and dash_cd == 0 and can_dash():
 		set_state("free")

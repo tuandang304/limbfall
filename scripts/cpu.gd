@@ -24,6 +24,7 @@ var smart := false        ## plays the next exchange well; rolled once per excha
 var broken_at := 70.0
 var saving := false        ## keeps the bar for the super; rolled each time some of it is spent
 var bar := 0.0
+var strung := 0            ## the blow of its string it has already answered
 var closing := false      ## walking in instead of shooting
 
 
@@ -108,6 +109,12 @@ func think(world) -> Dictionary:
 		return out
 	if foe.state == "burst":
 		return out
+
+	if not (f.flow_hit and f.state == "attack" and f.me.has("string")):
+		strung = 0
+	elif world.fighters[f.flow_foe].strung != strung:  # each blow that lands is a new chance to go on, or to drop it
+		strung = world.fighters[f.flow_foe].strung
+		_string(f, side)
 
 	if not queue.is_empty():
 		var q: Dictionary = queue[0]
@@ -201,6 +208,21 @@ func _rest() -> void:
 	closing = rng.randf() > {"warrior": 0.18, "archer": 0.5, "mage": 0.5}[cls]
 
 
+## The next blow of a long string: any key that links from the one that landed.
+func _string(f, side: int) -> void:
+	queue.clear()
+	if rng.randf() > d.combo:
+		return
+	var links: Dictionary = f.role_links.get(f.move_id, {})
+	var keys: Array = links.keys().filter(func(k): return not k.begins_with("k") or f.ready(k))
+	if f.move_id == "j2" and f.ready("k") and f.ready("kd"):
+		keys.append("k")
+	if keys.is_empty():
+		return
+	var key: String = keys[rng.randi() % keys.size()]
+	_press("k" if key.begins_with("k") else "j", side if key in ["side", "kf"] else 0, key in ["up", "ku"], key in ["down", "kd"], rng.randi_range(2, 7))
+
+
 func _press(btn: String, x: int, up: bool, down: bool, delay := 1) -> void:
 	queue.append({"at": clock + delay, "press": btn, "x": x, "up": up, "down": down})
 
@@ -272,8 +294,9 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 		return true
 	if smart and f.might > 0 and absf(gap.y) < 52:
 		if f.cfg.moves.has("lf") and f.stolen.is_empty() and not (f.vigorous() or f.me.has("kiln")):
-			if dist < 120 and _afford(f, "ld") and rng.randf() < 0.18:
-				_press("l", 0, false, true)
+			var sweep := "kd" if f.shady() else "ld"
+			if dist < 120 and _afford(f, sweep) and rng.randf() < 0.18:
+				_press(sweep[0], 0, false, true)
 				return true
 			if dist > 120 and dist < 235 and _afford(f, "lf") and rng.randf() < 0.23:
 				_press("l", side, false, false)
@@ -425,8 +448,8 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 			return true
 		return false
 	if f.shady():
-		if f.ready("kd") and dist > 110 and rng.randf() < 0.35 + d.smart * 0.5:
-			_press("k", 0, false, true)
+		if _afford(f, "ld") and dist > 110 and rng.randf() < 0.35 + d.smart * 0.5:
+			_press("l", 0, false, true)
 			return true
 		if _afford(f, "kp") and dist < 190 and dist > 60 and absf(gap.y) < 40 and rng.randf() < 0.2 + d.smart * 0.4:
 			f.face = side

@@ -1425,9 +1425,9 @@ func _pact_moves() -> void:
 	w = _versus("jino", "warrior", 1, 1, 110.0)
 	f = w.fighters[0]
 	w.lose_life(w.fighters[1], "cleave")
-	f.umbra = 0
-	play(w, 32, {"k": true, "down": true})
-	check(w.echoes.is_empty() and w.beasts.size() == 1 and f.umbra == 0, "a defeated enemy supplies one free extraction")
+	f.meter = 0
+	play(w, 32, {"l": true, "down": true})
+	check(w.echoes.is_empty() and w.beasts.size() == 1 and f.meter == 0, "a defeated enemy supplies one free extraction")
 	w = _versus("jino", "warrior", 1, 1, 530.0)
 	f = w.fighters[0]
 	f.umbra = 40
@@ -1765,7 +1765,7 @@ func _jino() -> void:
 	check(f.umbra == 100.0, "never more than 100")
 	w = _versus("jino", "warrior", 0, 1, 60.0)
 	play(w, 20, {"j": true})
-	check(w.fighters[0].umbra == 0.0 and not w.fighters[0].can_use("k") and not w.fighters[0].can_use("kd"), "bare hands win no energy")
+	check(w.fighters[0].umbra == 0.0 and not w.fighters[0].can_use("k") and not w.fighters[0].can_use("ld"), "bare hands win no energy")
 
 	# soldiers: one press, one soldier, three at most
 	w = _versus("jino", "warrior", 1, 1, 700.0)
@@ -1773,27 +1773,28 @@ func _jino() -> void:
 	d = w.fighters[1]
 	for i in 5:
 		d.invuln = 9999
-		f.umbra = 100.0
+		f.meter = 100.0
 		f.cool.clear()
-		play(w, 60, {"k": true, "down": true})
+		play(w, 60, {"l": true, "down": true})
 		f.set_state("free")
 	check(w.beasts.map(func(b): return b.kind) == ["iris", "ant", "lion"], "each of the three once")
 	w._hurt_beast(w.beasts[2], 999.0, 1)
 	check(w.beasts.size() == 2 and w.echoes.size() == 1, "one can be killed, and leaves an echo")
-	f.umbra = 100.0
+	f.meter = 100.0
 	f.cool.clear()
 	f.pos = w.echoes[0].pos
-	play(w, 45, {"k": true, "down": true})
-	check(w.beasts.size() == 3 and w.echoes.is_empty() and absf(100.0 - f.umbra - a.lion.price * a.echo_share) < 0.1, "raised from an echo for half: %.1f" % f.umbra)
+	play(w, 45, {"l": true, "down": true})
+	check(w.beasts.size() == 3 and w.echoes.is_empty() and absf(100.0 - f.meter - f.cfg.moves.ld.bar * a.echo_share) < 0.1, "raised from an echo for half: %.1f" % f.meter)
 	w.lose_life(f, "blast", 1)
 	check(w.beasts.is_empty(), "they go when he does")
 	w = _versus("jino", "warrior", 1, 1, 700.0)
-	play(w, 60, {"k": true, "down": true})
-	check(w.beasts.is_empty() and w.fighters[0].cool.get("kd", 0) == 0, "no energy, no soldier and no wait")
+	w.fighters[0].meter = 0.0
+	play(w, 60, {"l": true, "down": true})
+	check(w.beasts.is_empty() and w.fighters[0].meter == 0.0, "no super, no soldier")
 	w = _versus("jino", "warrior", 1, 1, 700.0)
-	w.fighters[0].umbra = 100.0
-	play(w, 90, {"k": true, "down": true, "k_held": true})
-	check(w.beasts.size() >= 3, "keys kept down raise one after another: %d" % w.beasts.size())
+	w.fighters[0].meter = 100.0
+	play(w, 90, {"l": true, "down": true, "l_held": true})
+	check(w.beasts.size() == 3 and is_equal_approx(w.fighters[0].meter, 10.0), "keys kept down raise one after another, each for its share: %d, %.0f" % [w.beasts.size(), w.fighters[0].meter])
 
 	# they fight, each in its way, and never without a pause
 	for kind in ["iris", "ant", "lion"]:
@@ -2134,7 +2135,7 @@ func _sylos() -> void:
 		f.cool.clear()
 		play(w, 460 if who == "jino" else 200, {"l": true, "l_held": who != "gozo"})  # a great night takes its time
 		check(d.damage > 10.0 or d.lives < 3 or d.state == "burst", "L again lets %s's go: %.1f" % [who, d.damage])
-		var more: Array = [] if mirror else ["ld", "kp", "lf"].filter(func(m): return d.cfg.moves.has(m))
+		var more: Array = [] if mirror else ["ld", "kp", "lf"].filter(func(m): return d.cfg.moves.has(m) and not d.cfg.moves[m].has("muster"))  # his soldiers follow nobody else
 		check(([f.stolen] + f.loot if not f.stolen.is_empty() else []).map(func(r): return r.from) == more, "%s: the super is spent, the rest of L comes up: %s" % [who, more])
 	_loot()
 	w = _versus("sylos", "warrior", 1, 1, 180.0)
@@ -2153,7 +2154,7 @@ func _sylos() -> void:
 func _loot() -> void:
 	for who in ["gozo", "saku", "tojill", "yunta", "jino"]:
 		for m in ["ld", "kp", "lf"]:
-			if not t.fighters[who].own.has(m):
+			if not t.fighters[who].own.has(m) or t.fighters[who].own[m].has("muster"):
 				continue
 			var w = _versus("sylos", who, 1, 1, 100.0)
 			var f = w.fighters[0]
@@ -2747,7 +2748,9 @@ func _input_contract() -> void:
 		var row: Dictionary = t.fighters[who]
 		var moves: Dictionary = row.get("own", {})
 		check(moves.has_all(slots + ["super", "kp", "ld", "lf"]), who + " has all 16 standard moves")
-		check(duel(who).fighters[0].role_links == t.classes[row.main].links, who + " uses main role links")
+		var links: Dictionary = duel(who).fighters[0].role_links
+		var role: Dictionary = t.classes[row.main].links
+		check(links == role if not row.has("links") else role.keys().all(func(m): return links[m].merged(role[m], true) == links[m]), who + " keeps every link of the main role")
 		for side in [-1, 1]:
 			for foe in CLASSES:
 				var j := {"j": true}
@@ -2764,6 +2767,7 @@ func _input_contract() -> void:
 		if who in ["tojill", "jino", "sylos"]:
 			_extra_skills(who)
 	check(_gozo(0).fighters[0].role_links.is_empty(), "no role cancels before power")
+	_long_string()
 	for side in [-1, 1]:
 		var w = _gozo(1, 240.0 * side)
 		var f = w.fighters[0]
@@ -2781,6 +2785,51 @@ func _input_contract() -> void:
 			_string(foe, side, 55, [j, j, up, j, j], ["j1", "j2", "ju", "ja", "jad"])
 			_string(foe, side, 55, [j, j] + orb + [up, j, {"j": true, "down": true}], ["j1", "j2", "k", "kd", "ju", "ja", "jad"])
 			_string(foe, side, 55, [{"j": true, "down": true}, up, j, j], ["jd", "ju", "ja", "jad"])
+
+
+## Gozo's own links: eighteen blows without a gap, whoever is hit, and then it is over.
+func _long_string() -> void:
+	var j := {"j": true}
+	var up := {"j": true, "up": true}
+	var low := {"j": true, "down": true}
+	var most := int(t.fighters.gozo.string.hits)
+	for foe in t.fighters:
+		if foe == "gozo":
+			continue
+		for side in [-1, 1]:
+			var on := {"j": true, "x": side}
+			for route in [[low, up, j, up, j, low, j, j, j, on, j, j, up, j, up, j, low, on], [j, up, low, j, up, low, j, up, low, j, up, low, j, up, low, j, up, low, j, up]]:
+				var w = duel("gozo", foe, 50.0 * side)
+				var f = w.fighters[0]
+				var d = w.fighters[1]
+				f.face = side
+				var i := 0
+				var press := 0
+				var seen := 0
+				var held := true
+				for frame in 600:
+					var keys := {}
+					if frame == press and i < route.size():
+						keys = route[i].duplicate()
+						if keys.has("x"):
+							keys.x = 1 if d.pos.x >= f.pos.x else -1
+						i += 1
+					play(w, 1, keys)
+					if d.strung > seen:
+						seen = d.strung
+						press = frame + (3 if side < 0 else 8)
+						if seen == most:
+							break
+					elif seen > 0 and d.state != "hitstun":
+						held = false
+						break
+				check(held and seen == most, "gozo's long string on %s %d: %d blows" % [foe, side, seen])
+				check(d.lives == 3 and d.damage < 100.0, "from full health it takes no life of %s: %.0f" % [foe, d.damage])
+				check(d.invuln > 0 and absf(d.vel.x) > 3.0, "the last blow throws them clear")
+				var hurt: float = d.damage
+				for frame in 40:
+					play(w, 1, {"j": true, "x": 1 if d.pos.x >= f.pos.x else -1})
+				check(d.damage == hurt, "and nothing follows it")
 
 
 func _string(foe: String, side: int, distance: float, keys: Array, expected: Array, who := "gozo") -> void:
@@ -2809,15 +2858,16 @@ func _string(foe: String, side: int, distance: float, keys: Array, expected: Arr
 
 func _extra_skills(who: String) -> void:
 	for side in [-1, 1]:
-		for key in (["ld", "lf", "kp"] if who == "sylos" else ["ld", "lf"]):
+		for key in (["ld", "lf", "kp"] if who == "sylos" else ["kd", "lf"] if who == "jino" else ["ld", "lf"]):
 			var w = _versus(who, "warrior", 1, 1, side * (200.0 if key == "lf" else 90.0))
 			var f = w.fighters[0]
 			var d = w.fighters[1]
 			var cost: float = f.toll(key)
-			var keys := {"l": true, "l_held": key == "kp", "x": side if key == "lf" else 0, "down": key == "ld"}
-			f.meter = cost - 1
-			play(w, 20, keys)
-			check(d.damage == 0 and f.meter == cost - 1, who + " cannot overspend on " + key)
+			var keys := {"k" if key == "kd" else "l": true, "l_held": key == "kp", "x": side if key == "lf" else 0, "down": key in ["ld", "kd"]}
+			if cost > 0.0:  # a K move waits instead
+				f.meter = cost - 1
+				play(w, 20, keys)
+				check(d.damage == 0 and f.meter == cost - 1, who + " cannot overspend on " + key)
 			f.meter = cost
 			play(w, 12 if key == "kp" else 1, keys)
 			check(f.move_id == key and f.meter == 0, who + " pays exactly once for " + key)

@@ -112,7 +112,18 @@ func _melee() -> void:
 		var a = h[0]
 		var d = h[1]
 		var dir: int = a.face if h[2].get("both", false) == false else (1 if d.pos.x >= a.pos.x else -1)
+		var string: Dictionary = a.me.get("string", {}) if not a.role_links.is_empty() else {}
+		var last := false
+		if not string.is_empty():  # a long string fades, and its last blow throws them clear
+			h[4] *= maxf(string.least, 1.0 - string.fade * maxf(0.0, d.strung + 1 - string.from))
+			last = d.strung + 1 >= string.hits
+			if last:
+				h[2] = h[2].merged({"kb": maxf(h[2].kb, string.throw), "hold": 0}, true)
 		var res: String = d.take_hit(h[2], h[3], dir, h[4], self, h[5])
+		if res == "hit" and not string.is_empty():
+			d.strung += 1
+			if last:
+				d.invuln = maxi(d.invuln, int(string.safe))
 		if res == "parry":
 			if not a.gone():
 				a.stun = int(t.global.parry_stun)
@@ -1610,6 +1621,9 @@ func _landed(a, d, m: Dictionary, power: float, res: String) -> void:
 			a.stolen_left = mini(int(a.cfg.moves.super.steal), a.stolen_left + int(m.extend))
 		if not a.role_links.is_empty() and a.state == "attack" and a.move == m:
 			a.flow_hit = true
+			a.flow_foe = d.id
+			if a.me.has("string") and a.move_id in ["ju", "ku"]:  # rises with whoever he threw up
+				a.vel = Vector2(0, minf(d.vel.y, 0.0))
 			if a.move_id == "kd" and m.has("reel") and a.hit_ids.size() == 1:
 				a.face = 1 if d.pos.x >= a.pos.x else -1
 			if a.focused() and a.move_id.begins_with("j") and not m.has("shot"):
@@ -1617,7 +1631,7 @@ func _landed(a, d, m: Dictionary, power: float, res: String) -> void:
 			if (m.has("draw_in") or a.move_id in ["jf", "j1", "j2", "jd", "ja"]) and not d.gone():
 				# Stop a lunge on contact. Leave time for a buffered follow-up.
 				a.vel.x = 0.0
-				d.stun = maxi(d.stun, 17)
+				d.stun = maxi(d.stun, int(a.me.get("string", {}).get("stun", 17)))
 				if a.move_id == "ja":
 					d.vel.y = maxf(d.vel.y, 0.0)
 				if a.move_id == "kd":

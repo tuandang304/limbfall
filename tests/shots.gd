@@ -388,6 +388,34 @@ func _gozo() -> void:
 		await snap("gozo-" + what)
 
 
+## Gozo's eighteen blows, a picture as each third one lands, then his combos on the pause screen.
+func _string() -> void:
+	begin("gozo", "yunta")
+	main.brains[1] = null
+	var f = main.world.fighters[0]
+	var d = main.world.fighters[1]
+	f.gain("might")
+	d.gain("might")
+	run(60)
+	f.pos.x = -25
+	d.pos.x = 25
+	var seen := 0
+	for key in ["s", "w", "j", "w", "j", "s", "j", "j", "j", "d", "j", "j", "w", "j", "w", "j", "s", "d"]:
+		run(1, {"j": true, "up": key == "w", "down": key == "s", "x": (1 if d.pos.x >= f.pos.x else -1) if key == "d" else 0})
+		for i in 40:
+			if d.strung > seen:
+				break
+			run(1)
+		seen = d.strung
+		if seen % 3 == 0:
+			await snap("blow-%d" % seen)
+		run(5)
+	run(12)
+	await snap("thrown")
+	main.screen = "pause"
+	await snap("pause")
+
+
 ## Go through both new routes with a stationary partner.
 func _duo() -> void:
 	for who in ["saku", "sylos"]:
@@ -976,7 +1004,7 @@ func _fps() -> void:
 ## Every move of Sun Jino, one picture or a few along the way.
 func _jino() -> void:
 	var up := {"k": true, "up": true}
-	var call_one := {"k": true, "down": true}
+	var call_one := {"l": true, "down": true}
 	# [name, gap, [frames to look at], input, what to prepare]
 	for part in [["j3", 60.0, [30], {"j": true}, "combo"], ["thrust", 130.0, [12], {"j": true, "x": 1}, ""], ["rise", 40.0, [9], {"j": true, "up": true}, ""], ["sever", 90.0, [10], {"j": true, "down": true}, ""],
 			["air", 60.0, [8], {"j": true}, "sky"], ["dive", 70.0, [16, 26], {"j": true, "down": true}, "sky"], ["assault", 180.0, [13, 19, 25], {"k": true}, ""], ["dance", 200.0, [30, 58, 80, 116], {"l": true, "l_held": true}, "hold"],

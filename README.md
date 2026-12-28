@@ -128,6 +128,21 @@ Other routes after the power light
 - **S+J → W+J → J → J** starts low and goes airborne.
 - **J → J → K → S+K → W+J → J → S+J** combines the anchor and the aerial finish.
 
+On top of the role's routes he has links of his own, so a string can run to 18 blows:
+
+| After | Press |
+|---|---|
+| third J | A/D+J: he lunges after them |
+| J in the air | W+J: launches again |
+| S+J in the air | J, A/D+J, W+J or S+J: the string starts over |
+| S+K | also W+K or A/D+K |
+| W+K | J or S+J |
+| S+L | J, W+J or S+J |
+
+- **S+J → W+J → J → W+J → J → S+J → J → J → J → A/D+J → J → J → W+J → J → W+J → J → S+J → A/D+J** is all 18.
+
+He follows a thrown rival by himself and turns to their side. A press may come up to about a fifth of a second after the hit. From the fifth blow each does less, down to 35%. The 18th throws the rival clear and nothing touches them for three quarters of a second. From full health one string wears a rival down but takes no life, short of a fall off the stage. `string` and `links` under `gozo` in `tuning.json` hold it all.
+
 Two arcs orbit Gozo when he has enough Focus to intercept two attacks. Each interception costs 40 of 100 Focus. This works while moving freely, including in the air. Throws, explosions, fire cones and domains bypass it. Attacking also drops the barrier. Hold H to guard manually against throws. A parry restores 24 Focus. After 90 frames without an interception, moving freely restores 0.13 per frame.
 
 | Input | Effect |
@@ -154,7 +169,7 @@ Two arcs orbit Gozo when he has enough Focus to intercept two attacks. Each inte
 | Tojill | 70% | 50% | 30% | 45% |
 | Yunta | 100% | 40% | 30% | 15% (the claw, WASD+L) |
 | Sylos | 80%, stolen moves are free | 45% | 35% | 50% |
-| Sun Jino | 100% | 50% | 30% | 45% |
+| Sun Jino | 100% | 50% | 30% a soldier | 45% |
 
 `bar` on a move in `tuning.json`. Null Fang still locks a rival's moves for 1.5 seconds, and a robbed super still rests for 3.
 
@@ -232,9 +247,9 @@ Specials bank up to three marks. J attacks start and recover faster while a mark
 
 ### Sun Jino
 
-- S+L casts Dusk Prison, pinning rivals on both sides before a delayed second strike.
+- S+K casts Dusk Prison (4 seconds to recharge), pinning rivals on both sides before a delayed second strike.
 - A/D+L launches Night Piercer, a forward rush with a delayed launching cut.
-- S+K near a defeated rival's shadow raises the next available soldier for free within 300 pixels. Falls and Practice leave no such shadow.
+- S+L raises Iris, Ant, then Big Lion for 30% super each, half out of an echo; keep the keys down for more than one. Sylos cannot steal it. S+L near a defeated rival's shadow raises the next available soldier for free within 300 pixels. Falls and Practice leave no such shadow.
 - A/D+K swaps places with the farthest soldier ahead within 1,300 pixels for 10 shadow energy. You get 36 frames of stealth for a stronger melee attack, especially from behind. A solo step gives no stealth.
 - During Eternal Night, soldiers within 260 pixels of Sun Jino deal 50% extra damage.
 
@@ -327,3 +342,5 @@ Measure it: `godot --path . -s tests/bench.gd`. A fight with sound as a video: a
 Bodies (2026-12-27), by machine only: a worn-out head only bursts, whoever it is and whatever hit it; the body stays whole. Dead bodies and severed limbs hang on bones (`scripts/doll.gd`) and fall limp. A body is carried over the shoulder, a limb by the wrist or ankle, a head by the hair; thrown pieces tumble on their bones and drop where they strike. Looks only: the rules for carrying and throwing are unchanged. Film it with `tests/shots.gd -- <folder> carry <0-5>`.
 
 Speed (2026-12-29), by machine only: the rules take under 1 ms of a frame; most of it went into drawing, because every circle and every filled shape made the engine build and drop a buffer on the graphics card. Circles now share one mesh and small shapes go out as primitives (`shape.gd`). Mean and 99% of the frame time without vsync, old and new code in turn on the same laptop with other work running: ruins 7.5 and 20.0 ms, now 4.7 and 11.6; Shinjuku 8.3 and 20.1, now 5.7 and 11.9; every bar always full 11.1 and 23.3, now 7.9 and 14.9. The single slowest frame with every bar full hardly changed (about 25 ms). Fights come out the same, pictures differ by 1 in 255 at most apart from a stray edge pixel.
+
+Gozo's long strings (2026-12-29), by machine only: 18 blows without a gap, see "Gozo" above; other fighters keep the role's links. CPU against CPU at normal, 12 matches each: he now takes 59 of 60 from the other five (53 of 60 before), and matches are shorter (72 to 127 seconds on average, before 102 to 159). Nobody can break out of a string yet. Sun Jino's S+K and S+L changed places. Pictures: `tests/shots.gd -- <folder> string`.

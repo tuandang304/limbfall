@@ -417,18 +417,17 @@ func _cooling(ci: Node2D, side: int) -> void:
 			all[-1][3] = Color("ed6036")
 			all[-1].append("BLAZE")
 		var toll: float = f.toll(k[1])
+		if f.cfg.moves[k[1]].has("muster") and f.can_use(k[1]):  # what it would raise
+			all[-1].append("FULL" if f.recruit.is_empty() else "%s %d%%" % [f.recruit.kind.to_upper(), ceili(toll)])
 		if toll > 0.0 and f.can_use(k[1]):
 			if all[-1].size() < 6:
 				all[-1].append("%d%%" % toll)
 			if toll > f.meter:
 				all[-1][3] = Color("3a3f5c")
-		if f.shady() and f.can_use(k[1]):  # what it takes, or what it would raise
-			if k[1] == "kd":
-				all[-1].append("FULL" if f.recruit.is_empty() else "%s %d" % [f.recruit.kind.to_upper(), ceili(f.recruit.price)])
-			elif f.price(k[1]) > f.umbra:
+		if f.shady() and f.can_use(k[1]) and f.price(k[1]) > f.umbra:
+			if all[-1].size() < 6:
 				all[-1].append("NEEDS %d" % f.price(k[1]))
-			if f.price(k[1]) > f.umbra:
-				all[-1][3] = Color("3a3f5c")
+			all[-1][3] = Color("3a3f5c")
 	all.append(["S+H HEAL", f.mend_cd, f.mender.cooldown, LEVEL_COLOR[0], f.able(f.mender.needs)])
 	var w := 420.0 / all.size()
 	for i in all.size():
@@ -617,9 +616,9 @@ func _pause() -> void:
 	var tips := [["H"], "Block. In time: parry", ["H", "A/D"], "Roll", ["SPACE"], "Again in the air", ["S", "SPACE"], "Drop down", ["U"], "Take, lift, throw", ["M"], "Sound on or off"]
 	if f.me.get("role_combo", false):
 		tips = [["H"], "Block or parry", ["H", "A/D"], "Roll", ["U"], "Take, lift, throw"]
-		Text.put(self, f.me.main.to_upper() + " COMBOS", Vector2(92, 536), 15, GOLD, 0.0, true)
+		Text.put(self, (f.me.name if f.me.has("routes") else f.me.main).to_upper() + " COMBOS", Vector2(92, 536), 15, GOLD, 0.0, true)
 		for i in 3:
-			var route: String = ["J  J  W+J  J  J", "S+J  W+J  J  J", "A/D+J  J  J  K  S+K  J  J  J" if f.me.main == "warrior" else "A/D+J  J  J  K"][i]
+			var route: String = f.me.routes[i] if f.me.has("routes") else ["J  J  W+J  J  J", "S+J  W+J  J  J", "A/D+J  J  J  K  S+K  J  J  J" if f.me.main == "warrior" else "A/D+J  J  J  K"][i]
 			Text.put(self, route, Vector2(92, 561 + 23 * i), 15, Color.WHITE)
 	y += 6
 	for i in range(0, tips.size(), 2):
@@ -743,7 +742,7 @@ func _moves(f, r: Rect2) -> void:
 		elif m.has("rule"):
 			info = "pulls a rival or a limb; in the air lifts you"
 		elif m.has("muster"):
-			info = "Iris, Ant, Big Lion: 20 to 35 shadow"
+			info = "Iris, Ant, then Big Lion"
 		elif m.has("night"):
 			info = "nearby shadows deal +50%"
 		elif m.has("sever"):

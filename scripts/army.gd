@@ -18,9 +18,9 @@ static func kept(w, id: int) -> Array:
 	return w.beasts.filter(func(b): return b.owner == id and b.has("rank") and not b.temp)
 
 
-## What S+K would raise now: {kind, price, echo}. Empty = every place is taken.
+## What S+L would raise now: {kind, price, echo}. Empty = every place is taken.
 static func recruit(w, f) -> Dictionary:
-	var m: Dictionary = f.cfg.moves.kd
+	var m: Dictionary = f.cfg.moves.get("ld", {})
 	if not m.has("muster") or f.might < m.get("level", 0):
 		return {}
 	var have := kept(w, f.id).map(func(b): return b.kind)
@@ -34,16 +34,15 @@ static func recruit(w, f) -> Dictionary:
 					return {"kind": kind, "price": 0.0, "echo": e}
 				if near.is_empty() or e.pos.distance_to(f.pos) < near.pos.distance_to(f.pos):
 					near = e
-			return {"kind": kind, "price": w.t.army[kind].price * (1.0 if near.is_empty() else w.t.army.echo_share), "echo": near}
+			return {"kind": kind, "price": m.bar * (1.0 if near.is_empty() else w.t.army.echo_share), "echo": near}
 	return {}
 
 
 ## Raise the next soldier, out of an echo if one is near.
 static func call_one(w, f) -> void:
 	var next := recruit(w, f)
-	if next.is_empty() or next.price > f.umbra:
+	if next.is_empty():
 		return
-	f.umbra -= next.price
 	var at: Vector2 = f.pos + Vector2(f.face * 50.0, -2)
 	if not next.echo.is_empty():
 		at = next.echo.pos
