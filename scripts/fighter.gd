@@ -35,6 +35,9 @@ var move: Dictionary
 var lag := 0.0             ## broken arms: attack frames owed
 var hit_ids: Array = []
 var connected := false
+var role_links := {}
+var flow_hit := false
+var flow_input := {}
 var air_jumps := 1
 var air_time := 0
 var used_up := false       ## up special, once per airtime
@@ -142,6 +145,7 @@ func use_tuning(tuning: Dictionary) -> void:
 ## The move set, with or without the power light.
 func _build() -> void:
 	cfg = t.classes[cls].duplicate(true)
+	role_links = t.classes[me.main].links if might > 0 and me.get("role_combo", false) else {}
 	for m in cfg.moves:
 		if m in me.sub_moves:
 			cfg.moves[m] = t.classes[me.sub].moves[m].duplicate(true)
@@ -381,15 +385,13 @@ func able(need: String) -> bool:
 func can_use(m: String) -> bool:
 	if m.begins_with("js") and not wielding():
 		return false
-	if m == "ld" and pair_called:
+	if cfg.moves[m].has("beasts") and pair_called:
 		return false
 	if cfg.moves[m].has("phantom") and phantom_called:  # only one, ever
 		return false
-	if cfg.moves[m].has("borrow"):  # nothing copied yet
-		return false
 	if (cfg.moves[m].has("sic") or cfg.moves[m].has("order")) and not phantom.get("act", "") in ["run", "claw", "strike"]:  # it is not there, or busy
 		return false
-	if cfg.moves[m].has("echo") and (stolen.is_empty() or (stolen.has("order") or stolen.has("sic")) and not phantom.get("act", "") in ["run", "claw", "strike"]):
+	if m == "kp" and (stolen.has("order") or stolen.has("sic")) and not phantom.get("act", "") in ["run", "claw", "strike"]:
 		return false
 	return might >= cfg.moves[m].get("level", 0) and able(cfg.moves[m].needs)
 
@@ -432,7 +434,7 @@ func sword_moves() -> Array:
 	var out := []
 	for m in ["k", "kf", "ku", "kd"]:
 		var row := true_move(m)
-		if ["borrow", "slip", "swap", "muster"].any(func(k): return row.has(k)):
+		if ["slip", "swap", "muster"].any(func(k): return row.has(k)):
 			continue
 		for k in ["cost", "cooldown", "level"]:
 			row.erase(k)
@@ -446,7 +448,7 @@ func borrow(d, keep: int, world) -> void:
 	var theirs := {}
 	for m in ["k", "kf", "ku", "kd"]:
 		theirs[m] = d.true_move(m)
-	if theirs.k.has("borrow"):  # another one like him: nothing there to take
+	if d.who == who:  # another one like him: nothing there to take
 		return
 	if theirs.ku.has("again"):
 		theirs[theirs.ku.again] = d.true_move(theirs.ku.again)
@@ -494,6 +496,8 @@ func ready(m: String) -> bool:
 
 ## What a move on L takes out of the one super bar, in percent.
 func toll(m: String) -> float:
+	if m == "kp" and not stolen.is_empty():
+		return 0.0
 	return cfg.moves[m].get("bar", 100.0 if m == "super" else 0.0)
 
 
@@ -628,6 +632,10 @@ func step(inp: Dictionary, world) -> void:
 	var g: Dictionary = t.global
 	for b in buf:
 		buf[b] = int(g.input_buffer) if inp.get(b, false) and b != "l" else maxi(0, buf[b] - 1)
+	if not role_links.is_empty() and state == "attack" and (inp.j or inp.k):
+		# Keep the direction pressed during hit pause, even after the player lets go.
+		flow_input = {"x": inp.x, "up": inp.up, "down": inp.down}
+		buf["k" if inp.j else "j"] = 0
 	_read_l(inp)
 	if inp.k and inp.x == 0 and not inp.up and not inp.down and can_pin(world):
 		var orb: Dictionary = world.anchor(id)
@@ -913,10 +921,10 @@ func _read_l(inp: Dictionary) -> void:
 	var tap := int(t.global.tap_frames)
 	if inp.get("l", false):
 		l_choice = ""
+		l_way = Vector2(inp.x, int(inp.down) - int(inp.up))
 		if cfg.moves.has("lf") and cfg.moves.lf.has("sic"):
-			if state != "daze" and (inp.up or inp.down or inp.x != 0) and not phantom.is_empty():
+			if state != "daze" and ((inp.up or inp.down or inp.x != 0) and not phantom.is_empty() or inp.x != 0 and not inp.down):
 				l_choice = "lf"
-				l_way = Vector2(inp.x, int(inp.down) - int(inp.up))
 			elif state != "daze" and inp.down:
 				l_choice = "ld"
 			if not l_choice.is_empty():
@@ -924,14 +932,14 @@ func _read_l(inp: Dictionary) -> void:
 				l_t = 0
 				buf.l = int(t.global.input_buffer)
 				return
-		elif cfg.moves.has("ld") and state != "daze" and (inp.down or inp.x != 0):
+		elif cfg.moves.has("ld") and state != "daze" and (inp.down or inp.x != 0) and (stolen.is_empty() or not inp.up and copy_for("ld" if inp.down else "lf").is_empty()):
 			l_choice = "ld" if inp.down else "lf"
 			l_face = inp.x
 			l_t = 0
 			buf.l = int(t.global.input_buffer)
 			return
 		l_t = 1
-		if state == "daze" or not cfg.moves.has("kp") or not can_use("kp") or cfg.moves.kp.has("echo"):
+		if state == "daze" or not cfg.moves.has("kp") or not can_use("kp") or not stolen.is_empty():
 			buf.l = int(t.global.input_buffer)
 			l_t = 0
 	elif l_t > 0 and inp.get("l_held", false):
@@ -958,9 +966,19 @@ func _try_l(inp: Dictionary, world) -> bool:
 		l_t = 0
 		return true
 	if not stolen.is_empty():
-		_choose(inp)
+		_choose({"x": l_way.x, "up": l_way.y < 0, "down": l_way.y > 0})
+		if l_way.x != 0:
+			inp = inp.merged({"x": int(l_way.x)}, true)
 	var m := "kp" if l_t > t.global.tap_frames or not stolen.is_empty() else "super"
 	return start(m, inp, world)
+
+
+func copy_for(slot: String) -> Dictionary:
+	if not stolen.is_empty():
+		for row in [stolen] + loot:
+			if row.from == slot:
+				return row
+	return {}
 
 
 ## Which of the taken moves comes next: W their held one, S or a side the one its owner has there, else in turn.
@@ -1054,7 +1072,7 @@ func start(m: String, inp: Dictionary, world) -> bool:
 	if m.begins_with("js"):
 		move = Street.fit(world, move, item)
 	if m == "kp":
-		if move.has("echo"):  # what the chain took
+		if not stolen.is_empty():  # what the chain took
 			stolen.echo = move.echo
 			move = stolen
 			stolen = loot.pop_front() if not loot.is_empty() else {}
@@ -1089,6 +1107,7 @@ func start(m: String, inp: Dictionary, world) -> bool:
 	_steer(inp)
 	hit_ids = []
 	clash = 1.0
+	flow_hit = false
 	connected = false
 	world.event("move", {"id": id, "move": m, "pos": pos})
 	return true
@@ -1107,6 +1126,35 @@ func _steer(inp: Dictionary) -> void:
 
 func cast_way() -> Vector2:
 	return cast.normalized() if cast != Vector2.ZERO else Vector2(face, 0)
+
+
+## Main role controls the links. Each fighter supplies the actual attacks.
+func _role_followup(inp: Dictionary, world) -> bool:
+	var aim := inp.merged(flow_input, true)
+	var links: Dictionary = role_links.get(move_id, {})
+	if buf.k > 0:
+		# Use the normal K path so air limits, cooldowns and costs still apply.
+		if move_id.begins_with("j"):
+			return _try_attack(aim, world)
+		return aim.down and not aim.up and links.has("kd") and _try_attack(aim, world)
+	var key := "up" if aim.up else "down" if aim.down else "j"
+	if not links.has(key):
+		return false
+	var follow: String = links[key]
+	if follow in ["ja", "jad"] and grounded:
+		return false
+	if not start(follow, aim, world):
+		return false
+	# End the opening lunge before the follow-up and carry a launcher into the air.
+	vel.x = 0.0
+	if follow == "ju":
+		move = move.merged({"rise": 6.0})
+	elif follow == "jad":
+		# The dive begins above the opponent, so cover the gap to the front foot.
+		var box: Array = move.box.duplicate()
+		box[2] = maxf(box[2], 84.0)
+		move = move.merged({"box": box}, true)
+	return true
 
 
 func _attack(inp: Dictionary, world) -> void:
@@ -1177,8 +1225,6 @@ func _attack(inp: Dictionary, world) -> void:
 			world.sic(self)
 		if move.has("order"):
 			world.order_beam(self)
-		if move.has("mend_now"):
-			_mend_now(world)
 		if move.has("frenzy"):
 			boon = move.frenzy
 			reign = int(boon["for"])
@@ -1202,6 +1248,8 @@ func _attack(inp: Dictionary, world) -> void:
 		vel.x *= 0.95 if fast else 0.87
 	elif not fast and inp.x != 0:
 		vel.x = move_toward(vel.x, inp.x * me.air_speed * speed_mult(), g.air_accel * 0.7)
+	if move.has("seek") and _key(move_id) == "l" and st == done:
+		vel.x *= 0.15
 	if fast and move.has("seek"):
 		_seek(world)
 	if fast and move.has("pass"):
@@ -1230,23 +1278,13 @@ func _attack(inp: Dictionary, world) -> void:
 		set_state("free")
 		_free(inp, world)
 		return
+	if flow_hit and not _wants_l() and (buf.j > 0 or buf.k > 0) and _role_followup(inp, world):
+		return
 	if connected and move_id.begins_with("j") and (buf.k > 0 or _wants_l()) and _try_attack(inp, world):
 		return
 	if st >= done:
 		if connected and might > 0 and (me.has("arsenal") or loan.get("chain", false)) and _key(move_id) == "k" and buf.k > 0 and _try_attack(inp, world):
 			return  # one weapon away, the next one out
-		if connected and me.has("kiln") and might > 0 and buf.j > 0 and move_id in ["j1", "j2", "jf", "jd", "ju"]:
-			if inp.up and move_id != "ju":
-				if start("ju", inp, world):
-					return
-			elif inp.down and move_id != "jd":
-				if start("jd" if grounded else "jad", inp, world):
-					return
-			elif move_id == "ju" and not grounded:
-				if start("ja", inp, world):
-					return
-			elif move_id in ["jf", "jd"] and start("j3", inp, world):
-				return
 		if move.has("next") and buf.j > 0 and not inp.up and not inp.down and (move.next != "js2" or wielding()):
 			if start(move.next, inp, world):
 				return
@@ -1305,18 +1343,6 @@ func _pass(world) -> void:
 		face = 1 if d.pos.x >= pos.x else -1
 	else:
 		vel.x = face * minf(r.speed, left)
-
-
-## Reversed energy: wounds close, and what slows or pins him falls off. Lost limbs stay lost.
-func _mend_now(world) -> void:
-	var sum := 0.0
-	for l in LIMBS:
-		sum += 0.0 if lost[l] else wounds[l]
-	restore(move.mend_now.least + move.mend_now.share * sum)
-	slowed = 0
-	rooted = 0
-	tripped = false
-	world.event("renew", {"pos": pos, "id": id})
 
 
 ## Life back at once, the worst part first.

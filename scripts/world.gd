@@ -1608,11 +1608,22 @@ func _landed(a, d, m: Dictionary, power: float, res: String) -> void:
 			event("reel", {"pos": a.pos, "id": a.id, "foe": d.id})
 		if m.has("extend") and not a.stolen.is_empty():
 			a.stolen_left = mini(int(a.cfg.moves.super.steal), a.stolen_left + int(m.extend))
-		if a.focused() and a.move_id.begins_with("j") and not m.has("shot") and a.move == m:
-			a.focus = minf(100.0, a.focus + a.me.focus.hit)
-			if m.has("draw_in") and not d.gone():
+		if not a.role_links.is_empty() and a.state == "attack" and a.move == m:
+			a.flow_hit = true
+			if a.move_id == "kd" and m.has("reel") and a.hit_ids.size() == 1:
+				a.face = 1 if d.pos.x >= a.pos.x else -1
+			if a.focused() and a.move_id.begins_with("j") and not m.has("shot"):
+				a.focus = minf(100.0, a.focus + a.me.focus.hit)
+			if (m.has("draw_in") or a.move_id in ["jf", "j1", "j2", "jd", "ja"]) and not d.gone():
+				# Stop a lunge on contact. Leave time for a buffered follow-up.
+				a.vel.x = 0.0
+				d.stun = maxi(d.stun, 17)
+				if a.move_id == "ja":
+					d.vel.y = maxf(d.vel.y, 0.0)
+				if a.move_id == "kd":
+					d.shove = Vector2.ZERO  # stop the consumed anchor carrying them past the palm
 				var gap: float = d.pos.x - a.pos.x
-				d.vel.x = -signf(gap) * clampf((absf(gap) - 28.0) / 6.0, 0.0, m.draw_in)
+				d.vel.x = -signf(gap) * clampf((absf(gap) - 35.0) / 6.0, 0.0, m.get("draw_in", 5.0))
 		if not m.has("quiet"):
 			a.absorb("hit", d.pos + Vector2(0, -40), self)
 			if a.state == "attack" and a.move_id == "j3" and not m.has("shot"):

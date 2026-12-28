@@ -34,9 +34,9 @@ const LOOKS := {
 		"ease": {"lean": 9.0, "nod": 5.0, "ur": -16.0, "fr": 6.0, "wp": 24.0, "ul": 14.0, "fl": 26.0}},
 	"convict": {"head": "outlaw", "skin": "dcb49a", "dark": "2b2a33", "trim": "c8a050", "weapon": "", "chains": true, "outcast": true, "wide": 9.0},
 	"ronin": {"head": "cursed", "skin": "eab38c", "dark": "17141c", "trim": "17141c", "weapon": "", "gi": true, "wide": 8.6},
-	"monk": {"head": "blindfold", "skin": "f2cdb0", "dark": "1f1d30", "trim": "65dfff", "weapon": "", "coat": true, "gozo": true, "wide": 8.2},
+	"monk": {"head": "blindfold", "skin": "f2cdb0", "dark": "1f1d30", "trim": "65dfff", "weapon": "", "coat": true, "coat_color": "191627", "accent": "635080", "gozo": true, "wide": 8.9},
 	"hunter": {"head": "hunter", "skin": "f0c6a4", "dark": "1b1b23", "trim": "c89a48", "weapon": "daggers", "hunter": true, "wide": 7.8},
-	"freed": {"head": "blindfold", "skin": "f2cdb0", "dark": "17161d", "trim": "65dfff", "weapon": "", "tee": true, "gozo": true, "wide": 8.4},
+	"freed": {"head": "blindfold", "skin": "f2cdb0", "dark": "17161d", "trim": "65dfff", "weapon": "", "tee": true, "gozo": true, "wide": 9.6},
 }
 
 ## Standing at ease. Every other pose changes some of these.
@@ -584,7 +584,12 @@ func _strike(p: Dictionary, f) -> void:
 		_mix(p, BLOWS[kind][int(f.flurry.t % int(f.flurry.row.flurry.every) > 1)], 1.0)
 		return
 	var pair: Array = BLOWS[kind]
-	if kind == "bow" and f.st < m.windup:  # both hands out to the bow, then one draws the string
+	if f.who == "saku" and m.has("split") and f.st < m.windup:
+		var u: float = f.st / float(m.windup)
+		_mix(p, BLOWS.pray[0], smoothstep(0.0, 0.28, u))
+		_mix(p, pair[0], smoothstep(0.58, 0.86, u))
+		_mix(p, pair[1], smoothstep(0.88, 1.0, u))
+	elif kind == "bow" and f.st < m.windup:  # both hands out to the bow, then one draws the string
 		var u: float = f.st / float(m.windup)
 		_mix(p, pair[0].merged({"ur": 78.0, "fr": 88.0, "lean": 8.0}, true), smoothstep(0.0, 0.2, u))
 		_mix(p, pair[0], smoothstep(0.2, 0.8, u))
@@ -931,7 +936,7 @@ func _linen() -> Color:
 	if look.has("stalker"):
 		return Color("b9b2b4").lerp(tint, 0.05 if tint.g > tint.r else 0.3)
 	if look.has("tee"):
-		return Color("dedee6").lerp(tint, 0.06 if tint.b > tint.r else 0.25)
+		return Color("e5e6ee").lerp(tint, 0.06 if tint.b > tint.r else 0.25)
 	return Color("f3ecde").lerp(tint, 0.07 if tint.r > tint.g else 0.28)
 
 
@@ -1423,8 +1428,8 @@ func _coat(root: Vector2, chest: Vector2, up: Vector2, n: Vector2, w: float) -> 
 ## Gozo's head.
 func _blindfold(put: Callable, front: Callable) -> void:
 	var skin := Color(look.skin)
-	var hair := Color("f4f4fc")
-	var shade := Color("b6a8d6")
+	var hair := Color("fcfcff")
+	var shade := Color("b2b8d6")
 	var wave := sin(tick_at * 0.08) * 0.5 + clampf(sway, -20.0, 40.0) * 0.05
 	_fill([front.call(-8, -6), front.call(7.6, -6), front.call(7.6, 2), front.call(5.2, 7), front.call(0.6, 10), front.call(-4.6, 7.4), front.call(-8, 2)], skin, 1.0)
 	_fill([put.call(-5.6, -2), put.call(-2.6, 0), put.call(-1.4, 7), put.call(0.5, 9.4), put.call(-2.6, 7.6), put.call(-5.4, 2)], skin.darkened(0.16), 0.0)
@@ -1432,9 +1437,9 @@ func _blindfold(put: Callable, front: Callable) -> void:
 	if mood != "thrill" and not rekindling:
 		_c.draw_polyline(PackedVector2Array([front.call(-2.6, 5.6), front.call(0.2, 6.5), front.call(3.2, 5.2)]), Color("8e4a48"), 1.1)
 	# A windswept crown above the wrap, loose and swept back when freed.
-	var tips := [[-8, 2], [-14, -3], [-10, -4], [-16, -11], [-9, -9], [-13, -18], [-5, -14], [-6, -23], [0, -16], [5, -25], [5, -16], [12, -20], [9, -12], [15, -14], [10, -6], [13, -6], [8, -3]]
+	var tips := [[-8, 2], [-13, -3], [-10, -4], [-16, -9], [-11, -8], [-16, -15], [-9, -12], [-12, -19], [-6, -15], [-7, -22], [-3, -16], [0, -24], [2, -17], [7, -23], [6, -15], [12, -20], [9, -12], [15, -15], [11, -9], [15, -9], [8, -3]]
 	if look.has("tee"):
-		tips = [[-7, 0], [-13, 0], [-10, -3], [-16, -5], [-11, -7], [-16, -12], [-7, -11], [-11, -17], [-2, -14], [-4, -20], [4, -15], [10, -16], [8, -13], [15, -10], [10, -9], [13, -4], [8, -6]]
+		tips = [[-7, 1], [-12, 0], [-10, -3], [-15, -4], [-11, -6], [-14, -10], [-9, -9], [-12, -15], [-6, -13], [-6, -18], [-2, -14], [2, -19], [3, -14], [9, -17], [7, -13], [14, -12], [10, -10], [15, -6], [10, -7], [12, 0], [7, -4]]
 	var crown := []
 	for i in tips.size():
 		crown.append(put.call(tips[i][0] - (wave if i % 2 else 0.0), tips[i][1]))
@@ -1445,13 +1450,17 @@ func _blindfold(put: Callable, front: Callable) -> void:
 		var root := base.lerp(put.call(2, -5), 0.72 if i % 4 == 1 else 0.48)
 		_fill([crown[i - 1], crown[i], crown[i + 1], root], hair, 0.0)
 	_fill([put.call(-9, -9), put.call(-3, -14), put.call(5, -14), put.call(9, -10), put.call(3, -7), put.call(0, -11), put.call(-1, -7)], hair, 0.0)
+	# Break up the lavender roots with fine, overlapping white locks.
+	for i in range(3, tips.size() - 2, 2):
+		var stem := Vector2(crown[i]).lerp(put.call(0, -5), 0.65)
+		_c.draw_line(stem, Vector2(crown[i]).lerp(crown[i + 1], 0.28), Color("e0e5fa"), 0.85)
 	# an ear on the far side of the turn, then the cloth over both eyes
 	Shape.circle(_c, put.call(-7.4, 1.6), 1.9, INK)
 	Shape.circle(_c, put.call(-7.4, 1.6), 1.2, skin.darkened(0.08))
 	if look.has("tee"):
 		_open_eyes(put, front, hair, shade)
 		return
-	_fill([put.call(-9.4, -5.6), put.call(0, -6.6), put.call(10.4, -5.6), put.call(10.4, -0.6), front.call(0, 1.9), put.call(-9.2, -0.4)], Color("14131c"), 0.8)
+	_fill([put.call(-9.8, -6.8), put.call(0, -7.8), put.call(10.4, -6.7), put.call(10.4, -0.6), front.call(0, 1.9), put.call(-9.2, -0.4)], Color("0c0b15"), 0.8)
 	_c.draw_line(put.call(-7.6, -4.2), front.call(0, -5.0), Color("44445c"), 1.0)
 	_c.draw_line(front.call(0, -5.0), put.call(9, -4.2), Color("44445c"), 1.0)
 	_c.draw_line(put.call(-7, -2.0), front.call(-1, -0.6), Color("34344a"), 0.8)
@@ -1480,12 +1489,16 @@ func _open_eyes(put: Callable, front: Callable, hair: Color, shade: Color) -> vo
 	var wide := 1.0 if mood == "thrill" or rekindling else 0.0
 	for x in [-1.0, 1.0]:
 		_fill([front.call(x * 1.5, -0.9), front.call(x * 3.4, -2.6 - wide), front.call(x * 6.0, -1.9 - wide), front.call(x * 5.4, 0.5 + wide * 0.6), front.call(x * 2.6, 0.7 + wide * 0.6)], Color.WHITE, 0.0)
-		Shape.circle(_c, front.call(x * 3.7 + 0.4 * flip, -0.8), 1.35, Color("64efff"))
+		Shape.circle(_c, front.call(x * 3.7 + 0.4 * flip, -0.8), 1.55, Color("39dfff"))
 		Shape.circle(_c, front.call(x * 3.7 + 0.4 * flip, -0.8), 0.45, Color("12527c"))
 		Shape.circle(_c, front.call(x * 3.7 + 0.9 * flip, -1.4), 0.5, Color.WHITE)
 		_c.draw_line(front.call(x * 1.3, -1.6 - wide * 0.8), front.call(x * 6.3, -2.4 - wide), Color("3c3a50"), 1.1)
 		_c.draw_line(front.call(x * 1.5, -3.6 - wide), front.call(x * 6.2, -4.4 - wide), shade.darkened(0.25), 1.2)
 	_fill([put.call(-8, -8), put.call(-6, -1), put.call(-5, -6), put.call(-1, -5.6), put.call(1, -8), put.call(4, -5.7), put.call(8, -7), put.call(6, -10)], hair, 0.0)
+	for lock in [[-8, -6, -7, 1], [-5, -4, -4, -2], [-3, 0, -2, -3], [0, 2, 0, -1], [3, 6, 5, -3], [6, 9, 8, 1]]:
+		var tip: Vector2 = put.call(lock[2], lock[3])
+		_fill([put.call(lock[0], -8), tip, put.call(lock[1], -7)], hair, 0.0)
+		_c.draw_line(put.call(lock[0], -7), tip, shade, 0.7)
 	_burning(front)
 	_grin(front)
 
@@ -1509,7 +1522,7 @@ func _head(neck: Vector2, up: Vector2) -> void:
 		return
 	var tilt := deg_to_rad(now.lean * 0.45 + now.nod) * flip
 	var at: Vector2 = neck + up * 3 + Vector2(sin(tilt), -cos(tilt)) * 9.0
-	var scale_head := 0.73 if look.has("gozo") else 0.76 if look.has("stalker") else 0.82 if look.head == "hunter" else 1.0
+	var scale_head := 0.79 if look.has("gozo") else 0.76 if look.has("stalker") else 0.82 if look.head == "hunter" else 1.0
 	if look.has("gozo"):
 		at += up * -1.6
 	var put := func(x: float, y: float) -> Vector2: return at + Vector2(x * flip, y).rotated(tilt) * scale_head

@@ -1058,6 +1058,27 @@ func _fighter(f) -> void:
 		var progress: float = f.st / f.move.windup
 		draw_line(line, line + Vector2(f.face * f.move.split.reach, 0), Color("ff5757", 0.25 + progress * 0.75), 2)
 		draw_arc(line, 44 * (1 - progress) + 5, 0, TAU, 36, Color.WHITE, 1.5)
+		if f.who == "saku":
+			# Two edges converge on the actual cut at release.
+			for sign_y in [-1, 1]:
+				var edge := line + Vector2(0, sign_y * f.move.split.height * (1.0 - progress))
+				draw_line(edge, edge + Vector2(f.face * f.move.split.reach * progress, 0), Color(1, 0.18, 0.24, progress), 1.4)
+	if f.who == "gozo" and f.state == "attack" and f.move_id in ["lf", "ld"]:
+		var u := clampf(f.st / float(f.move.windup), 0, 1)
+		var fade := 1.0 - smoothstep(f.move.windup + f.move.active, f.move.windup + f.move.active + 8, f.st)
+		var mid := here + Vector2(0, -48)
+		for i in 2:
+			var tint := Color(Color("56dcff" if i == 0 else "bc83ff"), fade)
+			var angle: float = i * PI + f.st * 0.23
+			if f.move_id == "ld":
+				draw_arc(mid, lerpf(f.move.box[2], 30, u * u), angle, angle + 2.6, 32, tint, 3)
+			else:
+				var palm := mid + Vector2(f.face * (16 + u * 36), -5)
+				draw_arc(palm, 6 + 18 * u, angle, angle + 2.8, 24, tint, 3)
+				if u == 1:
+					for j in 3:
+						var offset := Vector2(0, (i * 2 - 1) * (9 + j * 8))
+						draw_line(palm + offset, mid + offset - Vector2(f.face * (85 - j * 20), 0), tint, 2)
 	if f.grounded:
 		draw_texture_rect(shadow, Rect2(here + Vector2(-36, -5), Vector2(72, 16)), false)
 	var col := Color.WHITE
@@ -1216,6 +1237,18 @@ func _swing(f) -> void:
 		var hands: Dictionary = rigs[f.id].hands
 		var here := at(f)
 		Chains.whirl(self, here + Vector2(0, -44), here + hands["r" if f.lost.arm_l else "l"], here + hands["l" if f.lost.arm_r else "r"], boxes[0].size.x - 12.0, (f.st - f.move.windup) / float(f.move.active), clock + a)
+		return
+	if f.move.has("crescent") and not boxes.is_empty():
+		var center := at(f) + Vector2(0, -34)
+		var phase: float = (f.st - f.move.windup + a) / f.move.active
+		for side in [-1, 1]:
+			var trail_arc := PackedVector2Array()
+			for step in 23:
+				var angle: float = phase * PI - step * 0.115
+				trail_arc.append(center + Vector2.from_angle(angle) * Vector2(120, 30) * side)
+			draw_polyline(trail_arc, Color("735ad7", 0.66), 9)
+			draw_polyline(trail_arc, Color("d9faff"), 3)
+			Shape.circle(self, trail_arc[0], 4, Color.WHITE)
 		return
 	if f.move.has("trace"):  # a short streak of energy runs on ahead of the point
 		var u0: float = (f.st - f.move.windup) / float(f.move.active)

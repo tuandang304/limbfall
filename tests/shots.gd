@@ -1189,7 +1189,7 @@ func _yunta() -> void:
 	main.picks = ["yunta", "gozo"]
 	await snap("select")
 	for part in [["idle", 90.0, [5], {}], ["j1", 60.0, [5], {"j": true}], ["j2", 60.0, [19], {"j": true}], ["j3", 60.0, [36], {"j": true}], ["call", 150.0, [30], {"l": true, "down": true}], ["follow", 60.0, [18], {"j": true}], ["beam", 260.0, [32, 46, 60], {}], ["rake", 290.0, [10, 20, 30], {"l": true, "x": -1}], ["bite", 90.0, [11, 24, 38, 45, 62], {"l": true, "x": 1}], ["copy", 160.0, [16], {"k": true}], ["claw", 170.0, [22, 30], {}],
-			["kf", 110.0, [14, 48], {"k": true, "x": 1}], ["ku", 50.0, [14], {"k": true, "up": true}], ["kd", 200.0, [26], {"k": true, "down": true}], ["super", 220.0, [14, 34, 60, 130], {"l": true}], ["sword", 120.0, [14, 24], {}]]:
+			["kf", 110.0, [14, 48], {"k": true, "x": 1}], ["ku", 50.0, [14], {"k": true, "up": true}], ["kd", 105.0, [13, 24], {"k": true, "down": true}], ["super", 220.0, [14, 34, 60, 130], {"l": true}], ["sword", 120.0, [14, 24], {}]]:
 		begin("yunta", "saku")
 		run(140)
 		var w = main.world

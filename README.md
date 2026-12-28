@@ -32,7 +32,7 @@ godot --path .
 | A D, W or Space, S | move, jump (twice), crouch, or with jump drop through a platform |
 | J, K, H, Shift | attack, special, block, dash |
 | L | super. Every move on L is paid from the one super bar, each with its own share, and none has a cooldown |
-| L (hold) | the held move: Gozo's purple orb, Sukana's fire, Tojill's Apex Predator, Yunta's beam, Sun Jino's dance. Sylos: L takes all of a rival's L moves, see below |
+| L (hold) | the held move: Gozo's purple orb, Sukana's fire, Tojill's Apex Predator, Yunta's beam, Sun Jino's dance, Sylos's Chain Tempest before theft |
 | J | near an upgrade light, also in the air, with no rival near: take it |
 | U | take an upgrade light, lift a rival who cannot stand, or pick up a limb; U again throws it (hold a direction, W up, S down) |
 | W S A D on the fighter select | W S goes down the rows: you, three CPU places, CPU level, FIGHT; A D changes. The second and third CPU may stay empty |
@@ -65,7 +65,7 @@ Each hit wears the piece down until it breaks. Limbs and bodies can still be lif
 You and up to three CPU, everyone for themselves; the last one standing wins. Practice is always for two.
 
 ## What Sylos takes
-L steals the rival's super and every other L move they have, for 16 seconds. L again lets them go one after another, the super first; W+L picks their held move, S+L and A/D+L what they have on those keys. Each works once. Yunta's Phantom comes along and leaves when the theft fades, so its claw and beam need S+L first.
+Tap L without a direction, then aim during startup. Usurp steals the rival's super and every other L move they have, for 16 seconds. L again lets them go one after another, the super first; W+L picks their held move, S+L and A/D+L what they have on those keys. Each works once. Directional keys return to their native moves when that copy is spent. Yunta's Phantom comes along and leaves when the theft fades, so its claw and beam need S+L first.
 
 ## Practice
 Key 3 turns "Auto recharge" off: cooldowns, energy and the super bar then run as in a match.
@@ -79,12 +79,12 @@ Each fighter has a main class and at most one other.
 
 | Fighter | Classes |
 |---|---|
-| Gozo, Sukana | Mage, Warrior |
+| Gozo, Sukana | Warrior, Mage |
 | Tojill | Assassin, Warrior |
 | Sun Jino, Sylos | Assassin, Mage |
 | Yunta | Warrior, Mage |
 
-Assassin is a name and a sign for now: it changed no move, number or guard.
+The main class determines which attacks can chain on hit. Each fighter keeps their guard, weapons and resources.
 
 ## Domains
 
@@ -98,7 +98,35 @@ Gozo, Sukana and Yunta open one with a tap on L at full meter. It stays where it
 
 ## Combos after taking the power light
 
+### Standard inputs for new fighters
+
+The main role defines the J/K links. Each fighter supplies their attacks and animations. Gozo and Sukana retain the mage kit for wards and healing. L moves are individual.
+
+| Button | Moves | Keys in tuning.json |
+|---|---|---|
+| J | Three standing strikes, side, up, down, air, air down | j1, j2, j3, jf, ju, jd, ja, jad |
+| K | Neutral, side, up, down | k, kf, ku, kd |
+| L | Tap, hold, down, side | super, kp, ld, lf |
+
+After the power light, press the next button as the hit lands. Release the previous direction before a neutral strike. A and D mirror the same move. Copies, marks, cooldowns and energy can change which move is available.
+
+| Main role | Fighters | Routes |
+|---|---|---|
+| Both | All six | J → J → W+J → J → J, or S+J → W+J → J → J |
+| Warrior | Gozo, Sukana, Yunta | A/D+J → J → J → K → S+K → J → J → J |
+| Assassin | Tojill, Sylos, Sun Jino | A/D+J → J → J → K |
+
+For a new fighter, set `main` to the role and `role_combo` to true. Define the 16 inputs under `own`. The role's `links` table selects follow-ups on hit. Throws, pickups, defense and conditional variants are separate.
+
 ### Gozo
+
+Try **A/D+J → J → J → K → S+K → J → J → J**. Release the direction after the opener. Tap the next key on impact. S+K consumes the moving anchor, turns Gozo toward the opponent and lets him restart his punches. The last palm sends the opponent away. A miss or guard denies the new links.
+
+Other routes after the power light
+
+- **J → J → W+J → J → J** launches, kicks and spikes. Release W after the launcher.
+- **S+J → W+J → J → J** starts low and goes airborne.
+- **J → J → K → S+K → W+J → J → S+J** combines the anchor and the aerial finish.
 
 Two arcs orbit Gozo when he has enough Focus to intercept two attacks. Each interception costs 40 of 100 Focus. This works while moving freely, including in the air. Throws, explosions, fire cones and domains bypass it. Attacking also drops the barrier. Hold H to guard manually against throws. A parry restores 24 Focus. After 90 frames without an interception, moving freely restores 0.13 per frame.
 
@@ -111,6 +139,8 @@ Two arcs orbit Gozo when he has enough Focus to intercept two attacks. Each inte
 | A/D+K | Drive the target away. Fire into your blue anchor for a purple explosion that can hurt you too. |
 | S+K | Consume the anchor, warp past it and strike both sides. With no anchor, step up to 190 pixels toward the rival. |
 | W+K | Blink upward and launch nearby targets. Hold a direction to move sideways too. |
+| A/D+L | Parallax Drive rushes forward and launches the first rival in reach. |
+| S+L | Gravity Well draws nearby rivals on either side into jab range. |
 | Hold L | Release early for a contact blast. Release at the white ring to pierce and detonate at the end. Holding for 80 charge frames causes a backfire. |
 | Tap L at full meter | Silent Horizon, 8 seconds: foes are held for the first second, then slowed, and a sure hit wounds the head every second. Whoever is still inside at the end is stunned for 24 frames. When it ends, Focus is emptied, and K, side+K and S+K go on cooldown for at least 3 seconds. |
 | S+H while injured | Restore limbs and heal wounds. Completing the surge restores 60 Focus. It leaves cooldowns in place. |
@@ -119,12 +149,12 @@ Two arcs orbit Gozo when he has enough Focus to intercept two attacks. Each inte
 
 | | Tap L | Hold L | S+L | A/D+L |
 |---|---|---|---|---|
-| Gozo | 100% | 45% | | |
+| Gozo | 100% | 45% | 35% | 60% |
 | Sukana | 100% | 40% | 60% | 80% |
-| Tojill | 70% | 50% | | |
+| Tojill | 70% | 50% | 30% | 45% |
 | Yunta | 100% | 40% | 30% | 15% (the claw, WASD+L) |
-| Sylos | 80%, then what he took is free | | | |
-| Sun Jino | 100% | 50% | | |
+| Sylos | 80%, stolen moves are free | 45% | 35% | 50% |
+| Sun Jino | 100% | 50% | 30% | 45% |
 
 `bar` on a move in `tuning.json`. Null Fang still locks a rival's moves for 1.5 seconds, and a robbed super still rests for 3.
 
@@ -142,7 +172,7 @@ Land two different cuts to ignite White Fire. The timer starts at eight seconds 
 | Tap L at full meter | Scarlet Court, 8 seconds: a sure cut on a random limb every half second. The fourth one lights both seals. |
 | S+K | Spread a web on both sides. A grounded hit roots the rival for 54 frames and grants Rend. |
 | S+L | Call Maho and Arito together once per match, even across respawns. Maho adapts to repeated attacks and uses a blade. Arito heals itself, grabs and calls lightning. A successful summon marks the command USED. |
-| A/D+L | World Split needs both arms. After 43 frames the cut travels 730 pixels in the chosen direction, bypasses guard and takes one life. Interrupt the windup, jump or roll through it. |
+| A/D+L | World Split needs both arms. The two red edges close on the cut during the hand sign. After 43 frames the cut travels 730 pixels in the chosen direction, bypasses guard and takes one life. Interrupt the windup, jump or roll through it. |
 
 Try S+J → J → hold L to light both seals and fire, or J → W+J → air J → J to launch and dive.
 
@@ -159,6 +189,8 @@ No magic at all: steel, speed and timing. A purple worm lies round his shoulders
 | A/D+K | Blind Spot: runs past a rival within 230 pixels and cuts from behind. With nobody there he is left open. |
 | W+K | Sky Hunter: leaps up with the heavy blade. |
 | S+K | Iron Leash: a hook, a pull, then a knee. The knee only comes if the hook lands. |
+| S+L | Ankle Snare sweeps both sides and pins the legs for 45 frames. |
+| A/D+L | Breaker Rush lunges with a dagger and locks specials for a second. |
 | Tap L | Execution Hunt: if the rush lands, six cuts at different limbs, one heavy cleave, then the sword turned round in his fist and driven down into the head. That last blow always wounds the head; it cuts nothing off. Can be blocked. |
 | Hold L | Apex Predator: 6 seconds of more speed, longer dashes, faster blows and 50% more on hurt limbs. Any J or K can be broken off into a dash. |
 
@@ -173,12 +205,13 @@ A calm swordsman with 150 energy, more than anyone. It refills by itself and by 
 | J, J, J | Level cut, slanting cut, thrust. The thrust pushes back a little. |
 | S+L | Phantom Manifest (30% super), once per life. The Phantom has 180 health of its own, strikes after every J that hits, and claws at rivals who come near. It stays until it is beaten or Yunta falls. |
 | WASD+L while it lives | Phantom Claw (15% super): it rushes at the nearest rival, claws out, whichever way is held, up to 600 px away. It aims as it leaves, so moving on in time slips it. With no rival in play it goes the way that is held. A rival close to it is seized and bitten instead, at most every 10 seconds. Blocking does not help; jumping, dashing or rolling away does, and mashing breaks free. |
-| K after a bite | The rival's own K. For 12 seconds K, A/D+K, W+K and S+K are all theirs, with everything that belongs to them: Gozo's pin and purple, Sylos's second W+K, Tojill's chained specials. Theirs stay with them. Without a copy K does nothing. |
+| K | Resonant Edge stuns with a thrust. Follow with S+K. |
+| K after a bite | The rival's own K. For 12 seconds K, A/D+K, W+K and S+K are all theirs, with everything that belongs to them: Gozo's pin and purple, Sylos's second W+K, Tojill's chained specials. Theirs stay with them. His own moves return when the copy ends. |
 | Hold L while it lives | Pure Beam (40% super): the Phantom charges for half a second, then fires a wide beam the way Yunta faced. It hits many times and throws far. |
 | A/D+K | Cursed Dash Slash (15 energy): cuts through everyone in the way, and cuts them again 0.4 seconds later. |
 | | Too far from Yunta, the Phantom blinks back to him. When it is beaten he is stunned for 0.4 seconds, loses 40% of his energy, and the Phantom, its claw and its beam are gone until his next life. A copy already taken runs on. |
 | W+K | Rising Dash Slash: the same upward, and his way back to the stage. |
-| S+K | Reverse Heal (75 energy): closes 10 plus 25% of all wounds and removes slows and roots. Lost limbs stay lost. |
+| S+K | Crescent Tide costs 25 energy and takes 3.5 seconds to recharge. A circular sword sweep hits both sides for 9 damage and pulls targets into jab range. Follow with J. |
 | Tap L at full meter | Field of Boundless Blades, 9 seconds: a sure hit every 1.25 seconds and six swords in the ground. Walk into one, or press L near it, for a free special picked at random from everyone in the match, Yunta included: K, A/D+K, W+K or S+K. Moves that only dodge, swap places or raise soldiers are left out. |
 
 ### Sylos
@@ -192,15 +225,19 @@ Specials bank up to three marks. J attacks start and recover faster while a mark
 | S+J on the ground with three marks | Spend all three and pull from both sides. Follow up with J or a dive. |
 | S+K then A/D+K | Pin the legs and dive. A dive heals 7 extra wound points against a slowed or rooted rival. |
 | W+K twice | Dodge, then throw a chain to pull yourself in and launch the target. Aim the second cast with a direction and K in the air. |
+| Hold L before theft | Chain Tempest strikes twice in a circle. |
+| S+L | Iron Vortex pulls and slows rivals on both sides. |
+| A/D+L | Blood Tether heals 6 wound points on hit, or 12 against a rooted or slowed target. |
 | Tap L, then L again | Steal the rival's super and cast it once before time runs out. |
 
 ### Sun Jino
 
+- S+L casts Dusk Prison, pinning rivals on both sides before a delayed second strike.
+- A/D+L launches Night Piercer, a forward rush with a delayed launching cut.
 - S+K near a defeated rival's shadow raises the next available soldier for free within 300 pixels. Falls and Practice leave no such shadow.
 - A/D+K swaps places with the farthest soldier ahead within 1,300 pixels for 10 shadow energy. You get 36 frames of stealth for a stronger melee attack, especially from behind. A solo step gives no stealth.
 - During Eternal Night, soldiers within 260 pixels of Sun Jino deal 50% extra damage.
 
-Sylos and Sun Jino remain playable. Their kits are frozen.
 
 ## Tune
 

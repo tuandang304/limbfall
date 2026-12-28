@@ -162,13 +162,14 @@ func think(world) -> Dictionary:
 		return out
 
 	# spacing: each class likes its own distance
-	var like: float = {"warrior": 46.0, "archer": 130.0, "mage": 150.0}[f.cls]
+	var spacing: String = f.me.main if f.me.main == "warrior" else f.cls
+	var like: float = {"warrior": 46.0, "archer": 130.0, "mage": 150.0}[spacing]
 	if closing or s.damage > 110 or foe.bad_leg() or not f.can_use("k"):
 		like = 44.0
 	elif not f.ready("k"):  # nothing to shoot yet: come closer
-		like -= 50.0 if f.cls != "warrior" else 0.0
-	elif f.me.has("own") and f.cfg.moves.has("kp") and not f.me.has("arsenal"):  # fists first, orbs in between
-		like = 70.0 if f.cfg.moves.kp.has("echo") else 95.0
+		like -= 50.0 if spacing != "warrior" else 0.0
+	elif f.me.main != "warrior" and f.me.has("own") and f.cfg.moves.has("kp") and not f.me.has("arsenal"):  # fists first, orbs in between
+		like = 70.0 if f.cfg.moves.super.has("steal") else 95.0
 	if clock % 40 == 0:
 		drift = rng.randi_range(-1, 1)
 	var dist := absf(gap.x)
@@ -266,9 +267,17 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 		return true
 	if f.meter >= f.toll("super") and not (takes and not f.stolen.is_empty()) and not world.realms.any(func(r): return r.owner == f.id) and dist < (330 if takes or f.cfg.moves.super.has("realm") else 420 if f.cfg.moves.super.has("night") and world_nights == 0 else 170) and absf(gap.y) < 60 and smart and f.can_use("super"):
 		holding = 0
-		_press("l", 0 if f.me.has("kiln") or f.vigorous() else side, false, false)
+		f.face = side
+		_press("l", 0, false, false)
 		return true
 	if smart and f.might > 0 and absf(gap.y) < 52:
+		if f.cfg.moves.has("lf") and f.stolen.is_empty() and not (f.vigorous() or f.me.has("kiln")):
+			if dist < 120 and _afford(f, "ld") and rng.randf() < 0.18:
+				_press("l", 0, false, true)
+				return true
+			if dist > 120 and dist < 235 and _afford(f, "lf") and rng.randf() < 0.23:
+				_press("l", side, false, false)
+				return true
 		if f.me.has("kiln"):
 			if f.brands == 3 and _afford(f, "kp") and dist > 85 and dist < 410:
 				f.face = side
@@ -365,10 +374,7 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 		return true
 	if f.vigorous():
 		var even: bool = absf(gap.y) < 45
-		var hurt := 0.0
-		for l in f.LIMBS:
-			hurt += 0.0 if f.lost[l] else f.wounds[l]
-		if f.loan.is_empty() and f.ready("kd") and hurt > 130.0 and dist > 140 and rng.randf() < 0.1 + d.smart * 0.3:
+		if f.loan.is_empty() and f.ready("kd") and even and dist <= 120 and rng.randf() < 0.2 + d.smart * 0.3:
 			_press("k", 0, false, true)
 			return true
 		if not f.phantom.is_empty():
@@ -469,9 +475,10 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 			holding = 75
 			_press("l", 0, false, false)
 			return true
-	elif f.cfg.moves.has("kp") and f.cfg.moves.kp.has("echo"):  # a copy in hand: let it go
-		if _afford(f, "kp") and dist > 40 and dist < (300 if f.stolen.has("realm") else 170) and absf(gap.y) < 60 and rng.randf() < 0.3 + d.smart * 0.5:
+	elif f.cfg.moves.has("kp") and f.cfg.moves.super.has("steal"):  # a copy in hand: let it go
+		if _afford(f, "kp") and dist > 40 and dist < (300 if f.stolen.has("realm") else 140) and absf(gap.y) < 60 and rng.randf() < 0.3 + d.smart * 0.5:
 			f.face = side
+			holding = 18 if f.stolen.is_empty() else 0
 			_press("l", 0, false, false)
 			return true
 	elif f.cfg.moves.has("kp") and _afford(f, "kp") and dist > 110 and absf(gap.y) < 60 and rng.randf() < 0.3 + d.smart * 0.5:

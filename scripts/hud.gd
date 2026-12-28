@@ -85,7 +85,7 @@ func _process(_delta: float) -> void:
 			f.lives, f.might, f.armor, f.charges, int(f.umbra), int(f.focus), f.brands, f.heat_left, f.meter, f.speed_mult(), f.power(),
 			f.stolen.get("name"), f.loot.size(), f.stolen.get("cls"), ceili(f.stolen_left / 60.0),
 			f.cool.get("super", 0) == 0, f.wounds.duplicate(), lost])
-		_refresh(i + 4, [owner, lost, int(f.meter), f.might, f.pair_called, f.cool.get("lf"), f.brands, f.can_pin(w), f.again > 0, f.stolen.is_empty(),
+		_refresh(i + 4, [owner, lost, int(f.meter), f.might, f.pair_called, f.cool.get("lf"), f.brands, f.can_pin(w), f.again > 0, f.stolen.is_empty(), f.loot.size(),
 			f.mend_cd, f.cool.get("k"), f.cool.get("ku"), f.cool.get("kf"), f.cool.get("kd"), f.cool.get("kp"), int(f.umbra) if f.shady() or f.vigorous() else 0, f.phantom.is_empty(), f.phantom_called, f.cool.get("lf"), f.cool.get("ld"), f.loan.get("name"), ceili(f.loan.get("left", 0) / 60.0), f.phantom.get("act", "") in ["run", "claw", "strike"], f.recruit.get("kind"), f.recruit.get("price")])
 
 
@@ -386,8 +386,11 @@ func _cooling(ci: Node2D, side: int) -> void:
 	var f = main.world.fighters[side]
 	var x := 835.0 if side == 1 else 25.0
 	var all := []
-	for k in [["K", "k"], ["A/D+K", "kf"], ["W+K", "ku"], ["S+K", "kd"], ["S+L", "ld"], ["A/D+L", "lf"], ["L" if f.cfg.moves.get("kp", {}).has("echo") else "HOLD L", "kp"]]:
+	for k in [["K", "k"], ["A/D+K", "kf"], ["W+K", "ku"], ["S+K", "kd"], ["S+L", "ld"], ["A/D+L", "lf"], ["L" if not f.stolen.is_empty() else "HOLD L", "kp"]]:
 		if not f.cfg.moves.has(k[1]):
+			continue
+		if k[1] in ["ld", "lf"] and not f.copy_for(k[1]).is_empty():
+			all.append([k[0], 0, 1.0, Color("328acb"), true, "COPY"])
 			continue
 		var wait: float = f.cfg.moves[k[1]].get("cooldown", 0)
 		if k[1] == "k" and f.can_pin(main.world):
@@ -406,17 +409,13 @@ func _cooling(ci: Node2D, side: int) -> void:
 		all.append([k[0], f.cool.get(k[1], 0), maxf(wait, 1.0), Color("6f8cff"), f.can_use(k[1])])
 		if f.cfg.moves[k[1]].has("phantom") and f.phantom_called:
 			all[-1].append("LOST")
-		if f.cfg.moves[k[1]].has("borrow") and f.might > 0:
-			all[-1].append("EMPTY")
 		if (f.cfg.moves[k[1]].has("sic") or f.cfg.moves[k[1]].has("order")) and f.might > 0 and f.phantom.is_empty():
 			all[-1].append("NONE")
-		if k[1] == "ld" and f.pair_called:
+		if f.cfg.moves[k[1]].has("beasts") and f.pair_called:
 			all[-1].append("USED")
 		if k[1] == "kp" and f.brands == 3 and f.can_use("kp"):
 			all[-1][3] = Color("ed6036")
 			all[-1].append("BLAZE")
-		if f.cfg.moves[k[1]].has("echo") and f.stolen.is_empty() and f.might > 0:
-			all[-1].append("EMPTY")
 		var toll: float = f.toll(k[1])
 		if toll > 0.0 and f.can_use(k[1]):
 			if all[-1].size() < 6:
@@ -568,7 +567,8 @@ func _person(side: int, r: Rect2) -> void:
 		_card(Rect2(p + Vector2(8, y + 8), Vector2(36, 36)), c.darkened(0.15 if i == 0 else 0.6), 10)
 		Gear.icon(self, cls, p + Vector2(26, y + 26), 13 if i == 0 else 10, Color.WHITE if i == 0 else DIM)
 		Text.put(self, cfg.name, p + Vector2(54, y + (5 if i == 0 else 9)), 22 if i == 0 else 15, Color.WHITE if i == 0 else DIM, 0.0, true)
-		Text.put(self, cfg.note, p + Vector2(54, y + 30), 13, Color(1, 1, 1, 0.8) if i == 0 else DIM)
+		var role_note: String = "Close combat. Launchers and strings." if i == 0 and row.main == "warrior" and row.has("fists") else cfg.note
+		Text.put(self, role_note, p + Vector2(54, y + 30), 13, Color(1, 1, 1, 0.8) if i == 0 else DIM)
 	var index := 0
 	for key in ["k", "ku", "super"]:
 		var move: Dictionary = row.get("own", {}).get(key, main.tuning.classes[row.sub if key in row.sub_moves else row.get("kit", row.main)].moves[key])
@@ -615,6 +615,12 @@ func _pause() -> void:
 		_button(Rect2(92, y, 220, 43), b[0], b[1], b[0] == "resume", 18)
 		y += 49
 	var tips := [["H"], "Block. In time: parry", ["H", "A/D"], "Roll", ["SPACE"], "Again in the air", ["S", "SPACE"], "Drop down", ["U"], "Take, lift, throw", ["M"], "Sound on or off"]
+	if f.me.get("role_combo", false):
+		tips = [["H"], "Block or parry", ["H", "A/D"], "Roll", ["U"], "Take, lift, throw"]
+		Text.put(self, f.me.main.to_upper() + " COMBOS", Vector2(92, 536), 15, GOLD, 0.0, true)
+		for i in 3:
+			var route: String = ["J  J  W+J  J  J", "S+J  W+J  J  J", "A/D+J  J  J  K  S+K  J  J  J" if f.me.main == "warrior" else "A/D+J  J  J  K"][i]
+			Text.put(self, route, Vector2(92, 561 + 23 * i), 15, Color.WHITE)
 	y += 6
 	for i in range(0, tips.size(), 2):
 		var x := 92.0
@@ -634,7 +640,7 @@ func _moves(f, r: Rect2) -> void:
 	draw_rect(Rect2(r.position + Vector2(16, 46), Vector2(814, 2)), LIFT)
 	var rows := MOVE_ROWS.duplicate()
 	if f.cfg.moves.has("kp"):
-		rows.push_back(["L AGAIN" if f.cfg.moves.kp.has("echo") else "HOLD L", "kp"])
+		rows.push_back(["L AGAIN" if not f.stolen.is_empty() else "HOLD L", "kp"])
 	if f.cfg.moves.ku.has("again"):
 		rows.insert(rows.find(["W+K", "ku"]) + 1, ["W+K AGAIN", f.cfg.moves.ku.again])
 	if f.cfg.moves.has("ld"):
@@ -649,6 +655,9 @@ func _moves(f, r: Rect2) -> void:
 	for i in rows.size():
 		var y := r.position.y + 58 + i * gap
 		var m: Dictionary = f.cfg.moves[rows[i][1]]
+		var copy: Dictionary = f.copy_for(rows[i][1]) if rows[i][1] in ["ld", "lf"] else f.stolen if rows[i][1] == "kp" else {}
+		if not copy.is_empty():
+			m = copy
 		var ok: bool = f.can_use(rows[i][1])
 		var locked: bool = f.might < m.get("level", 0)
 		var band := Rect2(r.position.x + 8, y - 3, r.size.x - 16, gap - 2)
@@ -658,7 +667,7 @@ func _moves(f, r: Rect2) -> void:
 		var cls: String = f.me.main if m.cls == f.cls else m.cls  # his own class, not the one his moves are built from
 		Gear.icon(self, cls, Vector2(r.position.x + 134, y + 13), 9, Color(main.tuning.classes[cls].color))
 		Text.put(self, m.name.capitalize(), Vector2(r.position.x + 156, y - 1), 18, Color.WHITE if ok else Color("a0abc3"))
-		Text.put(self, "needs the power light" if locked else "nothing taken yet" if m.has("echo") and f.stolen.is_empty() else NEEDS[m.needs], Vector2(r.position.x + 370, y + 3), 14, DIM if ok else LEVEL_COLOR[2])
+		Text.put(self, "needs the power light" if locked else NEEDS[m.needs], Vector2(r.position.x + 370, y + 3), 14, DIM if ok else LEVEL_COLOR[2])
 		var info: String = "beats block" if rows[i][1] == "throw" else "hits the " + {"torso": "body"}.get(m.part, m.part)
 		var c := DIM
 		if m.has("info"):
@@ -671,16 +680,12 @@ func _moves(f, r: Rect2) -> void:
 			info = "root both sides, gain rend"
 		elif m.has("phantom"):
 			info = "once a life: %d life, fights beside him" % m.phantom.hp
-		elif m.has("borrow"):
-			info = "the rival's K moves, once the Phantom bites"
 		elif m.has("sic"):
 			info = "claws the nearest; close by, bites and copies K"
 		elif m.has("order"):
 			info = "the Phantom fires, throws far"
 		elif m.has("after"):
 			info = "a second cut 0.4 s later"
-		elif m.has("mend_now"):
-			info = "closes a quarter of all wounds"
 		elif m.has("dispel"):
 			info = "pierces magic guards, stops specials %.1f s" % (m.mute / 60.0)
 		elif m.has("pass"):
@@ -719,8 +724,6 @@ func _moves(f, r: Rect2) -> void:
 			info = "spent this match" if f.pair_called else "one pact per match"
 		elif m.has("steal"):
 			info = "aim with WASD, takes all their L moves, %d s" % (m.steal / 60)
-		elif m.has("echo"):
-			info = "one by one, or W, S, A/D+L to choose"
 		elif m.has("whirl"):
 			info = "spin, recharge dive, extend stolen L"
 		elif m.has("drain"):
@@ -748,7 +751,9 @@ func _moves(f, r: Rect2) -> void:
 			c = LEVEL_COLOR[2].lightened(0.25)
 		if f.vigorous() and m.has("cost"):
 			info += "  ·  %d energy" % m.cost
-		if m.has("bar"):
+		if not copy.is_empty():
+			info = "stolen move, one use"
+		elif m.has("bar"):
 			info += "  ·  %d%% super" % m.bar
 		if m.has("cooldown"):
 			info += "  ·  %.1f s" % (m.cooldown / 60.0)

@@ -78,6 +78,7 @@ func _init() -> void:
 		_upgrades()
 		_orbs()
 		_horizon()
+		_input_contract()
 		_clash()
 		_untouched()
 		_head_blows()
@@ -1084,7 +1085,7 @@ func _borrowed() -> void:
 	var w = _haunted("warrior", 300.0)
 	var f = w.fighters[0]
 	var d = w.fighters[1]
-	check(not f.can_use("k") and f.cfg.moves.k.has("borrow"), "K is empty until something is copied")
+	check(f.can_use("k") and f.cfg.moves.k.name == "RESONANT EDGE", "Yunta has a native K before a bite")
 	for way in [{"x": 1}, {"x": -1}, {"up": true}]:
 		f.cool.clear()
 		f.phantom.pos = f.pos
@@ -1155,7 +1156,7 @@ func _borrowed() -> void:
 		f.set_state("free")
 		f.cool.clear()
 		play(w, 3)
-		check(f.loan.is_empty() and f.cfg.moves.kd.name == own and not f.can_use("k") and f.cool.kd > 300, "%s: it fades, and his own moves come back, still resting" % foe)
+		check(f.loan.is_empty() and f.cfg.moves.kd.name == own and f.can_use("k") and f.cfg.moves.k.name == "RESONANT EDGE" and f.cool.kd > 300, "%s: it fades, and his own moves come back, still resting" % foe)
 		play(w, 200, {"j": true})
 	# what belongs together comes together: blue, pinned, then red into it
 	w = _versus("yunta", "gozo", 1, 1, 500.0)
@@ -1224,19 +1225,27 @@ func _yunta() -> void:
 	w = _versus("yunta", "warrior", 1, 1, 900.0)
 	play(w, 80, {"k": true, "x": 1})
 	check(w.late.is_empty() and w.fighters[1].damage == 0.0, "no second cut without a first")
-	# Reverse Heal
-	w = _versus("yunta", "warrior", 1, 1, 500.0)
+	# Native S+K sweeps both sides, with no healing or cleanse.
+	for side in [-1, 1]:
+		w = _versus("yunta", "warrior", 1, 1, 112.0 * side)
+		f = w.fighters[0]
+		d = w.fighters[1]
+		f.face = 1
+		f.wounds.leg_r = 40.0
+		f.slowed = 200
+		f.slow_share = 0.5
+		f.rooted = 100
+		play(w, 12, {"k": true, "down": true})
+		check(d.damage == 9 and f.umbra < 135 and f.cool.kd > 0, "Crescent Tide sweeps either side and spends energy")
+		check(f.wounds.leg_r == 40 and f.slowed > 0 and f.rooted > 0, "S+K no longer heals or cleanses")
+		play(w, 16, {"j": true})
+		check(f.face == side and d.damage > 9, "pull into a jab from either side")
+	w = _versus("yunta", "warrior", 1, 1, 180.0)
 	f = w.fighters[0]
-	f.wounds.arm_l = 60.0
-	f.wounds.leg_r = 40.0
-	f.slowed = 200
-	f.slow_share = 0.5
-	f.rooted = 100
-	play(w, 30, {"k": true, "down": true})
-	check(is_equal_approx(f.wounds.arm_l + f.wounds.leg_r, 65.0) and f.slowed == 0 and f.rooted == 0 and f.umbra < 80.0, "energy into life: %.1f" % (f.wounds.arm_l + f.wounds.leg_r))
+	play(w, 35, {"k": true, "down": true})
+	check(w.fighters[1].damage == 0, "Crescent Tide has finite reach")
 	f.umbra = 10.0
 	f.cool.clear()
-	play(w, 30)
 	play(w, 3, {"k": true, "down": true})
 	check(f.state == "free", "not without energy")
 	# the swords
@@ -2067,7 +2076,7 @@ func _sylos() -> void:
 	check(absf(f.pos.x - x) < 60.0 and d.damage > 10.0 and high < -20.0, "it pulls him to them and throws them up: %.0f px away, %.0f high" % [absf(f.pos.x - x), -high])
 	# in the air both chains go any of 8 ways, at whoever is within 45 degrees of it. Neither follows
 	for keys in [{"k": true}, {"l": true}]:
-		var what: String = "Hijack" if keys.has("j") else "Abduct"
+		var what: String = "Grapnel" if keys.has("k") else "Usurp"
 		for way in [Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), Vector2(-1, 1), Vector2(-1, 0), Vector2(-1, -1), Vector2(0, -1), Vector2(1, -1)]:
 			for how in ["near", "wide", "gone"]:  # 30 degrees off the way held, 70 off it, or there no longer
 				w = _versus("sylos", "warrior", 1, 1, 400.0)
@@ -2075,7 +2084,7 @@ func _sylos() -> void:
 				d = w.fighters[1]
 				f.pos = Vector2(0, -600)
 				f.grounded = false
-				f.again = 0 if keys.has("j") else 100
+				f.again = 100 if keys.has("k") else 0
 				f.meter = 100.0
 				d.grounded = false
 				var spot: Vector2 = f.pos + way.normalized().rotated(deg_to_rad(70.0 if how == "wide" else 30.0)) * 190.0
@@ -2085,7 +2094,9 @@ func _sylos() -> void:
 						f.vel = Vector2.ZERO
 						d.vel = Vector2.ZERO
 						d.pos = spot + (way.normalized().orthogonal() * 130.0 if how == "gone" and not w.shots.is_empty() else Vector2.ZERO)
-					play(w, 1, inp if i == 0 else {"x": inp.x, "up": inp.up, "down": inp.down})
+					# Tap neutral L, then steer during startup. Side/down on press are separate moves.
+					var initial_keys: Dictionary = keys if keys.has("l") else inp
+					play(w, 1, initial_keys if i == 0 else {"x": inp.x, "up": inp.up, "down": inp.down})
 				if (d.damage > 0.0) != (how == "near"):
 					check(false, "%s %s, rival %s: %.0f" % [what, way, how, d.damage])
 		check(true, what + " tried in 8 directions")
@@ -2444,11 +2455,14 @@ func _the_l_key() -> void:
 	w.fighters[0].meter = 100.0
 	play(w, 20, {"j": true, "k": true})
 	check(w.fighters[0].move_id != "super" and w.fighters[0].meter == 100.0, "J and K together are no super any more")
-	for who in ["warrior", "sylos"]:  # no held move, or nothing taken yet: no need to wait and see
+	for who in ["warrior", "sylos"]:  # only a fighter with a held move waits for release
 		w = _versus(who, "warrior", 1, 1, 700.0)
 		w.fighters[0].meter = 100.0
 		play(w, 1, {"l": true, "l_held": true})
-		check(w.fighters[0].move_id == "super", who + ": the super at the press itself")
+		if who == "sylos":
+			check(w.fighters[0].move_id == "", "Sylos waits for tap or hold before a theft")
+			play(w, 1)
+		check(w.fighters[0].move_id == "super", who + ": tap activates the super")
 	w = _versus("sylos", "warrior", 1, 1, 700.0)
 	w.fighters[0].meter = 100.0
 	w.fighters[0].steal(w.fighters[1], 600, w)
@@ -2720,3 +2734,94 @@ func _fight(a: String, b: String, da: String, db: String, s: int) -> Dictionary:
 	while not w.over and w.frame < 60 * 400:
 		w.step([ca.think(w), cb.think(w)])
 	return {"frames": w.frame, "over": w.over, "winner": w.winner, "cuts": w.fighters[0].stats.cut + w.fighters[1].stats.cut, "falls": 6 - w.fighters[0].lives - w.fighters[1].lives}
+
+## Standard J/K inputs are independent of the fighter's L moves.
+func _input_contract() -> void:
+	var slots := ["j1", "j2", "j3", "jf", "ju", "jd", "ja", "jad", "k", "kf", "ku", "kd"]
+	for who in ["gozo", "saku"]:
+		var row: Dictionary = t.fighters[who]
+		check(row.main == "warrior" and row.sub == "mage", who + " is a warrior / mage")
+	for who in t.fighters:
+		if who in CLASSES:
+			continue
+		var row: Dictionary = t.fighters[who]
+		var moves: Dictionary = row.get("own", {})
+		check(moves.has_all(slots + ["super", "kp", "ld", "lf"]), who + " has all 16 standard moves")
+		check(duel(who).fighters[0].role_links == t.classes[row.main].links, who + " uses main role links")
+		for side in [-1, 1]:
+			for foe in CLASSES:
+				var j := {"j": true}
+				var up := {"j": true, "up": true, "jump": true}
+				_string(foe, side, 50, [j, j, j], ["j1", "j2", "j3"], who)
+				_string(foe, side, 50, [j, j, up, j, j], ["j1", "j2", "ju", "ja", "jad"], who)
+				_string(foe, side, 50, [{"j": true, "down": true}, up, j, j], ["jd", "ju", "ja", "jad"], who)
+				var keys := [{"j": true, "x": side}, j, j, {"k": true}]
+				var expected := ["jf", "j1", "j2", "k"]
+				if row.main == "warrior":
+					keys.append_array([{"k": true, "down": true}, j, j, j])
+					expected.append_array(["kd", "j1", "j2", "j3"])
+				_string(foe, side, 90, keys, expected, who)
+		if who in ["tojill", "jino", "sylos"]:
+			_extra_skills(who)
+	check(_gozo(0).fighters[0].role_links.is_empty(), "no role cancels before power")
+	for side in [-1, 1]:
+		var w = _gozo(1, 240.0 * side)
+		var f = w.fighters[0]
+		play(w, 1, {"x": side, "l": true})
+		play(w, 25, {"x": -side})
+		check(f.face == side and w.fighters[1].damage == 21, "drive keeps the pressed direction")
+		w = _gozo(1, 145.0 * side)
+		play(w, 22, {"down": true, "x": 1, "l": true})
+		check(w.fighters[0].move_id == "ld" and w.fighters[1].damage == 6, "down wins diagonals and pulls either side")
+		for foe in CLASSES:
+			var j := {"j": true}
+			var up := {"j": true, "up": true, "jump": true}
+			var orb := [{"k": true}, {"k": true, "down": true}]
+			_string(foe, side, 120, [{"j": true, "x": side}, j, j] + orb + [j, j, j], ["jf", "j1", "j2", "k", "kd", "j1", "j2", "j3"])
+			_string(foe, side, 55, [j, j, up, j, j], ["j1", "j2", "ju", "ja", "jad"])
+			_string(foe, side, 55, [j, j] + orb + [up, j, {"j": true, "down": true}], ["j1", "j2", "k", "kd", "ju", "ja", "jad"])
+			_string(foe, side, 55, [{"j": true, "down": true}, up, j, j], ["jd", "ju", "ja", "jad"])
+
+
+func _string(foe: String, side: int, distance: float, keys: Array, expected: Array, who := "gozo") -> void:
+	var w = duel(who, foe, distance * side)
+	if w.fighters[0].vigorous():
+		w.fighters[0].umbra = 150
+	w.fighters[0].face = side
+	var d = w.fighters[1]
+	var hits := []
+	var next := 0
+	var gap := false
+	for frame in 155:
+		var before: float = d.damage
+		play(w, 1, keys.pop_front() if frame == next and not keys.is_empty() else {})
+		if d.damage > before and (hits.is_empty() or hits.back() != w.fighters[0].move_id):
+			hits.append(w.fighters[0].move_id)
+			next = frame + (3 if side < 0 else 8)
+		if hits.size() == expected.size():
+			break
+		if hits.size() > 0 and d.state != "hitstun":
+			gap = true
+	check(not gap and hits == expected, "%s continuous string %s %d: %s" % [who, foe, side, hits])
+	play(w, 60)
+	check(d.state == "free", "the finisher releases control")
+
+
+func _extra_skills(who: String) -> void:
+	for side in [-1, 1]:
+		for key in (["ld", "lf", "kp"] if who == "sylos" else ["ld", "lf"]):
+			var w = _versus(who, "warrior", 1, 1, side * (200.0 if key == "lf" else 90.0))
+			var f = w.fighters[0]
+			var d = w.fighters[1]
+			var cost: float = f.toll(key)
+			var keys := {"l": true, "l_held": key == "kp", "x": side if key == "lf" else 0, "down": key == "ld"}
+			f.meter = cost - 1
+			play(w, 20, keys)
+			check(d.damage == 0 and f.meter == cost - 1, who + " cannot overspend on " + key)
+			f.meter = cost
+			play(w, 12 if key == "kp" else 1, keys)
+			check(f.move_id == key and f.meter == 0, who + " pays exactly once for " + key)
+			play(w, 55)
+			check(d.damage >= f.cfg.moves[key].dmg, who + " hits with " + key)
+			if who == "jino" or key == "kp":
+				check(d.damage > f.cfg.moves[key].dmg, who + " follow-up lands on " + key)
