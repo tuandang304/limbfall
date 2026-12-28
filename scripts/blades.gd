@@ -60,7 +60,7 @@ static func beast(ci: CanvasItem, b: Dictionary, p: Vector2, tint: Color, clock:
 	var up := minf(1.0, b.st / 24.0) if b.act == "rise" else 1.0
 	if b.act == "rise":  # out of a pool of shadow
 		for i in 3:
-			ci.draw_circle(p + Vector2((i - 1) * 17, -2), 15.0 * (1.0 - absf(up - 0.5)), Color(INK, 0.7))
+			Shape.circle(ci, p + Vector2((i - 1) * 17, -2), 15.0 * (1.0 - absf(up - 0.5)), Color(INK, 0.7))
 	if b.kind == "arito":
 		_arito(ci, b, p, up, clock)
 	else:
@@ -75,7 +75,7 @@ static func _limb(ci: CanvasItem, pts: Array, w: float, c: Color) -> void:
 		var col: Color = INK if pass_no == 0 else c
 		ci.draw_polyline(line, col, wide)
 		for q in line:
-			ci.draw_circle(q, wide / 2.0, col)
+			Shape.circle(ci, q, wide / 2.0, col)
 
 
 ## A shaggy limb, wider at a than at b.
@@ -113,8 +113,8 @@ static func _arito(ci: CanvasItem, b: Dictionary, p: Vector2, up: float, clock: 
 		ci.draw_line(snake[i] + Vector2(-3, 0), snake[i] + Vector2(3, 1), Color("a08c60"), 1.2)
 	var end: Vector2 = snake[6]
 	_fill(ci, [end + Vector2(-5 * f, 3), end + Vector2(-4 * f, -5), end + Vector2(5 * f, -5), end + Vector2(12 * f, -1), end + Vector2(5 * f, 4)], Color("e6d8b0"), 1.5)
-	ci.draw_circle(end + Vector2(3 * f, -1.5), 2.0, Color("e0902c"))
-	ci.draw_circle(end + Vector2(3 * f, -1.5), 0.9, INK)
+	Shape.circle(ci, end + Vector2(3 * f, -1.5), 2.0, Color("e0902c"))
+	Shape.circle(ci, end + Vector2(3 * f, -1.5), 0.9, INK)
 	# arms: where the hands are
 	var far := Vector2(25, -20 + low)
 	var near := Vector2(-20, -16 + low)
@@ -178,10 +178,10 @@ static func _arito(ci: CanvasItem, b: Dictionary, p: Vector2, up: float, clock: 
 	_fill(ci, [at.call(hx - 10, hy - 5), at.call(hx - 5, hy - 11), at.call(hx + 5, hy - 11), at.call(hx + 10, hy - 5), at.call(hx + 9, hy + 4), at.call(hx + 2, hy + 11), at.call(hx - 5, hy + 7)], Color.WHITE if hurt else Color("9a8c98"), 1.6)
 	for s in [-1.0, 1.0]:
 		var eye: Vector2 = at.call(hx + 1 + s * 5.2, hy - 2)
-		ci.draw_circle(eye, 5.0, INK)
-		ci.draw_circle(eye, 4.0, Color("f2d878"))
+		Shape.circle(ci, eye, 5.0, INK)
+		Shape.circle(ci, eye, 4.0, Color("f2d878"))
 		ci.draw_arc(eye, 2.4, clock * 0.15, clock * 0.15 + 5.0, 10, Color("a85a28"), 1.2)
-		ci.draw_circle(eye, 1.1, Color("8a2020"))
+		Shape.circle(ci, eye, 1.1, Color("8a2020"))
 	_fill(ci, [at.call(hx - 1, hy + 2), at.call(hx + 4, hy + 2), at.call(hx + 2.4, hy + 9)], Color("4a3c48"), 1.0)
 	_arito_arm(ci, at.call(-15 + lean, -53 + low), at.call(near.x, near.y), fur, pale, f)
 
@@ -245,8 +245,8 @@ static func _maho(ci: CanvasItem, b: Dictionary, p: Vector2, tint: Color, up: fl
 	ci.draw_line(at.call(-11, -43), at.call(12, -43), INK, 8.0)
 	ci.draw_line(at.call(-10, -43), at.call(11, -43), sash, 5.0)
 	_fill(ci, [at.call(0, -44), at.call(5, -44), at.call(9 - walk * 0.3, -30), at.call(11 - walk * 0.5, -21), at.call(4 - walk * 0.4, -24)], sash, 1.4)
-	ci.draw_circle(at.call(2.5, -43), 4.6, INK)
-	ci.draw_circle(at.call(2.5, -43), 3.2, sash.lightened(0.12))
+	Shape.circle(ci, at.call(2.5, -43), 4.6, INK)
+	Shape.circle(ci, at.call(2.5, -43), 3.2, sash.lightened(0.12))
 	# the skull: bared teeth, no eyes, two wings on either side
 	var hx := 5.0 + bend * 1.5
 	var hy := -80.0 - br + (5.0 if struck else 0.0)
@@ -296,9 +296,9 @@ static func _maho(ci: CanvasItem, b: Dictionary, p: Vector2, tint: Color, up: fl
 
 
 static func _ball(ci: CanvasItem, p: Vector2, c: Color) -> void:
-	ci.draw_circle(p, 4.4, INK)
-	ci.draw_circle(p, 3.1, c)
-	ci.draw_circle(p + Vector2(-0.8, -0.9), 1.1, c.lightened(0.5))
+	Shape.circle(ci, p, 4.4, INK)
+	Shape.circle(ci, p, 3.1, c)
+	Shape.circle(ci, p + Vector2(-0.8, -0.9), 1.1, c.lightened(0.5))
 
 
 ## The eight-handled wheel. It turns a step with every blow it has met before.
@@ -306,7 +306,7 @@ static func wheel(ci: CanvasItem, mid: Vector2, b: Dictionary, up := 1.0) -> voi
 	var busy: float = b.turn - b.wheel
 	var gold := Color("ffe070") if busy > 0.0 else GOLD
 	if busy > 0.0:
-		ci.draw_circle(mid, 26.0, Color(1.0, 0.8, 0.3, 0.16))
+		Shape.circle(ci, mid, 26.0, Color(1.0, 0.8, 0.3, 0.16))
 	var balls := []
 	for i in 8:
 		var a: float = (b.wheel + i) * TAU / 8.0 + 0.2
@@ -343,7 +343,7 @@ static func seals(ci: CanvasItem, foot: Vector2, brands: int, clock: float) -> v
 		stroke(ci, mid - tip, mid + tip, 2.4, Color("fff4ab") if brands == 3 else Color("ff8840"), 3.0)
 		for j in 4:
 			var u := fposmod(clock * 0.025 + j * 0.25, 1.0)
-			ci.draw_circle(mid + Vector2(dir * sin(u * 5) * 6, -u * 24), 2.4 * (1.0 - u), Color("ffbd50"))
+			Shape.circle(ci, mid + Vector2(dir * sin(u * 5) * 6, -u * 24), 2.4 * (1.0 - u), Color("ffbd50"))
 
 
 ## The cut is a white fissure with black edges and fragments flying off both faces.

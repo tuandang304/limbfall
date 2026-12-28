@@ -39,7 +39,7 @@ static func draw(ci: CanvasItem, b: Dictionary, p: Vector2, clock: float) -> voi
 		for i in 18:
 			var w := lerpf(17.0, 3.0, i / 17.0)
 			ci.draw_line(tail[i], tail[i + 1], layer[0], w + layer[1])
-			ci.draw_circle(tail[i + 1], (w + layer[1]) * 0.5, layer[0])
+			Shape.circle(ci, tail[i + 1], (w + layer[1]) * 0.5, layer[0])
 	for i in range(2, 15, 3):
 		ci.draw_line(tail[i] + Vector2(-3, 0), tail[i + 1] + Vector2(-1, 0), Color("56536c"), 1.6)
 
@@ -75,7 +75,7 @@ static func draw(ci: CanvasItem, b: Dictionary, p: Vector2, clock: float) -> voi
 	if gather > 0.0 and b.st <= b.order.charge:
 		var orb: Vector2 = at.call(36, -58)
 		for i in 3:
-			ci.draw_circle(orb, (22.0 - i * 6.0) * gather + sin(clock * 0.8) * 1.2, GLOW[i])
+			Shape.circle(ci, orb, (22.0 - i * 6.0) * gather + sin(clock * 0.8) * 1.2, GLOW[i])
 		for i in 7:
 			var u := fmod(clock * 0.05 + i / 7.0, 1.0)
 			var out := Vector2.from_angle(i * 2.4) * (1.0 - u) * 52.0
@@ -91,7 +91,7 @@ static func _arm(ci: CanvasItem, at: Callable, from: Vector2, reach: float, gath
 		ci.draw_line(at.call(from.x, from.y), at.call(elbow.x, elbow.y), layer[0], 7.0 + layer[1])
 		ci.draw_line(at.call(elbow.x, elbow.y), at.call(hand.x, hand.y), layer[0], 5.0 + layer[1])
 		for q in [[from, 4.6], [elbow, 3.4], [hand, 3.4]]:
-			ci.draw_circle(at.call(q[0].x, q[0].y), q[1] + layer[1] * 0.5, layer[0])
+			Shape.circle(ci, at.call(q[0].x, q[0].y), q[1] + layer[1] * 0.5, layer[0])
 	var way := (hand - elbow).normalized()
 	for i in 4:
 		var out := way.rotated((i - 1.5) * 0.36)

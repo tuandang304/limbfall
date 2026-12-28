@@ -29,8 +29,8 @@ static func _body(ci: CanvasItem, parts: Array, fill: Color, edge: Color) -> voi
 			var c := edge if pass_no == 0 else fill
 			if part[1] > 0.0:
 				ci.draw_polyline(pts, c, wide)
-				ci.draw_circle(pts[0], wide / 2.0, c)
-				ci.draw_circle(pts[-1], wide / 2.0, c)
+				Shape.circle(ci, pts[0], wide / 2.0, c)
+				Shape.circle(ci, pts[-1], wide / 2.0, c)
 			else:
 				Shape.fill(ci, pts, c, 4.0 if pass_no == 0 else 0.0, edge)
 
@@ -45,7 +45,7 @@ static func soldier(ci: CanvasItem, b: Dictionary, p: Vector2, tint: Color, cloc
 	var edge := tint.lightened(0.25) if not b.temp else Color(tint, 0.8)
 	for i in 3:  # it never quite holds together
 		var t := fposmod(clock * 0.02 + i * 0.37 + b.n * 0.21, 1.0)
-		ci.draw_circle(p + Vector2(sin(i * 2.4 + b.n) * 18.0, -14.0 - t * 62.0 * up), 3.4 * (1.0 - t), Color(DARK, 0.8 * (1.0 - t)))
+		Shape.circle(ci, p + Vector2(sin(i * 2.4 + b.n) * 18.0, -14.0 - t * 62.0 * up), 3.4 * (1.0 - t), Color(DARK, 0.8 * (1.0 - t)))
 	match b.kind:
 		"iris": _iris(ci, b, put, fill, STEEL.lerp(edge, 0.3), clock)
 		"ant": _ant(ci, b, put, fill, edge, clock)

@@ -4,6 +4,7 @@
 extends RefCounted
 ## Light: Gozo's orbs, explosions and the upgrade lights. Only draws.
 
+const Shape := preload("res://scripts/shape.gd")
 const BLUE := [Color("0a1cb4"), Color("1f54f0"), Color("9cc8ff")]
 const RED := [Color("e01828"), Color("ff6a4a"), Color("fff0e0")]
 const PURPLE := [Color("8a18d8"), Color("e060ff"), Color("fff0ff")]
@@ -14,14 +15,14 @@ const LIGHT := {"might": [Color("f09018"), Color("ffd850"), Color("fffbe0")], "a
 static func ball(ci: CanvasItem, p: Vector2, r: float, pal: Array, clock: float) -> void:
 	var beat := 1.0 + sin(clock * 0.5) * 0.07
 	for i in 6:
-		ci.draw_circle(p, r * beat * (2.0 - i * 0.22), Color(pal[0], 0.10 + i * 0.025))
-	ci.draw_circle(p, r * 0.78 * beat, Color(pal[0], 0.9))
-	ci.draw_circle(p, r * 0.52 * beat, pal[1])
-	ci.draw_circle(p, r * 0.28 * beat, pal[2])
+		Shape.circle(ci, p, r * beat * (2.0 - i * 0.22), Color(pal[0], 0.10 + i * 0.025))
+	Shape.circle(ci, p, r * 0.78 * beat, Color(pal[0], 0.9))
+	Shape.circle(ci, p, r * 0.52 * beat, pal[1])
+	Shape.circle(ci, p, r * 0.28 * beat, pal[2])
 	for side in 0 if pal == BLUE else 2:  # the blue one stays dark and plain
 		var start := clock * 0.14 + side * PI
 		ci.draw_arc(p, r * (1.18 + 0.12 * sin(start)), start, start + 2.1, 16, Color(pal[2], 0.85), 1.7)
-	ci.draw_circle(p, r * (0.1 if pal == BLUE else 0.16), Color.WHITE)
+	Shape.circle(ci, p, r * (0.1 if pal == BLUE else 0.16), Color.WHITE)
 	for i in 2:  # a glint across it
 		var d := Vector2.from_angle(clock * 0.03 + i * PI / 2.0) * r * (1.5 - i * 0.5)
 		ci.draw_line(p - d, p + d, Color(pal[2], 0.55), 1.5)
@@ -119,7 +120,7 @@ static func untouched(ci: CanvasItem, mid: Vector2, face: int, hit: float, fresh
 ## The two made one: rays, a haze and a ring of sparks.
 static func purple(ci: CanvasItem, p: Vector2, r: float, clock: float) -> void:
 	for i in 7:
-		ci.draw_circle(p, r * (1.0 - i * 0.12), Color(PURPLE[0].lerp(PURPLE[1], i / 7.0), 0.16))
+		Shape.circle(ci, p, r * (1.0 - i * 0.12), Color(PURPLE[0].lerp(PURPLE[1], i / 7.0), 0.16))
 	for i in 18:
 		var a := i * TAU / 18.0 + sin(clock * 0.05 + i * 1.7) * 0.12
 		var far := r * (0.62 + 0.34 * absf(sin(clock * 0.09 + i * 2.3)))
@@ -131,7 +132,7 @@ static func purple(ci: CanvasItem, p: Vector2, r: float, clock: float) -> void:
 		var out := 1.0 + 0.13 * fmod(i * 0.618 + clock * 0.03, 1.0)
 		ci.draw_rect(Rect2(p + Vector2.from_angle(i * TAU / 40.0 + clock * 0.02) * r * out, Vector2(2, 2)), Color(PURPLE[2], 0.8))
 	for i in 4:
-		ci.draw_circle(p, r * (0.3 - i * 0.06), Color(PURPLE[2], 0.35 + i * 0.2))
+		Shape.circle(ci, p, r * (0.3 - i * 0.06), Color(PURPLE[2], 0.35 + i * 0.2))
 
 
 ## Red and blue circling each other, closer and closer, until they are one. u 0..1.
@@ -146,7 +147,7 @@ static func merging(ci: CanvasItem, p: Vector2, u: float, held: float, clock: fl
 	var d := Vector2.from_angle(u * u * 14.0) * 34.0 * (1.0 - u * 0.85)
 	ball(ci, p + d, 11.0, BLUE, clock)
 	ball(ci, p - d, 11.0, RED, clock)
-	ci.draw_circle(p, 16.0 * u, Color(PURPLE[1], u * 0.6))
+	Shape.circle(ci, p, 16.0 * u, Color(PURPLE[1], u * 0.6))
 
 
 ## Purple let loose: it swells to its full size, holds, and tears itself apart. u 0..1.
@@ -154,16 +155,16 @@ static func unmake(ci: CanvasItem, p: Vector2, r: float, u: float, clock: float)
 	var big := r * (0.25 + 0.75 * ease(minf(1.0, u / 0.35), 0.35))
 	var left := 1.0 - smoothstep(0.55, 1.0, u)
 	if u < 0.12:
-		ci.draw_circle(p, big * 1.25, Color(1, 1, 1, 0.9))
+		Shape.circle(ci, p, big * 1.25, Color(1, 1, 1, 0.9))
 	for i in 5:
-		ci.draw_circle(p, big * (1.0 - i * 0.15), Color(PURPLE[0].darkened(0.45 - i * 0.1).lerp(PURPLE[1], i / 6.0), (0.34 + i * 0.05) * left))
+		Shape.circle(ci, p, big * (1.0 - i * 0.15), Color(PURPLE[0].darkened(0.45 - i * 0.1).lerp(PURPLE[1], i / 6.0), (0.34 + i * 0.05) * left))
 	for i in 16:  # lightning from the middle to the rim
 		var line := PackedVector2Array()
 		var a := i * TAU / 16.0 + clock * 0.02
 		for n in 7:
 			line.append(p + Vector2.from_angle(a + sin(n * 2.3 + i * 1.7 + int(clock) / 2) * 0.16) * big * (0.18 + n * 0.15))
 		ci.draw_polyline(line, Color(PURPLE[2] if i % 2 else PURPLE[1], left), 3.0 if i % 2 else 5.0)
-	ci.draw_circle(p, big * 0.26 * left, Color(PURPLE[2], left))
+	Shape.circle(ci, p, big * 0.26 * left, Color(PURPLE[2], left))
 	ci.draw_arc(p, big, 0, TAU, 64, Color(PURPLE[2], left), 9.0 * left + 1.0)
 	ci.draw_arc(p, r * (0.4 + u * 1.1), 0, TAU, 64, Color(PURPLE[1], (1.0 - u) * 0.8), 5.0)
 	for i in 36:
@@ -173,7 +174,7 @@ static func unmake(ci: CanvasItem, p: Vector2, r: float, u: float, clock: float)
 
 static func boom(ci: CanvasItem, p: Vector2, r: float, pal: Array, u: float) -> void:
 	for i in 3:
-		ci.draw_circle(p, r * sqrt(u) * (1.0 - i * 0.22), Color(pal[i], (1.0 - u) * 0.5))
+		Shape.circle(ci, p, r * sqrt(u) * (1.0 - i * 0.22), Color(pal[i], (1.0 - u) * 0.5))
 	ci.draw_arc(p, r * sqrt(u), 0, TAU, 40, Color(pal[2], 1.0 - u), 8.0 * (1.0 - u) + 1.0)
 	for i in 14:
 		var d := Vector2.from_angle(i * TAU / 14.0 + 0.2)
@@ -186,7 +187,7 @@ static func pickup(ci: CanvasItem, l: Dictionary, stay: float, clock: float) -> 
 		var at: Vector2 = l.pos + Vector2(0, -34)
 		var trail: Vector2 = at - (l.from + Vector2(0, -34))
 		for i in 6:
-			ci.draw_circle(at - trail * i * 0.09, 14.0 - i * 2.0, Color(LIGHT[l.what][1], 0.4 - i * 0.06))
+			Shape.circle(ci, at - trail * i * 0.09, 14.0 - i * 2.0, Color(LIGHT[l.what][1], 0.4 - i * 0.06))
 		ball(ci, at, lerpf(17.0, 9.0, l.gone / 9.0), LIGHT[l.what], clock)
 		return
 	var left: float = stay - l.age
@@ -200,7 +201,7 @@ static func pickup(ci: CanvasItem, l: Dictionary, stay: float, clock: float) -> 
 			PackedColorArray([Color(pal[i], 0.42), Color(pal[i], 0.42), Color(pal[i], 0.0), Color(pal[i], 0.0)]))
 	for i in 7:
 		var u := fmod(clock * 0.011 + i * 0.37, 1.0)
-		ci.draw_circle(foot + Vector2(sin(i * 2.1 + clock * 0.03) * 20, -u * 130), 2.4 * (1.0 - u) + 0.6, Color(pal[2], 1.0 - u))
+		Shape.circle(ci, foot + Vector2(sin(i * 2.1 + clock * 0.03) * 20, -u * 130), 2.4 * (1.0 - u) + 0.6, Color(pal[2], 1.0 - u))
 	var p := foot + Vector2(0, -34 + sin(clock * 0.07) * 4.0)
 	ball(ci, p, 17.0, pal, clock)
 	emblem(ci, p, l.what, 1.0, Color("20141c"))
@@ -221,7 +222,7 @@ static func ascend(ci: CanvasItem, foot: Vector2, what: String, u: float, clock:
 		for i in 20:
 			var d := Vector2.from_angle(i * TAU / 20.0 + 0.1)
 			ci.draw_line(mid + d * 130.0 * (1.0 - v), mid + d * (130.0 * (1.0 - v) + 34.0), Color(pal[1], v), 3.0)
-		ci.draw_circle(mid, 26.0 * v, Color(pal[2], 0.6 * v))
+		Shape.circle(ci, mid, 26.0 * v, Color(pal[2], 0.6 * v))
 		return
 	var v := (u - 0.2) / 0.8
 	var out := 1.0 - smoothstep(0.5, 1.0, v)
@@ -262,5 +263,5 @@ static func horizon(ci: CanvasItem, mid: Vector2, count: int, clock: float) -> v
 			var angle := clock * (0.025 if i == 0 else -0.018) + side * PI
 			ci.draw_arc(mid, radius, angle, angle + 1.8, 24, Color("82ddff", 0.38), 1.5)
 			var tip := mid + Vector2.from_angle(angle) * radius
-			ci.draw_circle(tip, 4.5, Color("40aaff", 0.24))
-			ci.draw_circle(tip, 1.8, Color("d5ffff"))
+			Shape.circle(ci, tip, 4.5, Color("40aaff", 0.24))
+			Shape.circle(ci, tip, 1.8, Color("d5ffff"))

@@ -214,6 +214,9 @@ godot --headless --path . -s tests/test_rules.gd -- rules  # or warrior, archer,
 godot --headless --path . -s tests/test_keys.gd      # keys, mouse and screens
 godot --headless --path . -s tests/balance.gd        # CPU v CPU numbers
 godot --path . -s tests/shots.gd -- <folder> play    # pictures
+godot --path . -s tests/bench.gd -- gozo saku tojill yunta                  # time of a frame, four in the ruins
+godot --path . -s tests/bench.gd -- sylos jino tojill yunta shinjuku        # and in the street
+godot --path . -s tests/bench.gd -- gozo saku yunta jino shinjuku super     # and with every bar always full
 ```
 
 ## Files
@@ -285,3 +288,5 @@ Twenty-fourth build (2026-12-26), by machine only: each upgrade light is taken o
 Measure it: `godot --path . -s tests/bench.gd`. A fight with sound as a video: as above, with `reel` in place of `demo`.
 
 Bodies (2026-12-27), by machine only: a worn-out head only bursts, whoever it is and whatever hit it; the body stays whole. Dead bodies and severed limbs hang on bones (`scripts/doll.gd`) and fall limp. A body is carried over the shoulder, a limb by the wrist or ankle, a head by the hair; thrown pieces tumble on their bones and drop where they strike. Looks only: the rules for carrying and throwing are unchanged. Film it with `tests/shots.gd -- <folder> carry <0-5>`.
+
+Speed (2026-12-29), by machine only: the rules take under 1 ms of a frame; most of it went into drawing, because every circle and every filled shape made the engine build and drop a buffer on the graphics card. Circles now share one mesh and small shapes go out as primitives (`shape.gd`). Mean and 99% of the frame time without vsync, old and new code in turn on the same laptop with other work running: ruins 7.5 and 20.0 ms, now 4.7 and 11.6; Shinjuku 8.3 and 20.1, now 5.7 and 11.9; every bar always full 11.1 and 23.3, now 7.9 and 14.9. The single slowest frame with every bar full hardly changed (about 25 ms). Fights come out the same, pictures differ by 1 in 255 at most apart from a stray edge pixel.

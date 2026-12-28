@@ -67,7 +67,7 @@ static func held(ci: CanvasItem, p: Vector2, left: int, clock: float) -> void:
 	var q := p + Vector2(cos(on) * 32.0, -46.0 + sin(on) * 9.0)
 	for k in 3:
 		var r := 8.5 - k * 2.6
-		ci.draw_circle(q, r, SOUL[k])
+		Shape.circle(ci, q, r, SOUL[k])
 		ci.draw_colored_polygon(PackedVector2Array([q + Vector2(-r, 0), q + Vector2(r, 0), q + Vector2(sin(clock * 0.3) * 3.0, -r * 2.3)]), SOUL[k])
 
 
@@ -110,7 +110,7 @@ static func cross(ci: CanvasItem, p: Vector2, size: Vector2, dir: float, u: floa
 		for i in 8:
 			var axis := Vector2.from_angle(i * PI / 4)
 			ci.draw_line(p + axis * blast * 18, p + axis * blast * 45, Color(SOUL[2], 1.0 - blast * 0.75), 3)
-		ci.draw_circle(p, 10 * (1 - blast), Color.WHITE)
+		Shape.circle(ci, p, 10 * (1 - blast), Color.WHITE)
 	ci.draw_arc(p, lerpf(46.0, 8.0, u), 0, TAU, 28, Color(SOUL[1], 0.8 * u), 3.0)
 	for k in 2:  # a glint where they cross, not a ball
 		var r := (7.0 + 14.0 * u) * (1.0 - k * 0.45)

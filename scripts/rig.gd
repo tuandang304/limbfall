@@ -642,11 +642,11 @@ func _dir(deg: float) -> Vector2:
 
 func _bone(a: Vector2, b: Vector2, w: float, c: Color) -> void:
 	_c.draw_line(a, b, INK, w + 4.0)
-	_c.draw_circle(a, w / 2.0 + 2.0, INK)
-	_c.draw_circle(b, w / 2.0 + 2.0, INK)
+	Shape.circle(_c, a, w / 2.0 + 2.0, INK)
+	Shape.circle(_c, b, w / 2.0 + 2.0, INK)
 	_c.draw_line(a, b, c, w)
-	_c.draw_circle(a, w / 2.0, c)
-	_c.draw_circle(b, w / 2.0, c)
+	Shape.circle(_c, a, w / 2.0, c)
+	Shape.circle(_c, b, w / 2.0, c)
 
 
 func _fill(pts: Array, c: Color, line := 2.0) -> void:
@@ -758,7 +758,7 @@ func _leg(s: String, hip: Vector2, far: bool) -> void:
 		var v := (foot - knee).normalized().orthogonal() * out
 		_bone(hip, knee, 7.4, cloth)
 		_bone(knee, foot, 6.2, shin)
-		_c.draw_circle(knee, 3.6, cloth)
+		Shape.circle(_c, knee, 3.6, cloth)
 		_fill([hip.lerp(knee, 0.22) - u * 3.5, knee - u * 1.2, knee + u * 2, knee - u * 3.5], violet, 0.0)
 		_fill([knee + v * 3, knee.lerp(foot, 0.45) + v * 2.8, knee.lerp(foot, 0.28) - v], violet, 0.0)
 		var top: Vector2 = knee.lerp(foot, 0.62)
@@ -882,21 +882,21 @@ func _worm(neck: Vector2, up: Vector2, behind: bool) -> void:
 		if side.y > 0.0:
 			side = -side
 		var fat := (3.9 if not behind else lerpf(1.6, 3.9, minf(1.0, i / 6.0))) + sin(tick_at * 0.08 - i * 0.7) * 0.25
-		_c.draw_circle(p, fat + 1.1, INK)
-		_c.draw_circle(p, fat, flesh.darkened(0.3 if behind else 0.12 * (i % 2)))
+		Shape.circle(_c, p, fat + 1.1, INK)
+		Shape.circle(_c, p, fat, flesh.darkened(0.3 if behind else 0.12 * (i % 2)))
 		if not behind:
 			_c.draw_line(p + side * fat * 0.62 - way * 1.2, p + side * fat * 0.62 + way * 1.2, flesh.lightened(0.28), 1.3)
 	if behind:
 		return
 	var m := _mouth(neck, up)  # an old baby's face, asleep
 	var face := func(x: float, y: float) -> Vector2: return m + ahead * x + up * y
-	_c.draw_circle(face.call(-0.6, 2.4), 6.7, INK)
-	_c.draw_circle(face.call(-0.6, 2.4), 5.5, flesh.lightened(0.06))
-	_c.draw_circle(face.call(-1.6, 4.2), 3.0, flesh.lightened(0.2))
+	Shape.circle(_c, face.call(-0.6, 2.4), 6.7, INK)
+	Shape.circle(_c, face.call(-0.6, 2.4), 5.5, flesh.lightened(0.06))
+	Shape.circle(_c, face.call(-1.6, 4.2), 3.0, flesh.lightened(0.2))
 	for x in [-2.6, 2.4]:
 		_c.draw_line(face.call(x - 1.5, 2.6), face.call(x + 1.5, 2.2), INK, 1.2)
 		_c.draw_line(face.call(x - 1.4, 4.3), face.call(x + 1.4, 4.0), flesh.darkened(0.3), 0.9)
-	_c.draw_circle(face.call(0, -0.4), 1.7, INK)
+	Shape.circle(_c, face.call(0, -0.4), 1.7, INK)
 
 
 ## The heavy blade on his back, handle over the shoulder.
@@ -913,8 +913,8 @@ func _cleaver(hand: Vector2, d: Vector2, size := 1.0) -> void:  # his usual swor
 	_c.draw_line(on.call(-14, 0), on.call(7, 0), Color("6a7748"), 3.4 * size)
 	for x in [-11.0, -7.5, -4.0]:
 		_c.draw_line(on.call(x, -1.7), on.call(x + 1.6, 1.7), Color("454f30"), 1.0)
-	_c.draw_circle(on.call(-15.5, 0), 3.2 * size, INK)
-	_c.draw_circle(on.call(-15.5, 0), 2.0 * size, Color("7a4a5a"))
+	Shape.circle(_c, on.call(-15.5, 0), 3.2 * size, INK)
+	Shape.circle(_c, on.call(-15.5, 0), 2.0 * size, Color("7a4a5a"))
 	_fill([on.call(8, -2.4), on.call(24, -1.4), on.call(38, -3.0), on.call(50, -7.4), on.call(54, -5.4), on.call(50, 0.6), on.call(40, 3.8), on.call(24, 4.4), on.call(8, 2.8)], Color("8b939e"), 1.8)
 	_fill([on.call(9, 1.2), on.call(24, 2.4), on.call(39, 1.2), on.call(52, -4.4), on.call(50, 0.6), on.call(40, 3.8), on.call(24, 4.4), on.call(9, 2.8)], Color("e8edf2"), 0.0)
 	var tuft := []  # it hangs from the guard, down over the fist
@@ -949,9 +949,9 @@ func _short_sleeve(shoulder: Vector2, elbow: Vector2, far: bool) -> void:
 	var c := _shirt().darkened(0.3 if far else 0.0)
 	var hem := shoulder.lerp(elbow, 0.62)
 	var n := (elbow - shoulder).normalized().orthogonal() * 4.5
-	_c.draw_circle(shoulder, 6.5, INK)
+	Shape.circle(_c, shoulder, 6.5, INK)
 	_c.draw_line(shoulder, hem, INK, 11.0)
-	_c.draw_circle(shoulder, 5.2, c)
+	Shape.circle(_c, shoulder, 5.2, c)
 	_c.draw_line(shoulder, hem - (elbow - shoulder).normalized() * 0.8, c, 9.0)
 	_c.draw_line(hem - n, hem + n, c.lightened(0.22), 1.1)
 	var d := (elbow - shoulder).normalized()
@@ -1002,8 +1002,8 @@ func _gauntlet(shoulder: Vector2, elbow: Vector2, hand: Vector2, far: bool) -> v
 		n = -n
 	var top: Vector2 = elbow - d * 2.4
 	var end: Vector2 = elbow.lerp(hand, 0.8)
-	_c.draw_circle(hand, 4.4, INK)
-	_c.draw_circle(hand, 3.1, Color(look.skin).darkened(dim))
+	Shape.circle(_c, hand, 4.4, INK)
+	Shape.circle(_c, hand, 3.1, Color(look.skin).darkened(dim))
 	_c.draw_line(end, hand - d * 0.6, Color("2b2a33"), 5.0)
 	_fill([top - n * 5.4, top + n * 3.4, top + n * 7.2 - d * 3.0, end + n * 4.6, end - n * 4.0], Color("e8e8ee").darkened(dim), 1.4)
 	_fill([top + n * 1.0, top + n * 6.6 - d * 2.4, end + n * 3.8 - d * 1.4, end + n * 0.4 - d * 3.0], Color("3f86d8").darkened(dim), 0.0)
@@ -1032,7 +1032,7 @@ func _arm(s: String, shoulder: Vector2, far: bool) -> void:
 	var elbow: Vector2 = shoulder + _dir(now["u" + s]) * long
 	var hand: Vector2 = elbow + _dir(now["f" + s]) * long
 	if shine > 0.0 and bare:
-		_c.draw_circle(hand, 9.0, Color(Chains.SOUL[1] if look.has("chains") else Color("ff4050") if s == "r" else Color("4080ff"), shine))
+		Shape.circle(_c, hand, 9.0, Color(Chains.SOUL[1] if look.has("chains") else Color("ff4050") if s == "r" else Color("4080ff"), shine))
 	if s == "r" and not hands_full and not bare and not shouldered:
 		_weapon(hand, now.wp)
 	elif s == "l" and look.weapon == "daggers" and not hands_full and not bare:
@@ -1063,8 +1063,8 @@ func _arm(s: String, shoulder: Vector2, far: bool) -> void:
 			for k in [0.06, 0.34]:
 				_c.draw_line(elbow.lerp(hand, k) - fold, elbow.lerp(hand, k) + fold, sleeve.darkened(0.4), 1.1)
 		var d := (hand - elbow).normalized()  # a fist, wider than the wrist
-		_c.draw_circle(hand + d, 5.2, INK)
-		_c.draw_circle(hand + d, 3.8, skin)
+		Shape.circle(_c, hand + d, 5.2, INK)
+		Shape.circle(_c, hand + d, 3.8, skin)
 		_c.draw_line(hand + d * 2.4 - d.orthogonal() * 2.4, hand + d * 2.4 + d.orthogonal() * 2.4, skin.darkened(0.35), 0.9)
 	if look.has("ring") and s == "l":
 		var along := (hand - elbow).normalized()
@@ -1097,8 +1097,8 @@ func _arm(s: String, shoulder: Vector2, far: bool) -> void:
 	if s == ("r" if level.arm_l == 3 else "l"):
 		hold_at = hand - FEET
 	if not rekindling and glow.a > 0.0 and s == ("r" if level.arm_l == 3 else "l"):
-		_c.draw_circle(hand, 8.0 * glow.a, Color(glow, 0.5))
-		_c.draw_circle(hand, 5.0 * glow.a, Color.WHITE)
+		Shape.circle(_c, hand, 8.0 * glow.a, Color(glow, 0.5))
+		Shape.circle(_c, hand, 5.0 * glow.a, Color.WHITE)
 
 
 func _gozo_hand(hand: Vector2, d: Vector2, skin: Color, lit: bool) -> void:
@@ -1118,7 +1118,7 @@ func _kindled_hand(hand: Vector2, d: Vector2, skin: Color) -> void:
 	var palm := hand + d * 2
 	var aqua := Color("a0faff")
 	for i in 5:
-		_c.draw_circle(palm, 13 - i * 2, Color(0.1, 0.87, 1, 0.055 + i * 0.024))
+		Shape.circle(_c, palm, 13 - i * 2, Color(0.1, 0.87, 1, 0.055 + i * 0.024))
 	for q in [[-7, 3, 9], [-6, -8, 6], [2, -11, 5], [8, -2, 11], [6, 5, 5]]:
 		var wave := sin(tick_at * 0.24 + q[0])
 		var base := palm + Vector2(q[0] * flip, q[1])
@@ -1146,12 +1146,12 @@ func _coat_sleeve(s: String, shoulder: Vector2, elbow: Vector2, hand: Vector2, s
 	var n := (hand - elbow).orthogonal().normalized()
 	var u := (elbow - shoulder).normalized().orthogonal()
 	var violet := Color(look.get("accent", "8469ad")).darkened(0.35 if far else 0.0)
-	_c.draw_circle(shoulder, 5.7, INK)
-	_c.draw_circle(shoulder, 4.6, sleeve)
+	Shape.circle(_c, shoulder, 5.7, INK)
+	Shape.circle(_c, shoulder, 4.6, sleeve)
 	_fill([shoulder - u * 4, shoulder - u, elbow - u * 3.6], violet, 0.0)
 	_gozo_hand(hand, (hand - elbow).normalized(), Color(look.skin).darkened(0.15 if far else 0.0), false)
 	_fill([elbow - n * 4, wrist - n * 3.6, wrist + n * 3.6, elbow + n * 4], sleeve, 1.2)
-	_c.draw_circle(elbow, 3.8, sleeve)
+	Shape.circle(_c, elbow, 3.8, sleeve)
 	_fill([elbow - n * 4, elbow.lerp(wrist, 0.5) - n * 3.6, elbow.lerp(wrist, 0.22) + n * 2], violet, 0.0)
 	_c.draw_line(wrist - n * 3.4, wrist + n * 3.4, violet, 1.4)
 	if s == "l" and only == "" and absf(now.ul - 52.0) < 6.0 and absf(now.fl - 158.0) < 6.0:
@@ -1193,8 +1193,8 @@ func _two_fingers(hand: Vector2) -> void:
 			if look.has("gozo") and only == "" and not fingers:
 				to.x = up.x + (i * 4.8 - 2.4) * flip
 			_c.draw_line(from, to + Vector2(0, -1.5 if pass_no == 0 else 0.0), INK if pass_no == 0 else skin.lightened(0.18 - i * 0.12).darkened(0.1 * i if look.has("gozo") else 0.0), (4.4 if look.has("gozo") else 5.5) if pass_no == 0 else 2.6)
-	_c.draw_circle(hand, 5.0, INK)
-	_c.draw_circle(hand, 3.6, skin)
+	Shape.circle(_c, hand, 5.0, INK)
+	Shape.circle(_c, hand, 3.6, skin)
 	for i in 2:
 		_c.draw_line(hand + Vector2(-1.5 * flip, 0.2 + i * 1.8), hand + Vector2(3.0 * flip, 0.2 + i * 1.8), INK, 0.8)
 
@@ -1204,8 +1204,8 @@ func _wound(a: Vector2, b: Vector2, lv: int) -> void:
 		_c.draw_line(a.lerp(b, 0.3) + Vector2(-2, -1), a.lerp(b, 0.5) + Vector2(2, 1), BLOOD, 2.0)
 	elif lv == 2:  # the break: swollen joint, splint and bandage
 		var n := (b - a).orthogonal().normalized()
-		_c.draw_circle(a, 5.5, INK)
-		_c.draw_circle(a, 4.0, BLOOD)
+		Shape.circle(_c, a, 5.5, INK)
+		Shape.circle(_c, a, 4.0, BLOOD)
 		_c.draw_line(a.lerp(b, 0.1) + n * 4, b + n * 4, INK, 4.0)
 		_c.draw_line(a.lerp(b, 0.1) + n * 4, b + n * 4, Color("c08048"), 2.0)
 		for u in [0.35, 0.7]:
@@ -1213,9 +1213,9 @@ func _wound(a: Vector2, b: Vector2, lv: int) -> void:
 
 
 func _stump(p: Vector2) -> void:
-	_c.draw_circle(p, 6.5, INK)
-	_c.draw_circle(p, 5.0, WRAP)
-	_c.draw_circle(p, 3.5, BLOOD)
+	Shape.circle(_c, p, 6.5, INK)
+	Shape.circle(_c, p, 5.0, WRAP)
+	Shape.circle(_c, p, 3.5, BLOOD)
 	_c.draw_line(p + Vector2(-3, 1), p + Vector2(2, -2), Color("ff9078"), 1.5)
 
 
@@ -1239,7 +1239,7 @@ func _trunk(from: Vector2, cut: Vector2, wide: float, narrow: float) -> void:
 			var v := Vector2.from_angle(i * TAU / 14.0)
 			pts.append(cut + n * v.x * w * narrow * ring[0] + d * v.y * ring[1])
 		_fill(pts, ring[2], 0.0)
-	_c.draw_circle(cut, 1.7, WRAP)
+	Shape.circle(_c, cut, 1.7, WRAP)
 
 
 func _torso(root: Vector2, neck: Vector2, up: Vector2) -> void:
@@ -1309,8 +1309,8 @@ func _tee(root: Vector2, chest: Vector2, up: Vector2, n: Vector2, w: float) -> v
 	for side in [-1.0, 1.0]:
 		_fill([knot, knot - up * 7.0 + n * side * 1.4 + blow, knot - up * 8.6 + n * side * 4.0 + blow, knot + n * side * 1.8], sash.darkened(0.1), 0.9)
 		_fill([knot, knot + n * side * 5.8 + up * 2.6 + blow * 0.4, knot + n * side * 6.6 - up * 1.6 + blow * 0.4], sash.lightened(0.1), 0.9)
-	_c.draw_circle(knot, 2.2, INK)
-	_c.draw_circle(knot, 1.4, sash.lightened(0.18))
+	Shape.circle(_c, knot, 2.2, INK)
+	Shape.circle(_c, knot, 1.4, sash.lightened(0.18))
 
 
 ## A sleeveless wrapped jacket over black, tied with a black belt whose ends hang free.
@@ -1332,8 +1332,8 @@ func _gi(root: Vector2, chest: Vector2, up: Vector2, n: Vector2, w: float) -> vo
 	var blow := Vector2(-clampf(sway, -30.0, 60.0) * 0.1 * flip, sin(tick_at * 0.1) * 0.6)
 	_c.draw_polyline(PackedVector2Array([knot, knot - up * 5.5 + n * out * 1.6 + blow * 0.5, knot - up * 11.0 + n * out * 3.0 + blow]), black, 2.6)
 	_c.draw_polyline(PackedVector2Array([knot, knot - up * 4.5 - n * out * 1.8 + blow * 0.6, knot - up * 8.5 - n * out * 2.4 + blow * 1.2]), black, 2.2)
-	_c.draw_circle(knot, 2.4, black)
-	_c.draw_circle(knot, 1.0, Color("4a4454"))
+	Shape.circle(_c, knot, 2.4, black)
+	Shape.circle(_c, knot, 1.0, Color("4a4454"))
 
 
 ## The grey coat behind him, slit into two long tails.
@@ -1395,7 +1395,7 @@ func _bare_chest(root: Vector2, chest: Vector2, up: Vector2, n: Vector2, w: floa
 	_c.draw_line(root - n * w * 0.8 + up * 1.2, root + n * w * 0.8 + up * 1.2, INK, 6.0)
 	_c.draw_line(root - n * w * 0.74 + up * 1.2, root + n * w * 0.74 + up * 1.2, Color("38343c"), 4.0)
 	_fill([root + mid + up * 4.0, root + mid + n * 3.2 + up * 1.2, root + mid - up * 1.6, root + mid - n * 3.2 + up * 1.2], Color("c4c8d0"), 0.9)
-	_c.draw_circle(root + mid + up * 1.2, 0.9, INK)
+	Shape.circle(_c, root + mid + up * 1.2, 0.9, INK)
 
 
 ## A straight coat to the hips: covered buttons down the front, a slanted pocket, light on the chest side.
@@ -1446,8 +1446,8 @@ func _blindfold(put: Callable, front: Callable) -> void:
 		_fill([crown[i - 1], crown[i], crown[i + 1], root], hair, 0.0)
 	_fill([put.call(-9, -9), put.call(-3, -14), put.call(5, -14), put.call(9, -10), put.call(3, -7), put.call(0, -11), put.call(-1, -7)], hair, 0.0)
 	# an ear on the far side of the turn, then the cloth over both eyes
-	_c.draw_circle(put.call(-7.4, 1.6), 1.9, INK)
-	_c.draw_circle(put.call(-7.4, 1.6), 1.2, skin.darkened(0.08))
+	Shape.circle(_c, put.call(-7.4, 1.6), 1.9, INK)
+	Shape.circle(_c, put.call(-7.4, 1.6), 1.2, skin.darkened(0.08))
 	if look.has("tee"):
 		_open_eyes(put, front, hair, shade)
 		return
@@ -1459,10 +1459,10 @@ func _blindfold(put: Callable, front: Callable) -> void:
 	if mood == "thrill":  # the cloth pushed up off one blazing eye, and a grin from ear to ear
 		_fill([front.call(0.4, -6.4), front.call(7.4, -5.4), front.call(7.6, 1.6), front.call(1.2, 2.2)], skin, 0.0)
 		_c.draw_line(front.call(0.4, -6.6), front.call(7.8, -5.0), Color("14131c"), 2.4)
-		_c.draw_circle(front.call(4.0, -1.8), 4.6, Color(0.1, 0.76, 1.0, 0.16))
+		Shape.circle(_c, front.call(4.0, -1.8), 4.6, Color(0.1, 0.76, 1.0, 0.16))
 		_fill([front.call(1.2, -2.0), front.call(3.6, -4.4), front.call(6.6, -2.8), front.call(5.4, 0.4), front.call(2.4, 0.6)], Color.WHITE, 0.8)
-		_c.draw_circle(front.call(3.9, -1.8), 1.7, Color("18a8ff"))
-		_c.draw_circle(front.call(3.9, -1.8), 0.7, Color("06182c"))
+		Shape.circle(_c, front.call(3.9, -1.8), 1.7, Color("18a8ff"))
+		Shape.circle(_c, front.call(3.9, -1.8), 0.7, Color("06182c"))
 		_c.draw_line(front.call(1.0, -4.2), front.call(6.6, -5.0), hair, 1.2)
 	_burning(front)  # his eyes burn through it
 	# the collar stands up round the chin, open a little in front
@@ -1480,9 +1480,9 @@ func _open_eyes(put: Callable, front: Callable, hair: Color, shade: Color) -> vo
 	var wide := 1.0 if mood == "thrill" or rekindling else 0.0
 	for x in [-1.0, 1.0]:
 		_fill([front.call(x * 1.5, -0.9), front.call(x * 3.4, -2.6 - wide), front.call(x * 6.0, -1.9 - wide), front.call(x * 5.4, 0.5 + wide * 0.6), front.call(x * 2.6, 0.7 + wide * 0.6)], Color.WHITE, 0.0)
-		_c.draw_circle(front.call(x * 3.7 + 0.4 * flip, -0.8), 1.35, Color("64efff"))
-		_c.draw_circle(front.call(x * 3.7 + 0.4 * flip, -0.8), 0.45, Color("12527c"))
-		_c.draw_circle(front.call(x * 3.7 + 0.9 * flip, -1.4), 0.5, Color.WHITE)
+		Shape.circle(_c, front.call(x * 3.7 + 0.4 * flip, -0.8), 1.35, Color("64efff"))
+		Shape.circle(_c, front.call(x * 3.7 + 0.4 * flip, -0.8), 0.45, Color("12527c"))
+		Shape.circle(_c, front.call(x * 3.7 + 0.9 * flip, -1.4), 0.5, Color.WHITE)
 		_c.draw_line(front.call(x * 1.3, -1.6 - wide * 0.8), front.call(x * 6.3, -2.4 - wide), Color("3c3a50"), 1.1)
 		_c.draw_line(front.call(x * 1.5, -3.6 - wide), front.call(x * 6.2, -4.4 - wide), shade.darkened(0.25), 1.2)
 	_fill([put.call(-8, -8), put.call(-6, -1), put.call(-5, -6), put.call(-1, -5.6), put.call(1, -8), put.call(4, -5.7), put.call(8, -7), put.call(6, -10)], hair, 0.0)
@@ -1493,9 +1493,9 @@ func _open_eyes(put: Callable, front: Callable, hair: Color, shade: Color) -> vo
 func _burning(front: Callable) -> void:
 	if casting or rekindling:
 		for x in [-3.8, 3.8]:
-			_c.draw_circle(front.call(x, -2.2 if look.has("coat") else -0.8), 3.1 if rekindling else 5.0, Color(0.1, 0.76, 1.0, 0.36))
+			Shape.circle(_c, front.call(x, -2.2 if look.has("coat") else -0.8), 3.1 if rekindling else 5.0, Color(0.1, 0.76, 1.0, 0.36))
 			_c.draw_line(front.call(x - 2.2, -2.2 if look.has("coat") else -0.8), front.call(x + 2.2, -2.2 if look.has("coat") else -0.8), Color("9cf2ff"), 2.0)
-			_c.draw_circle(front.call(x, -2.2 if look.has("coat") else -0.8), 1.0, Color.WHITE)
+			Shape.circle(_c, front.call(x, -2.2 if look.has("coat") else -0.8), 1.0, Color.WHITE)
 
 
 func _grin(front: Callable) -> void:
@@ -1525,23 +1525,23 @@ func _head(neck: Vector2, up: Vector2) -> void:
 		_c.draw_polyline(PackedVector2Array([neck + Vector2(-7.6, 1.6), neck + Vector2(-6.4, -2.6), neck + Vector2(-3.4, -4.4)]), blue.lightened(0.18), 1.1)
 		_c.draw_line(neck + up * -1.0, at, skin.darkened(0.2), 5.0)
 	elif look.head != "blindfold":
-		_c.draw_circle(at, 11.0, INK)
-		_c.draw_circle(at, 9.0, skin)
+		Shape.circle(_c, at, 11.0, INK)
+		Shape.circle(_c, at, 9.0, skin)
 	match look.head:
 		"shaggy":  # straight black hair hanging into the eyes, a scar over the mouth
 			var black := Color("17161c")
 			_c.draw_line(neck + up * -1.0, at, skin.darkened(0.2), 6.0)
 			_fill([flat.call(-9.6, -5), flat.call(9.6, -5), flat.call(11.4, 5.6), flat.call(8.6, 4.6), flat.call(8.2, 9.0), flat.call(-8.2, 9.0), flat.call(-8.6, 4.6), flat.call(-11.8, 6.2)], black, 1.0)
 			for x in [-1.0, 1.0]:
-				_c.draw_circle(put.call(x * 8.4, 1.6), 2.4, INK)
-				_c.draw_circle(put.call(x * 8.4, 1.6), 1.5, skin.darkened(0.1))
+				Shape.circle(_c, put.call(x * 8.4, 1.6), 2.4, INK)
+				Shape.circle(_c, put.call(x * 8.4, 1.6), 1.5, skin.darkened(0.1))
 			_fill([flat.call(-8.4, -6), flat.call(8.4, -6), flat.call(8.2, 3.4), flat.call(5.8, 8.6), flat.call(2.4, 11), flat.call(-2.4, 11), flat.call(-5.8, 8.6), flat.call(-8.2, 3.4)], skin, 1.0)
 			_fill([put.call(-8.0, -5), put.call(-5.2, -3), put.call(-4.2, 9.0), put.call(-7.6, 3.6)], skin.darkened(0.16), 0.0)
 			for x in [-1.0, 1.0]:
 				_c.draw_line(front.call(x * 1.6, -1.5), front.call(x * 6.0, -2.6), black, 1.6)
 				_c.draw_line(front.call(x * 1.8, 0.5), front.call(x * 5.4, 0.3), Color("f2ece6"), 1.7)
 				_c.draw_line(front.call(x * 1.7, -0.5), front.call(x * 5.8, -0.8), black, 1.1)
-				_c.draw_circle(front.call(x * 3.6, 0.4), 1.0, Color("35523c"))
+				Shape.circle(_c, front.call(x * 3.6, 0.4), 1.0, Color("35523c"))
 			_c.draw_line(front.call(0.2, 1.6), front.call(0.9 * flip, 4.0), skin.darkened(0.32), 1.1)
 			_c.draw_line(front.call(-2.4, 6.6), front.call(3.0, 6.0), Color("7a3f38"), 1.3)
 			_c.draw_line(front.call(2.0 * flip, 4.8), front.call(3.4 * flip, 8.0), Color("8e4a42"), 1.3)
@@ -1553,15 +1553,15 @@ func _head(neck: Vector2, up: Vector2) -> void:
 		"hunter":  # short black hair falling over the brow, a calm narrow look
 			var black := Color("16161e")
 			for x in [-1.0, 1.0]:
-				_c.draw_circle(put.call(x * 8.6, 1.4), 2.5, INK)
-				_c.draw_circle(put.call(x * 8.6, 1.4), 1.6, skin.darkened(0.1))
+				Shape.circle(_c, put.call(x * 8.6, 1.4), 2.5, INK)
+				Shape.circle(_c, put.call(x * 8.6, 1.4), 1.6, skin.darkened(0.1))
 			_fill([flat.call(-8.4, -6), flat.call(8.4, -6), flat.call(8.0, 3), flat.call(5.0, 8.2), flat.call(0, 10.8), flat.call(-5.0, 8.2), flat.call(-8.0, 3)], skin, 1.0)
 			_fill([put.call(-8.0, -5), put.call(-5.4, -3), put.call(-4.0, 8.4), put.call(-7.6, 3)], skin.darkened(0.14), 0.0)
 			for x in [-1.0, 1.0]:
 				_c.draw_line(front.call(x * 1.6, -2.2), front.call(x * 5.8, -3.0), black, 1.5)
 				_c.draw_line(front.call(x * 1.8, 0.3), front.call(x * 5.4, -0.2), Color("fbf6f2"), 2.0)
 				_c.draw_line(front.call(x * 1.7, -0.7), front.call(x * 5.6, -1.2), black, 1.1)
-				_c.draw_circle(front.call(x * 3.6, 0.1), 1.25, Shade.VIOLET if shine > 0.0 else Color("3a2a26"))  # they light up at full power
+				Shape.circle(_c, front.call(x * 3.6, 0.1), 1.25, Shade.VIOLET if shine > 0.0 else Color("3a2a26"))  # they light up at full power
 			_c.draw_line(front.call(0.2, 1.6), front.call(0.8 * flip, 3.8), skin.darkened(0.3), 1.0)
 			_c.draw_line(front.call(-2.0, 6.4), front.call(2.2, 6.2), Color("8a4a44"), 1.2)
 			_fill([flat.call(-9.4, 1.6), flat.call(-11.2, -4), flat.call(-9.8, -9), flat.call(-6.4, -12.6), flat.call(-5.6, -14.6), flat.call(-1.6, -13.8), flat.call(2.2, -15.4), flat.call(5.6, -13.0), flat.call(9.6, -10.6), flat.call(11.4, -5), flat.call(9.4, 1.6), flat.call(8.4, -3),
@@ -1575,8 +1575,8 @@ func _head(neck: Vector2, up: Vector2) -> void:
 		"cursed":  # short black hair on end, black marks over the brow, cheeks, nose and jaw
 			var black := Color("17131b")
 			for x in [-1.0, 1.0]:
-				_c.draw_circle(put.call(x * 8.6, 1.0), 2.6, INK)
-				_c.draw_circle(put.call(x * 8.6, 1.0), 1.7, skin.darkened(0.1))
+				Shape.circle(_c, put.call(x * 8.6, 1.0), 2.6, INK)
+				Shape.circle(_c, put.call(x * 8.6, 1.0), 1.7, skin.darkened(0.1))
 			_fill([flat.call(-8.4, -5), flat.call(8.4, -5), flat.call(8.2, 2.4), flat.call(5.4, 7.4), flat.call(0, 10.2), flat.call(-5.4, 7.4), flat.call(-8.2, 2.4)], skin, 0.8)
 			_fill([put.call(-8.0, -4), put.call(-5.6, -3), put.call(-4.4, 7.6), put.call(-7.8, 2.6)], skin.darkened(0.14), 0.0)
 			for x in [-1.0, 1.0]:
@@ -1584,11 +1584,11 @@ func _head(neck: Vector2, up: Vector2) -> void:
 					_c.draw_line(front.call(x * 1.8, -2.2 if x * flip > 0.0 else -3.4), front.call(x * 5.8, -2.6 if x * flip > 0.0 else -5.4), black, 1.6)
 					_c.draw_line(front.call(x * 2.0, 0.0), front.call(x * 5.4, -0.2), Color("fff4ec"), 1.5)
 					_c.draw_line(front.call(x * 1.8, -1.1), front.call(x * 5.6, -1.3), black, 1.1)
-					_c.draw_circle(front.call(x * 3.4 + 0.9 * flip, 0.1), 1.0, Color("ff2840"))
+					Shape.circle(_c, front.call(x * 3.4 + 0.9 * flip, 0.1), 1.0, Color("ff2840"))
 				else:
 					_c.draw_line(front.call(x * 1.8, -2.4), front.call(x * 5.8, -3.8), black, 1.3)
 					_c.draw_line(front.call(x * 2.2, -0.5), front.call(x * 5.2, -0.9), Color("fff4ec"), 1.8)
-					_c.draw_circle(front.call(x * 3.6, -0.7), 1.1, Color("c02838"))
+					Shape.circle(_c, front.call(x * 3.6, -0.7), 1.1, Color("c02838"))
 				_c.draw_line(front.call(x * 2.6, 1.4), front.call(x * 6.4, 0.6), black, 0.9)
 				_c.draw_line(front.call(x * 6.2, 1.0), front.call(x * 4.6, 7.0), black, 0.9)
 				_c.draw_line(front.call(x * 1.2, 7.4), front.call(x * 1.6, 9.0), black, 1.0)
@@ -1613,11 +1613,11 @@ func _head(neck: Vector2, up: Vector2) -> void:
 			for x in [-1.0, 1.0]:
 				_c.draw_line(front.call(x * 1.4, -1.6), front.call(x * 6.0, -3.4), hair, 1.9)
 				_c.draw_line(front.call(x * 2.2, -0.1), front.call(x * 5.2, -0.5), Color("f4ece4"), 1.6)
-				_c.draw_circle(front.call(x * 3.5, -0.3), 1.0, Color("2a6ab0"))
+				Shape.circle(_c, front.call(x * 3.5, -0.3), 1.0, Color("2a6ab0"))
 			_c.draw_line(front.call(0, 0), front.call(0.9 * flip, 2.9), skin.darkened(0.35), 1.1)
 			var blow := clampf(sway, 0.0, 60.0) * 0.14
-			_c.draw_circle(put.call(-7.8, 0.8), 2.4, INK)
-			_c.draw_circle(put.call(-7.8, 0.8), 1.5, skin.darkened(0.12))
+			Shape.circle(_c, put.call(-7.8, 0.8), 2.4, INK)
+			Shape.circle(_c, put.call(-7.8, 0.8), 1.5, skin.darkened(0.12))
 			_fill([put.call(8.4, -1), put.call(9.6, -6), put.call(7.6, -11), put.call(3, -13.6), put.call(-3, -14), put.call(-8.6, -11.6), put.call(-12, -6), put.call(-11.6, 0), put.call(-14 - blow, 5), put.call(-11.8 - blow * 0.6, 5.4), put.call(-13.6 - blow, 11 - blow * 0.5), put.call(-10.4 - blow * 0.6, 9), put.call(-9.6 - blow * 0.6, 13.4 - blow * 0.6), put.call(-8.2, 6), put.call(-9.6, 1), put.call(-7.4, -3), front.call(-5.4, -6.6), front.call(0, -8.4), front.call(4.4, -7.0), put.call(7.8, -4.6)], hair, 1.3)
 			for q in [[5, -8.4, 0, -12], [1, -9, -5.6, -11], [-3, -8.6, -9.4, -7], [-6.6, -5.4, -10.4, -1], [-9.8, 0, -11.6 - blow * 0.6, 7]]:
 				_c.draw_line(put.call(q[0], q[1]), put.call(q[2], q[3]), Color("6a687e"), 1.1)
@@ -1630,7 +1630,7 @@ func _head(neck: Vector2, up: Vector2) -> void:
 		_c.draw_line(put.call(3, -7), put.call(7, -3), BLOOD, 2.0)
 	elif level.head == 2:
 		_c.draw_line(flat.call(-9, -5), flat.call(9, -7), WRAP, 5.0)
-		_c.draw_circle(put.call(5, -6), 2.5, BLOOD)
+		Shape.circle(_c, put.call(5, -6), 2.5, BLOOD)
 		_c.draw_line(put.call(6, -3), put.call(6, 5), BLOOD, 2.0)
 
 
@@ -1675,9 +1675,9 @@ func _weapon(hand: Vector2, deg: float) -> void:
 		"staff":
 			_c.draw_line(_at(hand, d, -26), _at(hand, d, 32), INK, 6.0)
 			_c.draw_line(_at(hand, d, -25), _at(hand, d, 32), Color("a87048"), 3.0)
-			_c.draw_circle(_at(hand, d, 36), 8.0, INK)
-			_c.draw_circle(_at(hand, d, 36), 6.0, Color("ff7a3c"))
-			_c.draw_circle(_at(hand, d, 35), 2.5, Color("fff0a0"))
+			Shape.circle(_c, _at(hand, d, 36), 8.0, INK)
+			Shape.circle(_c, _at(hand, d, 36), 6.0, Color("ff7a3c"))
+			Shape.circle(_c, _at(hand, d, 35), 2.5, Color("fff0a0"))
 		"bow":
 			var way := 1.0 if flip >= 0 else -1.0
 			var arc := PackedVector2Array()
@@ -1735,7 +1735,7 @@ func _shield(at: Vector2) -> void:
 	var rim := [Vector2(-w, -14), Vector2(0, -17), Vector2(w, -14), Vector2(w, 3), Vector2(0, 17), Vector2(-w, 3)]
 	_fill(rim.map(func(p): return at + p), Color(look.trim))
 	_fill(rim.map(func(p): return at + p * 0.65), tint.lightened(0.2), 0.0)
-	_c.draw_circle(at, 3.0, Color(look.trim))
+	Shape.circle(_c, at, 3.0, Color(look.trim))
 
 
 func _spun() -> Transform2D:

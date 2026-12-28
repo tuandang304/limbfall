@@ -821,7 +821,7 @@ func _draw() -> void:
 			_effect(p)
 	for f in world.fighters:
 		if f.shady() and f.reign > 0:
-			draw_circle(at(f), f.boon.domain, Color(Shade.VIOLET, 0.08))
+			Shape.circle(self, at(f), f.boon.domain, Color(Shade.VIOLET, 0.08))
 			draw_arc(at(f), f.boon.domain, 0, TAU, 80, Color(Shade.VIOLET, 0.55), 2)
 	for big in [true, false]:  # soldiers stand behind the fighters, Big Lion behind them all
 		for b in world.beasts:
@@ -1090,7 +1090,7 @@ func _fighter(f) -> void:
 		Shade.pool(self, here, 40.0 * minf(1.0, f.st / float(f.mender.start)), clock + a)
 		for i in 9:
 			var u := fposmod((clock + a) * 0.016 + i / 9.0, 1.0)
-			draw_circle(here + Vector2(sin(i * 2.4 + u * 5.0) * 19.0 * (1.0 - u * 0.4), -u * 74.0), 5.0 * (1.0 - u), Color(Shade.VIOLET if i % 2 else Shade.VOID, 0.8))
+			Shape.circle(self, here + Vector2(sin(i * 2.4 + u * 5.0) * 19.0 * (1.0 - u * 0.4), -u * 74.0), 5.0 * (1.0 - u), Color(Shade.VIOLET if i % 2 else Shade.VOID, 0.8))
 	elif f.state == "mend" and f.mender.kind == "focus" and f.revel == 0:  # the circle a mage stands in
 		var wide := 34.0 * minf(1.0, f.st / float(f.mender.start))
 		for i in 2:
@@ -1282,7 +1282,7 @@ func _shot(s: Dictionary) -> void:
 				draw_arc(p, 30, -PI / 2, -PI / 2 + TAU * (1.0 - s.age / float(s.life)), 44, Color("d4faff"), 2.5)
 			if fine:
 				for i in range(1, 6):
-					draw_circle(p - s.vel * i * 1.75, 18 - i * 2, Color(Orbs.BLUE[1], 0.29 - i * 0.045))
+					Shape.circle(self, p - s.vel * i * 1.75, 18 - i * 2, Color(Orbs.BLUE[1], 0.29 - i * 0.045))
 			Orbs.whirl(self, p, s.move.shot.radius * 0.6, Orbs.BLUE, 1, clock + a)
 			Orbs.ball(self, p, 20.0, Orbs.BLUE, clock + a)
 		"red":
@@ -1295,11 +1295,11 @@ func _shot(s: Dictionary) -> void:
 				for i in 3:
 					draw_arc(p + Vector2(dir * (6 + i * 9), 0), 46.0 + i * 5, -1.1 if dir > 0 else PI - 1.1, 1.1 if dir > 0 else PI + 1.1, 20, Color(Orbs.RED[2], 0.85 - i * 0.25), 5.0 - i)
 			for i in 4:
-				draw_circle(p - s.vel * i * 1.6, 15.0 - i * 3, Color(Orbs.RED[0], 0.3))
+				Shape.circle(self, p - s.vel * i * 1.6, 15.0 - i * 3, Color(Orbs.RED[0], 0.3))
 			Orbs.ball(self, p, 18.0, Orbs.RED, clock + a)
 		"purple":
 			for i in 5:  # what it leaves of the air behind it
-				draw_circle(p - s.vel * (i + 1) * 4.5, s.size.x * (0.5 - i * 0.07), Color(Orbs.PURPLE[0], 0.16))
+				Shape.circle(self, p - s.vel * (i + 1) * 4.5, s.size.x * (0.5 - i * 0.07), Color(Orbs.PURPLE[0], 0.16))
 			Orbs.whirl(self, p, s.size.x * 1.35, Orbs.PURPLE, 1, (clock + a) * 1.4)
 			for i in 4:  # arcs of raw force
 				var from := Vector2.from_angle(clock / 3 * 1.9 + i * TAU / 4.0)
@@ -1370,8 +1370,8 @@ func _shot(s: Dictionary) -> void:
 			for i in 3:
 				var h: float = s.size.y * (1.25 - i * 0.38) * fade * flick
 				draw_rect(Rect2(p.x - s.size.x / 2.0, p.y - h / 2.0, s.size.x, h), pal[i])
-				draw_circle(Vector2(p.x + s.face * s.size.x / 2.0, p.y), h * 0.75, pal[i])
-				draw_circle(Vector2(p.x - s.face * s.size.x / 2.0, p.y), h * 0.6, pal[i])
+				Shape.circle(self, Vector2(p.x + s.face * s.size.x / 2.0, p.y), h * 0.75, pal[i])
+				Shape.circle(self, Vector2(p.x - s.face * s.size.x / 2.0, p.y), h * 0.6, pal[i])
 		"pillar", "sun":
 			var foot := Vector2(p.x, p.y + s.size.y / 2.0)
 			if s.age < s.arm:  # the warning
@@ -1386,7 +1386,7 @@ func _shot(s: Dictionary) -> void:
 					_poly(PackedVector2Array([foot + Vector2(-w, 0), foot + Vector2(-w * 1.05, -h * 0.45), foot + Vector2(-w * 0.55 + sway, -h * 0.75), foot + Vector2(sway * 1.6, -h * 1.08), foot + Vector2(w * 0.6 + sway, -h * 0.7), foot + Vector2(w * 1.05, -h * 0.4), foot + Vector2(w, 0)]), pal[i])
 			else:
 				for i in 3:
-					draw_circle(foot + Vector2(0, -74), (86 - i * 20) * flick, pal[i])
+					Shape.circle(self, foot + Vector2(0, -74), (86 - i * 20) * flick, pal[i])
 
 
 func _effect(p: Dictionary) -> void:
@@ -1412,7 +1412,7 @@ func _effect(p: Dictionary) -> void:
 			for point in [p.pos, p.to]:
 				draw_arc(point, 48.0 * (1.0 + u), 0, TAU, 40, Color("acf4ff", 1.0 - u), 3)
 		"bend": pass
-		"puff": draw_circle(p.pos, p.r * (1.0 - u * 0.7), Color(p.col, p.col.a * (1.0 - u)))
+		"puff": Shape.circle(self, p.pos, p.r * (1.0 - u * 0.7), Color(p.col, p.col.a * (1.0 - u)))
 		"chip": draw_rect(Rect2(p.pos - Vector2(2, 2), Vector2(4, 4) * (1.2 - u) * p.get("size", 1.0)), p.col)
 		"slash":
 			var way := Vector2(p.dir, -0.35).normalized() * 190.0 * minf(1.0, u * 5.0)
@@ -1433,15 +1433,15 @@ func _effect(p: Dictionary) -> void:
 				draw_line(p.pos - Vector2(0, r[0]), p.pos + Vector2(0, r[0]), c, r[0] - 1.0)
 		"streak": draw_line(p.pos - p.way, p.pos, Color(p.col, p.col.a * (1.0 - u)), 3.0 * (1.0 - u) + 0.5)
 		"drop":
-			draw_circle(p.pos, 3.4, INK)
-			draw_circle(p.pos, 2.2, p.col)
+			Shape.circle(self, p.pos, 3.4, INK)
+			Shape.circle(self, p.pos, 2.2, p.col)
 		"ascend": Orbs.ascend(self, at(world.fighters[p.id]), p.what, u, clock + a)
 		"shard":
 			var pts := PackedVector2Array()
 			for q in p.pts:
 				pts.append(p.pos + q.rotated(p.turn * p.age) * (1.0 - u * 0.35))
 			var lit := maxf(0.1, 0.8 - p.age * 0.12)  # the picture in the glass goes out
-			draw_colored_polygon(pts, Color(lit, lit * 0.94, lit * 1.1, minf(1.0, 2.2 - u * 2.2)), p.uv, p.tex)
+			draw_primitive(pts, PackedColorArray([Color(lit, lit * 0.94, lit * 1.1, minf(1.0, 2.2 - u * 2.2))]), p.uv, p.tex)
 			if p.age > 0:
 				pts.append(pts[0])
 				draw_polyline(pts, Color(0.02, 0.0, 0.04, minf(1.0, 2.0 - u * 2.0)), 3.0)
@@ -1450,8 +1450,8 @@ func _effect(p: Dictionary) -> void:
 			var r: float = p.r * (0.55 + 1.5 * u)
 			var on: Vector2 = p.pos + Vector2(sin(p.age * 0.17 + p.r + p.life) * 7.0 * u, 0)
 			var thin: float = p.col.a * minf(1.0, u * 6.0) * (1.0 - u)
-			draw_circle(on, r, Color(p.col, thin * 0.42))
-			draw_circle(on + Vector2(-r * 0.2, -r * 0.24), r * 0.62, Color(p.col, thin * 0.5))
+			Shape.circle(self, on, r, Color(p.col, thin * 0.42))
+			Shape.circle(self, on + Vector2(-r * 0.2, -r * 0.24), r * 0.62, Color(p.col, thin * 0.5))
 		"wisp":  # a tongue of dark flame
 			var tall: float = p.r * (1.0 - u)
 			var lean := sin(clock * 0.3 + p.pos.x) * 6.0
@@ -1504,7 +1504,7 @@ func _marker(f, to: Transform2D) -> void:
 	if f.state == "daze":
 		for i in 3:
 			var turn := clock * 0.12 + i * TAU / 3
-			draw_circle(to * (here + Vector2(cos(turn) * 22, -84 + sin(turn) * 6)), 6, Color("ffe060"))
+			Shape.circle(self, to * (here + Vector2(cos(turn) * 22, -84 + sin(turn) * 6)), 6, Color("ffe060"))
 	if f.state == "mend":  # to the next limb grown back, else to the end
 		var m: Dictionary = f.mender
 		var done: float = maxf(0.0, f.st - m.start)
