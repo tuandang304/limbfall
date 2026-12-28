@@ -940,7 +940,7 @@ func _light_up() -> void:
 	for l in world.lights:
 		_glow(l.pos + Vector2(0, -30), 100.0, Orbs.LIGHT[l.what][1], 0.5 + 0.1 * sin(clock * 0.1))
 	for s in world.shots:
-		var c: Color = {"blue": Orbs.BLUE[1], "red": Orbs.RED[1], "purple": Orbs.PURPLE[1], "cut": Color("2c3850"), "cross": Color("3c4a64"), "xchain": Chains.SOUL[1], "siphon": Chains.SOUL[1], "snare": Chains.SOUL[1]}.get(s.kind, _palette(s.cls)[1])
+		var c: Color = {"blue": Orbs.BLUE[1], "red": Orbs.RED[1], "purple": Orbs.PURPLE[1], "xchain": Chains.SOUL[1], "siphon": Chains.SOUL[1], "snare": Chains.SOUL[1]}.get(s.kind, _palette(s.cls)[1])
 		if s.kind in ["trap", "limb", "boom", "arrow", "umbra"] or s.age < s.get("arm", 0):
 			continue
 		_glow(s.pos + s.vel * (a - 1.0), 60.0 + maxf(s.size.x, s.size.y) * 0.9, c, 0.6)
@@ -1272,6 +1272,9 @@ func _swing(f) -> void:
 			Chains.lash(self, at(f) + rigs[f.id].hands["r" if i == 0 and not f.lost.arm_r or f.lost.arm_l else "l"], b, dir, f.move.angle, (f.st - f.move.windup) / float(f.move.active), clock + a)
 			continue
 		var u: float = (f.st - f.move.windup) / float(f.move.active)
+		if f.who == "saku" and f.move_id in ["k", "kf"]:
+			Blades.melee_cut(self, b, dir, f.move_id == "kf", u)
+			continue
 		var pal: Array = Chains.SOUL if f.move.has("seek") else AIR if f.who == "saku" else STEEL if f.me.has("arsenal") else PURE if f.me.has("energy") else _palette(f.move.cls)
 		if f.focused():
 			pal = Orbs.RED if f.move_id in ["j3", "jad"] else Orbs.BLUE
@@ -1310,6 +1313,8 @@ func _shot(s: Dictionary) -> void:
 	var dir := signf(s.vel.x) if s.vel.x != 0 else float(s.face)
 	var flick := 1.0 + sin(clock * 0.9) * 0.12
 	match s.kind:
+		"cross":
+			Blades.flying_cross(self, p, s.size, s.vel, clock + a)
 		"blue":
 			if s.vel == Vector2.ZERO:
 				draw_arc(p, 30, -PI / 2, -PI / 2 + TAU * (1.0 - s.age / float(s.life)), 44, Color("d4faff"), 2.5)
@@ -1350,10 +1355,6 @@ func _shot(s: Dictionary) -> void:
 		"siphon", "snare":
 			var hand: Vector2 = at(world.fighters[s.owner]) + rigs[s.owner].hands["l" if s.kind == "siphon" and not world.fighters[s.owner].lost.arm_l else "r"]
 			Chains.line(self, hand, p, clock + a, 0.0, 6.0, 1.0 if s.kind == "siphon" else 0.25)
-		"cut": Blades.cut(self, p, s.vel, 0.35 * dir * (1 if int(s.n) % 2 else -1), clock + a)
-		"cross":
-			Blades.cut(self, p, s.vel, 0.75, clock + a)
-			Blades.cut(self, p + Vector2(dir * 5, 0), s.vel, -0.75, clock + a)
 		"limb" when s.item.has("scrap"): _wreckage(s.item, p, (clock + a) * 0.32 * dir)
 		"limb": _limb(s.item, loose[s.item.n].doll.center() + p - s.pos if loose.has(s.item.n) else p)
 		"wave":

@@ -119,6 +119,8 @@ func _melee() -> void:
 			last = d.strung + 1 >= string.hits
 			if last:
 				h[2] = h[2].merged({"kb": maxf(h[2].kb, string.throw), "hold": 0}, true)
+		if h[2].has("armored_damage") and d.armor > 0:
+			h[2] = h[2].merged({"dmg": h[2].armored_damage}, true)
 		var res: String = d.take_hit(h[2], h[3], dir, h[4], self, h[5])
 		if res == "hit" and not string.is_empty():
 			d.strung += 1
@@ -1790,9 +1792,6 @@ func _step_shots() -> void:
 				var hit: Dictionary = s.move
 				if hit.get("shot", {}).has("end") and s.age >= s.life - int(hit.shot.every):
 					hit = hit.merged(hit.shot.end, true)
-				var contact: Dictionary = hit.get("shot", {}).get("contact", {})
-				if not contact.is_empty() and s.age <= contact.frames:
-					hit = hit.merged({"dmg": contact.armored if d.armor > 0 else contact.damage}, true)
 				var res: String = d.take_hit(hit, s.id, dir, s.power * (s.self if d.id == s.owner else 1.0), self, INF if s.kind == "boom" else s.pos.y)
 				if res == "hit" and s.move.has("shot") and s.move.shot.has("haul"):
 					s.caught = d.id

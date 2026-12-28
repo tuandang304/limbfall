@@ -429,6 +429,7 @@ func _duo() -> void:
 		f.pos.x = -95
 		d.pos.x = 70
 		if who == "saku":
+			d.pos.x = f.pos.x + 55
 			run(36, {"k": true})
 			run(44, {"k": true, "x": 1})
 			await snap("seals")
@@ -474,11 +475,14 @@ func _saku() -> void:
 				run(1, {"grab": true})
 				run({"take1": 18, "take2": 30, "take3": 48, "armor": 34}[what])
 			"stand": run(20)
-			"cut": run(17, {"k": true})
-			"cross": run(24, {"k": true, "x": 1})
+			"cut", "cross":
+				d.pos.x = f.pos.x + 55
+				d.exhaust()
+				run(13 if what == "cross" else 10, {"k": true, "x": 1 if what == "cross" else 0})
 			"three":
-				f.gain("might")
-				run(18, {"k": true})
+				d.pos.x = f.pos.x + 55
+				d.exhaust()
+				run(12, {"k": true, "down": true})
 			"charge": run(56, {"l": true, "l_held": true})
 			"fire1": run(74, {"l": true, "l_held": true})
 			"fire2": run(90, {"l": true, "l_held": true})
@@ -787,9 +791,9 @@ func _demo() -> void:
 	var saku := [
 		["Nhặt ánh sáng nâng cấp: hiệu ứng mới", 500.0, 130, [[20, {"grab": true}]], "light"],
 		["Nhặt nâng cấp phòng thủ", 500.0, 120, [[20, {"grab": true}]], "shield"],
-		["K: nhát chém không khí", 330.0, 90, [[15, blue]], "one"],
-		["K ở nâng cấp 2: ba nhát một lúc", 330.0, 90, [[15, blue]], ""],
-		["A/D+K: chém chéo, cắt tay đã gãy", 330.0, 100, [[15, red]], "one"],
+		["K: thúc chỏ tích ấn Split", 55.0, 90, [[15, blue]], "one"],
+		["S+K: giăng lưới sát chân", 55.0, 90, [[15, ground_chain]], ""],
+		["A/D+K: chém chéo, cắt tay đã gãy", 55.0, 100, [[15, red]], "one"],
 		["Giữ L đủ lâu: lửa hình nón", 230.0, 160, [[15, fused]], "let go"],
 		["S+L: gọi chó săn và vệ binh", 420.0, 330, [[15, call_pair]], "shoots"],
 		["J+K khi đủ nộ: ngàn nhát chém", 320.0, 260, [[25, sky]], "limb"],
@@ -1055,7 +1059,7 @@ func _jino() -> void:
 func _pact_moves() -> void:
 	main.picks = ["saku", "gozo"]
 	await snap("roster")
-	for entry in [["split", 49, {"l":true, "x":1}], ["web", 24, {"k":true,"down":true}], ["pact",65, {"l":true,"down":true}], ["night",110,{"l":true}]]:
+	for entry in [["scarlet-cross", 25, {"l":true, "x":1}], ["split", 49, {"l":true, "x":1}], ["web", 24, {"k":true,"down":true}], ["pact",65, {"l":true,"down":true}], ["night",110,{"l":true}]]:
 		var who: String = "jino" if entry[0] == "night" else "saku"
 		begin(who, "gozo")
 		run(140)
@@ -1064,8 +1068,8 @@ func _pact_moves() -> void:
 		var f = w.fighters[0]
 		f.pos.x = -80
 		f.gain("might")
-		f.meter = 100
-		w.fighters[1].pos.x = 80
+		f.meter = 50 if entry[0] == "scarlet-cross" else 100
+		w.fighters[1].pos.x = 270 if entry[0] == "scarlet-cross" else 80
 		run(entry[1], entry[2])
 		await snap(entry[0])
 		if entry[0] == "pact":

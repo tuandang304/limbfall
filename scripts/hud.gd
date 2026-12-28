@@ -420,7 +420,9 @@ func _cooling(ci: Node2D, side: int) -> void:
 		if f.cfg.moves[k[1]].has("muster") and f.can_use(k[1]):  # what it would raise
 			all[-1].append("FULL" if f.recruit.is_empty() else "%s %d%%" % [f.recruit.kind.to_upper(), ceili(toll)])
 		if toll > 0.0 and f.can_use(k[1]):
-			if all[-1].size() < 6:
+			if k[1] == "lf" and f.me.has("kiln"):
+				all[-1].append("SPLIT" if f.move_for("lf").has("split") else "%d%%" % toll)
+			elif all[-1].size() < 6:
 				all[-1].append("%d%%" % toll)
 			if toll > f.meter:
 				all[-1][3] = Color("3a3f5c")
@@ -653,7 +655,7 @@ func _moves(f, r: Rect2) -> void:
 	var gap := 466.0 / rows.size()
 	for i in rows.size():
 		var y := r.position.y + 58 + i * gap
-		var m: Dictionary = f.cfg.moves[rows[i][1]]
+		var m: Dictionary = f.move_for(rows[i][1])
 		var copy: Dictionary = f.copy_for(rows[i][1]) if rows[i][1] in ["ld", "lf"] else f.stolen if rows[i][1] == "kp" else {}
 		if not copy.is_empty():
 			m = copy
@@ -695,8 +697,8 @@ func _moves(f, r: Rect2) -> void:
 			info = "hook, pull in, knee"
 		elif m.has("reel"):
 			info = "spend 3 marks to pull both sides"
-		elif m.has("brand") and m.has("shot") and m.shot.has("contact"):
-			info = "rend, stronger up close"
+		elif m.has("armored_damage"):
+			info = "rend, stronger vs armour"
 		elif m.has("brand"):
 			info = "split seal" if m.brand == 1 else "rend seal"
 		elif m.has("kindled"):

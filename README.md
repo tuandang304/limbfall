@@ -165,7 +165,7 @@ Two arcs orbit Gozo when he has enough Focus to intercept two attacks. Each inte
 | | Tap L | Hold L | S+L | A/D+L |
 |---|---|---|---|---|
 | Gozo | 100% | 45% | 35% | 60% |
-| Sukana | 100% | 40% | 60% | 80% |
+| Sukana | 100% | 40% | 60% | 25% below full, 80% at full |
 | Tojill | 70% | 50% | 30% | 45% |
 | Yunta | 100% | 40% | 30% | 15% (the claw, WASD+L) |
 | Sylos | 80%, stolen moves are free | 45% | 35% | 50% |
@@ -175,19 +175,22 @@ Two arcs orbit Gozo when he has enough Focus to intercept two attacks. Each inte
 
 ### Sukana
 
+After the power light, close in with **A/D+J → J → J → K → S+K → J → J → J**. Release the direction after the first step. On the elbow hit, press S+K to catch the opponent at your feet. Release S and tap J on each hit to finish with Split Palm. K and A/D+K only strike in front. Save L for ranged attacks.
+
 Land two different cuts to ignite White Fire. The timer starts at eight seconds and resets on gaining a new seal. Repeating the same cut gives no extra time. A block gives no seal.
 
 | Input | Effect |
 |---|---|
-| K or third J | Gain Split with a fan of cuts or a palm strike. |
-| A/D+K | Gain Rend. Deals 15 damage in the first five frames of flight, 18 against armour before mitigation, 10 at range. An intact shell still blocks it. |
+| K or third J | Gain Split with a 7-damage elbow or a palm strike. |
+| A/D+K | Gain Rend with a close cross cut. Deals 15 damage, or 18 against armour before mitigation. An intact shell still blocks it. |
 | W+K or air J | Gain Rend with a rising cut or an aerial slash. |
 | A/D+J, S+J | Rush and strike twice, or sweep a broken leg. |
 | Hold L | Normal fire charges for 56 frames and deals 21. Both seals change the next blast to White Fire, which charges for 38 frames and deals 39 at up to 470 pixels. Releasing early keeps the seals and gives the super back. |
 | Tap L at full meter | Scarlet Court, 8 seconds: a sure cut on a random limb every half second. The fourth one lights both seals. |
-| S+K | Spread a web on both sides. A grounded hit roots the rival for 54 frames and grants Rend. |
+| S+K | Spread a web 64 pixels to either side. A grounded hit roots the rival for 54 frames and grants Rend. |
 | S+L | Call Maho and Arito together once per match, even across respawns. Maho adapts to repeated attacks and uses a blade. Arito heals itself, grabs and calls lightning. A successful summon marks the command USED. |
-| A/D+L | World Split needs both arms. The two red edges close on the cut during the hand sign. After 43 frames the cut travels 730 pixels in the chosen direction, bypasses guard and takes one life. Interrupt the windup, jump or roll through it. |
+| A/D+L below full | Scarlet Cross costs 25%. One arm sends a wide, piercing X forward for 20 damage and Rend. It can sever a broken arm. Block or parry it. |
+| A/D+L at 100% | World Split costs 80% and needs both arms. The two red edges close on the cut during the hand sign. After 43 frames the cut travels 730 pixels in the chosen direction, bypasses guard and takes one life. Interrupt the windup, jump or roll through it. |
 
 Try S+J → J → hold L to light both seals and fire, or J → W+J → air J → J to launch and dive.
 
