@@ -36,6 +36,7 @@ var lag := 0.0             ## broken arms: attack frames owed
 var hit_ids: Array = []
 var connected := false
 var role_links := {}
+var combo := {}           ## the main role's pursuit, damage scaling and hit limit
 var flow_hit := false
 var flow_input := {}
 var flow_foe := -1          ## whoever the last linked blow landed on
@@ -144,10 +145,17 @@ func use_tuning(tuning: Dictionary) -> void:
 	_build()
 
 
+func combo_routes() -> Array:
+	var role: Dictionary = t.classes[me.main]
+	var routes: Array = role.get("routes", [])
+	return [role.air_combo.route] + routes if me.get("air_combo", false) else routes
+
+
 ## The move set, with or without the power light.
 func _build() -> void:
 	cfg = t.classes[cls].duplicate(true)
 	role_links = t.classes[me.main].links.duplicate(true) if might > 0 and me.get("role_combo", false) else {}
+	combo = t.classes[me.main].get("string", {}) if not role_links.is_empty() else {}
 	if not role_links.is_empty():  # the role's routes stay; a fighter may add their own
 		for m in me.get("links", {}):
 			role_links[m] = role_links.get(m, {}).merged(me.links[m], true)
@@ -156,8 +164,17 @@ func _build() -> void:
 			cfg.moves[m] = t.classes[me.sub].moves[m].duplicate(true)
 		cfg.moves[m].cls = me.sub if m in me.sub_moves else cls
 	for m in me.get("own", {}):
-		cfg.moves[m] = me.own[m].duplicate(true)
+		cfg.moves[m] = true_move(m)
 		cfg.moves[m].cls = cls
+	if might > 0 and me.get("air_combo", false):
+		var air: Dictionary = t.classes[me.main].air_combo
+		for m in air.links:
+			role_links[m].merge(air.links[m])
+		# Keep the fighter's own limb, pose, damage and on-hit effects.
+		cfg.moves.jaf = me.own.ja.merged(air.jaf, true)
+		cfg.moves.jaf.cls = cls
+		cfg.moves.jaf.erase("next")
+		cfg.moves.jaf.erase("both")
 	if bare():
 		for m in t.bare.moves:
 			if might > 0 and (m == "ku" or me.get("own", {}).has(m)):
@@ -173,6 +190,9 @@ func _build() -> void:
 	else:
 		cfg.merge(me.get("guard", {}), true)
 	if might > 0:
+		if not loan.is_empty() and role_links.has("k"):
+			# Copied attacks keep their original K to down-K cancel.
+			role_links.k = {"kd": "kd"}
 		for m in loan.get("moves", {}):
 			cfg.moves[m] = loan.moves[m].duplicate(true)
 			cfg.moves[m].cls = loan.cls
@@ -195,7 +215,7 @@ func _build() -> void:
 	cfg.moves.js2.erase("next")
 	for m in ["js1", "js2"]:
 		cfg.moves[m].cls = cls
-	if cfg.moves.has(move_id) and not move.has("from"):  # a copied move is not in the set
+	if cfg.moves.has(move_id) and not move.has("from") and not move.has("variant") and not move.has("primed"):  # preserve copies and active melee variants
 		move = cfg.cross if move_id == "lf" and me.has("kiln") and move.has("shot") else cfg.moves[move_id]
 
 
@@ -441,7 +461,13 @@ func steal(d, keep: int, world) -> void:
 
 ## A copy of a move as it was born with them, whatever they hold now.
 func true_move(m: String) -> Dictionary:
-	return (me.own if me.has("own") else cfg.moves)[m].duplicate(true)
+	var row: Dictionary = (me.own if me.has("own") else cfg.moves)[m]
+	# A ranged or travelling special with a separate melee variant keeps its own physics.
+	if me.get("role_combo", false) and not me.get("melee", {}).has(m):
+		var strikes: Dictionary = t.classes[me.main].get("strikes", {})
+		if strikes.has(m):
+			return strikes[m].merged(row, true).duplicate(true)
+	return row.duplicate(true)
 
 
 ## What a sword of a space may hold: their K moves, but none that only dodge, swap places or raise soldiers.
@@ -1044,6 +1070,40 @@ func _try_attack(inp: Dictionary, world) -> bool:
 	return false
 
 
+func melee_link(world) -> bool:
+	return not combo.is_empty() and state == "attack" and flow_hit and flow_foe >= 0 and world.fighters[flow_foe].strung > 0
+
+
+## Choose the close version before replacing the previous attack. Keep costs and
+## cooldowns on the original button. A borrowed K always stays with its donor's kit.
+func _melee_strike(m: String, base: Dictionary, inp: Dictionary, world) -> Dictionary:
+	var row: Dictionary = me.melee
+	var linked := melee_link(world)
+	var primed: bool = linked and move.get("primed", false)
+	if primed and m in ["j1", "j2"]:
+		return base.merged({"primed": true})
+	var variant := "purple" if primed and m in ["kf", "j3"] else m
+	if not row.has(variant):
+		return base
+	if not linked:
+		if not row.has("range") or m not in ["k", "kf"] or not world.anchor(id).is_empty():
+			return base
+		var dir: int = inp.x if inp.x != 0 else face
+		var close := false
+		for foe in world.fighters:
+			var gap: Vector2 = foe.pos - pos
+			if foe.id != id and not foe.gone() and gap.x * dir >= 0 and absf(gap.x) <= row.range and absf(gap.y) < 52 and not world.apart(self, foe):
+				close = true
+				break
+		if not close:
+			return base
+	var strike: Dictionary = t.classes[me.main].strikes.get(variant, {}).merged(row[variant], true)
+	strike.merge({"needs": base.needs, "cls": cls, "cost": base.get("cost", 0), "variant": true})
+	if linked and m == "kd" and move.get("force_color") == "blue":
+		strike.primed = true
+	return strike
+
+
 func start(m: String, inp: Dictionary, world) -> bool:
 	var key := _key(m)
 	if charges > 0 and might > 0 and can_use(me.passive.move):
@@ -1082,6 +1142,8 @@ func start(m: String, inp: Dictionary, world) -> bool:
 		return false
 	var selected := move_for(m)
 	cool[m] = int(selected.get("cooldown", 0) * (boon.get("cooldown", {}).get(m, 1.0) if reign > 0 else 1.0))
+	if not combo.is_empty() and loan.is_empty() and me.has("melee") and key in ["j", "k"]:
+		selected = _melee_strike(m, selected, inp, world)
 	meter -= toll(m)
 	buf[_key(m)] = 0
 	if key == "l":
@@ -1159,14 +1221,33 @@ func _role_followup(inp: Dictionary, world) -> bool:
 	var links: Dictionary = role_links.get(move_id, {})
 	if buf.k > 0:
 		# Use the normal K path so air limits, cooldowns and costs still apply.
-		if move_id.begins_with("j"):
+		var button := "ku" if aim.up else "kd" if aim.down else "kf" if aim.x != 0 else "k"
+		var sweep: bool = move_id == "jd" and button == "ku" and me.get("air_combo", false)
+		if move_id.begins_with("j") and not sweep:
 			return _try_attack(aim, world)
-		return links.has("ku" if aim.up else "kd" if aim.down else "kf" if aim.x != 0 else "k") and _try_attack(aim, world)
+		if not links.has(button):
+			return false
+		# Close the gap even when only the tip of the opening strike connected.
+		var chase := (move_id == "k" or sweep) and combo.has("chase") and loan.is_empty() and melee_link(world)
+		if not _try_attack(aim, world):
+			return false
+		if sweep and chase:
+			move = move.merged(t.classes[me.main].air_combo.lift, true)
+		if chase:
+			move = move.merged({"seek": combo.chase, "chasing": true}, true)
+		return true
 	var key := "up" if aim.up else "down" if aim.down else "side" if aim.x != 0 and links.has("side") else "j"
 	if not links.has(key):
 		return false
 	var follow: String = links[key]
-	var string: Dictionary = me.get("string", {})
+	if follow == "jaf":
+		# Side J chooses the exit direction, even when it means crossing the target.
+		if grounded or not melee_link(world) or not start(follow, aim, world):
+			return false
+		if (world.fighters[flow_foe].pos.x - pos.x) * face < 0:
+			move = move.merged({"crossing": true})
+		return true
+	var string := combo
 	if follow in ["ja", "jad"] and grounded:
 		if string.is_empty():
 			return false
@@ -1288,6 +1369,18 @@ func _attack(inp: Dictionary, world) -> void:
 		vel.x *= 0.95 if fast else 0.87
 	elif not fast and inp.x != 0:
 		vel.x = move_toward(vel.x, inp.x * me.air_speed * speed_mult(), g.air_accel * 0.7)
+	if move_id == "jaf" and st <= move.windup:
+		var target = world.fighters[flow_foe]
+		if not target.gone() and not world.apart(self, target):
+			var gap: Vector2 = target.pos - pos
+			var left: float = move.windup - st + 1
+			var offset := Vector2(face * move.offset, 0)
+			if move.get("crossing", false):
+				# Arc above the rival and come level again on the strike frame.
+				offset.y = minf(left, 2.0) * move.arc * sin(PI * st / move.windup)
+			vel = ((gap - offset) / left + target.vel).limit_length(move.speed)
+	elif move_id == "jaf" and fast:
+		vel *= 0.6
 	if move.has("seek") and _key(move_id) == "l" and st == done:
 		vel.x *= 0.15
 	if move.has("seek") and (fast and not (move.has("chasing") and move.has("rise")) or move.has("chasing") and st < move.windup):
@@ -1714,7 +1807,7 @@ func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world, at_
 	used_up = false  # being hit off the stage gives the way back again
 	used_side = false
 	face = -dir
-	world.event("hit", {"pos": pos + Vector2(0, -40), "id": id, "dmg": dmg, "speed": speed, "dir": dir, "limb": limb})
+	world.event("hit", {"pos": pos + Vector2(0, -40), "id": id, "dmg": dmg, "speed": speed, "dir": dir, "limb": limb, "force_color": m.get("force_color", "")})
 	if limb in ["head", "torso"] and wounds[limb] >= 100.0:  # nothing left of it: that is a life
 		lost.head = limb == "head"
 		world.lose_life(self, "head" if limb == "head" else "cleave" if m.get("cls", "") == "warrior" and m.needs == "weapon" else "blast", dir)

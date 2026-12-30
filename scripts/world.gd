@@ -112,7 +112,7 @@ func _melee() -> void:
 		var a = h[0]
 		var d = h[1]
 		var dir: int = a.face if h[2].get("both", false) == false else (1 if d.pos.x >= a.pos.x else -1)
-		var string: Dictionary = a.me.get("string", {}) if not a.role_links.is_empty() else {}
+		var string: Dictionary = a.combo if t.classes[a.me.main].get("strikes", {}).has(h[3]) or a.role_links.has(h[3]) else {}
 		var last := false
 		if not string.is_empty():  # a long string fades, and its last blow throws them clear
 			h[4] *= maxf(string.least, 1.0 - string.fade * maxf(0.0, d.strung + 1 - string.from))
@@ -1662,7 +1662,7 @@ func _landed(a, d, m: Dictionary, power: float, res: String) -> void:
 		if not a.role_links.is_empty() and a.state == "attack" and a.move == m:
 			a.flow_hit = true
 			a.flow_foe = d.id
-			if a.me.has("string") and a.move_id in ["ju", "ku"]:  # rises with whoever he threw up
+			if not a.combo.is_empty() and a.move_id in ["ju", "ku"]:  # rises with whoever he threw up
 				a.vel = Vector2(0, minf(d.vel.y, 0.0))
 			if a.move_id == "kd" and m.has("reel") and a.hit_ids.size() == 1:
 				a.face = 1 if d.pos.x >= a.pos.x else -1
@@ -1671,7 +1671,7 @@ func _landed(a, d, m: Dictionary, power: float, res: String) -> void:
 			if (m.has("draw_in") or a.move_id in ["jf", "j1", "j2", "jd", "ja"]) and not d.gone():
 				# Stop a lunge on contact. Leave time for a buffered follow-up.
 				a.vel.x = 0.0
-				d.stun = maxi(d.stun, int(a.me.get("string", {}).get("stun", 17)))
+				d.stun = maxi(d.stun, int(a.combo.get("stun", 17)))
 				if a.move_id == "ja":
 					d.vel.y = maxf(d.vel.y, 0.0)
 				if a.move_id == "kd":

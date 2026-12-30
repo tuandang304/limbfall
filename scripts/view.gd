@@ -304,6 +304,7 @@ func tick() -> void:
 	for f in world.fighters:
 		var fast: bool = f.state in ["dash", "roll", "hurl"] or f.state == "attack" and (f.move.has("slip") or f.move.has("seek") or not f.leash.is_empty()) or f.state == "hitstun" and f.vel.length() > 9.0 or (f.shady() or f.me.has("arsenal")) and f.state == "attack" and (f.move.get("dash", 0.0) > 6.0 or f.move.has("pass") or f.move.has("dive"))
 		fast = fast or f.me.has("arsenal") and f.reign > 0 and f.vel.length() > 5.0
+		fast = fast or (f.state == "attack" and f.move_id == "jaf" and f.st < f.move.windup)
 		if fast and fine:
 			trail[f.id].append(f.pos)
 		if trail[f.id].size() > ((9 if f.reign > 0 else 6) if fast else 0):
@@ -434,12 +435,20 @@ func _react(e: Dictionary) -> void:
 			for i in 14:
 				puff(e.pos + Vector2(0, -36), Vector2.from_angle(i * 0.45) * 2.4, HOT[i % 3], 18, 6)
 		"hit":
+			var tint: Color = Color("fff08a")
+			if e.get("force_color", "") != "":
+				var purple: bool = e.force_color == "purple"
+				tint = Orbs.PURPLE[1] if purple else Orbs.BLUE[2] if e.force_color == "blue" else Orbs.RED[1]
+				fx.append({"kind": "ring", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 16 if purple else 10, "col": tint, "r": 76.0 if purple else 43.0})
+				if purple:
+					for side in [-1, 1]:
+						fx.append({"kind": "cutline", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 12, "col": Orbs.PURPLE[2], "way": Vector2(95, side * 42)})
 			shake = maxf(shake, minf(e.speed * 0.55, 9.0))
 			if e.speed > 11.0:
 				bend(e.pos, 0.3, 16)
-			fx.append({"kind": "star", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 9, "col": Color("fff08a"), "r": 13.0 + e.speed * 2.6})
+			fx.append({"kind": "star", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 9, "col": tint, "r": 13.0 + e.speed * 2.6})
 			for i in int(3 + e.speed / 2.0):
-				fx.append({"kind": "chip", "pos": e.pos, "vel": Vector2(e.dir * (2 + i % 4), -3.4 + i * 0.9), "g": 0.25, "age": 0, "life": 18, "col": Color("fff08a")})
+				fx.append({"kind": "chip", "pos": e.pos, "vel": Vector2(e.dir * (2 + i % 4), -3.4 + i * 0.9), "g": 0.25, "age": 0, "life": 18, "col": tint})
 		"block":
 			kick[e.id] = 1.0
 		"parry":
@@ -1129,7 +1138,12 @@ func _fighter(f) -> void:
 			draw_polyline(ring, Color("7af0a0") if i == 0 else Color("e0ffe8"), 2.5 - i)
 	if f.barrier():
 		Orbs.horizon(self, here + Vector2(0, -42), int(f.focus / f.me.focus.stop), clock + a)
-	if f.focused() and f.state == "attack" and f.move_id.begins_with("j"):
+	if f.state == "attack" and f.move.has("force_color"):
+		if f.st < f.move.windup + f.move.active:
+			var hands: Dictionary = rigs[f.id].hands
+			var lead: Vector2 = hands.l if not f.lost.arm_l and (f.lost.arm_r or hands.l.x * f.face >= hands.r.x * f.face) else hands.r
+			Orbs.fist(self, here + lead, f.move.force_color, f.st / float(f.move.windup), clock + a)
+	elif f.focused() and f.state == "attack" and f.move_id.begins_with("j"):
 		var palm := here + Vector2(f.face * 36, -48)
 		if f.move.has("draw_in"):
 			Orbs.field(self, palm, 42.0, Orbs.BLUE, 1, clock + a)
@@ -1284,9 +1298,11 @@ func _swing(f) -> void:
 		if f.who == "saku" and f.move_id in ["k", "kf"]:
 			Blades.melee_cut(self, b, dir, f.move_id == "kf", u)
 			continue
-		var pal: Array = Chains.SOUL if f.move.has("seek") else AIR if f.who == "saku" else STEEL if f.me.has("arsenal") else PURE if f.me.has("energy") else _palette(f.move.cls)
+		var pal: Array = Chains.SOUL if f.move.has("seek") and f.combo.is_empty() else AIR if f.who == "saku" else STEEL if f.me.has("arsenal") else PURE if f.me.has("energy") else _palette(f.move.cls)
 		if f.focused():
-			pal = Orbs.RED if f.move_id in ["j3", "jad"] else Orbs.BLUE
+			pal = Orbs.RED if f.move_id in ["j3", "jad", "kd", "kf"] else Orbs.BLUE
+			if f.move.get("force_color") == "purple":
+				pal = Orbs.PURPLE
 		var big := 1.0 if not f.move_id in ["throw"] else 0.6
 		for ring in 3:
 			var inner := 0.55 + ring * 0.1 + u * 0.15

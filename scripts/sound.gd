@@ -181,6 +181,8 @@ func tick(world, to: Transform2D) -> void:
 ## A move lets go: the sound of what leaves the hand, or of the air it cuts.
 func _strike(f, here: Vector2) -> void:
 	var m: Dictionary = f.move
+	if m.has("force_color"):
+		play(m.force_color, -7.0, here, 1.2)
 	if m.has("cone"):  # the string goes
 		play("arrow", -2.0, here, 0.6)
 		play("boom", 0.0, here, 0.7)

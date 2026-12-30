@@ -24,6 +24,7 @@ var smart := false        ## plays the next exchange well; rolled once per excha
 var broken_at := 70.0
 var saving := false        ## keeps the bar for the super; rolled each time some of it is spent
 var bar := 0.0
+var route := []      ## remaining moves in a main-role combo
 var strung := 0            ## the blow of its string it has already answered
 var closing := false      ## walking in instead of shooting
 
@@ -121,27 +122,11 @@ func think(world) -> Dictionary:
 	if foe.state == "burst":
 		return out
 
-	if not (f.flow_hit and f.state == "attack" and f.me.has("string")):
+	if not f.melee_link(world) or not f.loan.is_empty():
 		strung = 0
-	elif world.fighters[f.flow_foe].strung != strung:  # each blow that lands is a new chance to go on, or to drop it
+	elif world.fighters[f.flow_foe].strung != strung:
 		strung = world.fighters[f.flow_foe].strung
 		_string(f, side)
-
-	# Confirm each close hit before committing to the next swing.
-	if f.me.has("kiln") and f.state == "attack" and f.flow_hit and queue.is_empty() and f.grounded:
-		if f.move_id == "k" and f.ready("kd"):
-			out.k = true
-			out.down = true
-			return out
-		if f.move_id == "jd" and f.can_use("j3"):
-			out.j = true
-			return out
-		if f.move_id in ["kd", "jf", "j1", "j2"] and f.can_use("j1"):
-			if f.move_id == "j2" and f.ready("k") and f.ready("kd"):
-				out.k = true
-			else:
-				out.j = true
-			return out
 
 	if not queue.is_empty():
 		var q: Dictionary = queue[0]
@@ -235,19 +220,35 @@ func _rest() -> void:
 	closing = rng.randf() > {"warrior": 0.18, "archer": 0.5, "mage": 0.5}[cls]
 
 
-## The next blow of a long string: any key that links from the one that landed.
+## Follow the same routes shown on pause. Confirm each hit before the next input.
 func _string(f, side: int) -> void:
 	queue.clear()
+	var links: Dictionary = f.role_links.get(f.move_id, {})
+	if strung == 1:
+		route = []
+		var options: Array = f.combo_routes().filter(func(r): return r[0] == f.move_id)
+		if not options.is_empty() and rng.randf() < d.combo:
+			route = options[rng.randi() % options.size()].slice(1)
+	if not route.is_empty():
+		var follow: String = route.pop_front()
+		var button = links.find_key(follow)
+		if button != null and f.ready(follow):
+			_link(button, side, 2)
+			return
+		route = []
 	if rng.randf() > d.combo:
 		return
-	var links: Dictionary = f.role_links.get(f.move_id, {})
 	var keys: Array = links.keys().filter(func(k): return not k.begins_with("k") or f.ready(k))
-	if f.move_id == "j2" and f.ready("k") and f.ready("kd"):
-		keys.append("k")
+	if "k" in keys and not f.ready("kd") and not f.role_links.get("k", {}).has("j"):
+		keys.erase("k")
 	if keys.is_empty():
 		return
 	var key: String = keys[rng.randi() % keys.size()]
-	_press("k" if key.begins_with("k") else "j", side if key in ["side", "kf"] else 0, key in ["up", "ku"], key in ["down", "kd"], rng.randi_range(2, 7))
+	_link(key, side, rng.randi_range(2, 7))
+
+
+func _link(key: String, side: int, delay: int) -> void:
+	_press("k" if key.begins_with("k") else "j", side if key in ["side", "kf"] else 0, key in ["up", "ku"], key in ["down", "kd"], delay)
 
 
 func _press(btn: String, x: int, up: bool, down: bool, delay := 1) -> void:
@@ -408,14 +409,14 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 		if r < 0.36:
 			f.face = side
 			_press("j", 0, false, false)
-			if not (f.me.has("kiln") and f.might > 0) and rng.randf() < d.combo:
+			if f.combo.is_empty() and rng.randf() < d.combo:
 				_press("j", 0, false, false, 14)
 				_press("j", 0, false, false, 28)
 				if rng.randf() < d.combo:
 					_press("k", side, false, false, 40)
 		elif r < 0.62:
 			_press("j", side, false, true)
-			if not (f.me.has("kiln") and f.might > 0) and rng.randf() < d.combo:
+			if f.combo.is_empty() and rng.randf() < d.combo:
 				_press("k", side, false, false, 12)
 		elif r < 0.88:
 			_press("j", side, false, false)

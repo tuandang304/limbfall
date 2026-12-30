@@ -11,6 +11,21 @@ const PURPLE := [Color("8a18d8"), Color("e060ff"), Color("fff0ff")]
 const LIGHT := {"might": [Color("f09018"), Color("ffd850"), Color("fffbe0")], "armor": [Color("10a890"), Color("60f0d0"), Color("f0fffa")]}
 
 
+## Energy stays on the striking hand. Only the two colors orbiting it come together.
+static func fist(ci: CanvasItem, p: Vector2, color: String, phase: float, clock: float) -> void:
+	if color == "purple":
+		if phase < 1.0:
+			merging(ci, p, phase, 0.0, clock)
+		else:
+			purple(ci, p, 19.0 + 7.0 * (phase - 1.0), clock)
+		return
+	var pull := color == "blue"
+	var pal := BLUE if pull else RED
+	var u := minf(phase, 1.0)
+	field(ci, p, 22 + 20 * u, pal, 1 if pull else -1, clock * 1.6)
+	ball(ci, p, 4 + 8 * u, pal, clock)
+
+
 ## The curve stays visible for a few frames after Red rounds the far shoulder.
 static func returning(ci: CanvasItem, p: Vector2, s: Dictionary, clock: float) -> void:
 	var row: Dictionary = s.loop.row

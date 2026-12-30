@@ -3,7 +3,7 @@
 # Date: 2026-12-25
 extends SceneTree
 ## Pictures of every screen. Run (needs a window):
-## godot --path . -s tests/shots.gd -- <folder> [select|feedback|limbs|guards|moves|states|menus|gozo|counterplay|saku|duo|pact_moves|play|fps|demo|reel|sylos|jino|tojill|grip|dead|carry <first case>|yunta|take|angle <fighter>]
+## godot --path . -s tests/shots.gd -- <folder> [air_combo|select|feedback|limbs|guards|moves|states|menus|gozo|gozo_melee|counterplay|saku|duo|pact_moves|play|fps|demo|reel|sylos|jino|tojill|grip|dead|carry <first case>|yunta|take|angle <fighter>]
 ## demo plays Saku's moves one after another ("demo gozo": Gozo's, "demo sylos": Sylos); record it with --write-movie <file.avi> --fixed-fps 60 before -s
 
 const Cpu := preload("res://scripts/cpu.gd")
@@ -325,6 +325,26 @@ func _counterplay() -> void:
 			main.view.zoom_was = main.view.zoom
 			if OS.get_cmdline_user_args().has("frames") or i in ([32, 47, 77, 87] if gozo else [54, 78, 94]):
 				await snap(("red" if gozo else "pair") + str(i))
+
+
+func _gozo_melee() -> void:
+	begin("gozo", "saku")
+	run(140)
+	var f = main.world.fighters[0]
+	f.gain("might")
+	f.pos.x = -30
+	main.world.fighters[1].pos.x = 30
+	for keys in [{"j": true}, {"k": true}, {"k": true, "down": true}, {"k": true, "x": 1}]:
+		run(1, keys)
+		for frame in 30:
+			run(1)
+			if f.flow_hit and f.freeze > 0 and f.buf.j == 0 and f.buf.k == 0:
+				break
+		main.view.zoom = 2.4
+		main.view.zoom_was = 2.4
+		main.view.cam = Vector2(0, -48)
+		main.view.cam_was = main.view.cam
+		await snap("gozo-" + f.move_id)
 
 
 func _gozo() -> void:
@@ -1304,3 +1324,44 @@ func _yunta() -> void:
 		run(110, {}, {"x": -1 if part[2] != "inside" else 1})
 		run(20, {}, {"j": true, "x": -1 if part[2] != "inside" else 1})
 		await snap("wall-" + part[2])
+
+
+## One frame per simulation tick. Play at 30 fps for a half-speed input guide.
+func _air_combo() -> void:
+	var layer := CanvasLayer.new()
+	root.add_child(layer)
+	var guide := Label.new()
+	layer.add_child(guide)
+	guide.position = Vector2(320, 622)
+	guide.size = Vector2(640, 54)
+	guide.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	guide.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	guide.add_theme_font_size_override("font_size", 24)
+	guide.add_theme_constant_override("outline_size", 8)
+	for who in ["gozo", "saku"]:
+		begin(who, "yunta")
+		main.brains[1] = null
+		var f = main.world.fighters[0]
+		var d = main.world.fighters[1]
+		f.gain("might")
+		d.gain("might")
+		f.pos.x = -32
+		d.pos.x = 32
+		run(150)
+		var side := 1 if who == "gozo" else -1
+		var keys := [{"j": true, "down": true}, {"k": true, "up": true}, {"j": true}, {"j": true, "x": side}]
+		var names := ["S+J", "W+K", "J", "D+J" if side > 0 else "A+J"]
+		var step := 0
+		var press := 12
+		for tick in 108:
+			var inp := {}
+			if tick == press and step < keys.size():
+				inp = keys[step]
+				step += 1
+			var before: float = d.damage
+			run(1, inp)
+			if d.damage > before:
+				press = tick + 6
+			guide.text = f.me.name + "     " + "    >    ".join(names.slice(0, step))
+			await snap(who)
+	layer.queue_free()

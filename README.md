@@ -113,14 +113,45 @@ After the power light, press the next button as the hit lands. Release the previ
 | Main role | Fighters | Routes |
 |---|---|---|
 | Both | All six | J → J → W+J → J → J, or S+J → W+J → J → J |
-| Warrior | Gozo, Sukana, Yunta | A/D+J → J → J → K → S+K → J → J → J |
+| Warrior | Gozo, Sukana, Yunta | J → K → J → J, or A/D+J → J → J → K → S+K → J → J → J |
 | Assassin | Tojill, Sylos, Sun Jino | A/D+J → J → J → K |
 
 For a new fighter, set `main` to the role and `role_combo` to true. Define the 16 inputs under `own`. The role's `links` table selects follow-ups on hit. Throws, pickups, defense and conditional variants are separate.
 
+### Warrior J/K combos
+
+Start with J → K at close range. Once K hits, choose a finish.
+
+| Next input | Result |
+|---|---|
+| J → J | Resume at the second standing strike and launch with the third. This works while S+K is cooling. |
+| A/D+K toward the target | Finish immediately with a heavy strike. |
+| W+K → J → S+J | Launch, hit in the air and dive. |
+| S+K | Extend the string. Follow with J → J → J, A/D+K or W+K → J → S+J. |
+
+These branches also work when a melee K opens the fight. Directional K follows the target into reach. Gozo still casts at range and Yunta uses the copied attacks while borrowing. Each fighter keeps their own cooldowns, costs and L moves.
+
+For a new warrior, inherit timing and movement from `classes.warrior.strikes`. Define damage, animation, limb requirements and effects under `own`. For a ranged or travelling K, put its close version under `melee`. The pause menu and CPU both read `classes.warrior.routes`. Run `tests/test_rules.gd -- combos` to check both directions and the edge of melee range.
+
+### Gozo and Sukana • directional air finish
+
+After taking the power light, start close with **S+J → W+K → J**. Press each input as the previous hit lands. The sweep lets W+K chase and pop the target higher. Release W before J.
+
+| While airborne | Finish |
+|---|---|
+| D+J | Send the rival to the right. |
+| A+J | Send the rival to the left. |
+| S+J | Dive and drive them down. |
+
+Choose the opposite direction to cross over the rival and send them back toward the stage. Side J also works immediately after a connected W+J or W+K. The side hit knocks the target away. The normal air attack outside a combo stays the same. W+K still uses the aerial recovery when performed in the air.
+
+Only Gozo and Sukana opt into `classes.warrior.air_combo`. Run `tests/shots.gd -- <folder> air_combo` for a frame sequence showing both directions with inputs. Play at 30 fps for half speed.
+
 ### Gozo
 
-Try **A/D+J → J → J → K → S+K → J → J → J**. Release the direction after the opener. Tap the next key on impact. S+K consumes the moving anchor, turns Gozo toward the opponent and lets him restart his punches. The last palm sends the opponent away. A miss or guard denies the new links.
+After the power light, try **J → K → S+K → A/D+K**. Press each key as the previous strike lands. Blue Elbow draws the rival in. Red Backfist opens a short window for Purple Impact. Release S and press toward the opponent with K. Watch the command strip for BLUE, RED and PURPLE.
+
+For the longer route, use **A/D+J → J → J → K → S+K → J → J → J**. Release the direction after the opener. The last palm delivers Purple without spending side K. Both routes use the normal K cooldowns and cost no super meter. Blocking or breaking the string stops the fusion.
 
 **Red Recall → Black Pulse** works at range. Tap A/D+K to fire Red Recoil. While it carries a rival and the strip says RECALL, tap A/D+K again and release the direction. The orb lets go, arcs behind them and returns to where you called it. They can jump, guard or parry it. If it catches them again, face them and tap J when PULSE appears. The jab launches them for 11 base damage. The second tap shares the first shot's cooldown and gives up the outward finishing blow.
 
@@ -128,9 +159,9 @@ Other routes after the power light
 
 - **J → J → W+J → J → J** launches, kicks and spikes. Release W after the launcher.
 - **S+J → W+J → J → J** starts low and goes airborne.
-- **J → J → K → S+K → W+J → J → S+J** combines the anchor and the aerial finish.
+- **J → J → K → S+K → W+J → J → S+J** branches from Red Backfist into the aerial finish.
 
-On top of the role's routes he has links of his own, so a string can run to 18 blows:
+All warriors can chain up to 18 blows. Gozo also links from S+L.
 
 | After | Press |
 |---|---|
@@ -143,7 +174,7 @@ On top of the role's routes he has links of his own, so a string can run to 18 b
 
 - **S+J → W+J → J → W+J → J → S+J → J → J → J → A/D+J → J → J → W+J → J → W+J → J → S+J → A/D+J** is all 18.
 
-He follows a thrown rival by himself and turns to their side. A press may come up to about a fifth of a second after the hit. From the fifth blow each does less, down to 35%. The 18th throws the rival clear and nothing touches them for three quarters of a second. From full health one string wears a rival down but takes no life, short of a fall off the stage. `string` and `links` under `gozo` in `tuning.json` hold it all.
+Warriors follow a launched rival and turn to face them. A press may come up to about a fifth of a second after the hit. From the fifth blow each does less, down to 35%. The 18th throws the rival clear and nothing touches them for three quarters of a second. From full health one string wears a rival down but takes no life, short of a fall off the stage. The shared limits and follow-ups live under `classes.warrior.string` and `classes.warrior.links` in `tuning.json`.
 
 Two arcs orbit Gozo when he has enough Focus to intercept two attacks. Each interception costs 40 of 100 Focus. This works while moving freely, including in the air. Throws, explosions, fire cones and domains bypass it. Attacking also drops the barrier. Hold H to guard manually against throws. A parry restores 24 Focus. After 90 frames without an interception, moving freely restores 0.13 per frame.
 
@@ -152,9 +183,9 @@ Two arcs orbit Gozo when he has enough Focus to intercept two attacks. Each inte
 | J J J | Pull the target in twice, then launch them. Each landed J attack restores 9 Focus. |
 | A/D+J, W+J, S+J | Close the gap, launch upward or pin the legs. |
 | Air J or air S+J | Kick on both sides or dive down. |
-| K | Fire a blue anchor. Tap K again while PIN is visible to stop it early. The ring shows its remaining life. |
-| A/D+K | Drive the target away. Fire into your blue anchor for a purple explosion that can hurt you too. |
-| S+K | Consume the anchor, warp past it and strike both sides. With no anchor, step up to 190 pixels toward the rival. |
+| K | Blue Elbow within 78 pixels or during a combo. At range fire Blue Anchor, then tap K again to pin it. The ring shows its remaining life. |
+| A/D+K | Red Palm up close, Purple Impact after Blue Elbow and Red Backfist. At range fire Red Recoil. Fire into an existing anchor to trigger a blast that can hurt you too. |
+| S+K | Red Backfist in a melee combo. Otherwise consume the anchor, warp past it and strike both sides. With no anchor, step up to 190 pixels toward the rival. |
 | W+K | Blink upward and launch nearby targets. Hold a direction to move sideways too. |
 | A/D+L | Parallax Drive rushes forward and launches the first rival in reach. |
 | S+L | Gravity Well draws nearby rivals on either side into jab range. |
@@ -227,7 +258,7 @@ A calm swordsman with 150 energy, more than anyone. It refills by itself and by 
 | J, J, J | Level cut, slanting cut, thrust. The thrust pushes back a little. |
 | S+L | Phantom Manifest (30% super), once per life. The Phantom has 180 health of its own, strikes after every J that hits, and claws at rivals who come near. It stays until it is beaten or Yunta falls. |
 | WASD+L while it lives | Phantom Claw (15% super): it rushes at the nearest rival, claws out, whichever way is held, up to 600 px away. It aims as it leaves, so moving on in time slips it. With no rival in play it goes the way that is held. A rival close to it is seized and bitten instead, at most every 10 seconds. Blocking does not help; jumping, dashing or rolling away does, and mashing breaks free. |
-| K | Resonant Edge stuns with a thrust. Follow with S+K. |
+| K | Resonant Edge stuns with a thrust. Follow with J to strike or S+K to pull. |
 | K after a bite | The rival's own K. For 12 seconds K, A/D+K, W+K and S+K are all theirs, with everything that belongs to them: Gozo's pin and purple, Sylos's second W+K, Tojill's chained specials. Theirs stay with them. His own moves return when the copy ends. |
 | Hold L while it lives | Pure Beam (40% super): the Phantom charges for half a second, then fires a wide beam the way Yunta faced. It hits many times and throws far. |
 | A/D+K | Cursed Dash Slash (15 energy): cuts through everyone in the way, and cuts them again 0.4 seconds later. |

@@ -85,7 +85,7 @@ func _process(_delta: float) -> void:
 			f.lives, f.might, f.armor, f.charges, int(f.umbra), int(f.focus), f.brands, f.heat_left, f.meter, f.speed_mult(), f.power(),
 			f.stolen.get("name"), f.loot.size(), f.stolen.get("cls"), ceili(f.stolen_left / 60.0),
 			f.cool.get("super", 0) == 0, f.wounds.duplicate(), lost])
-		_refresh(i + 4, [owner, lost, int(f.meter), f.might, f.pair_called, f.cool.get("lf"), f.brands, f.can_pin(w), f.again > 0, f.stolen.is_empty(), f.loot.size(),
+		_refresh(i + 4, [owner, lost, int(f.meter), f.might, f.pair_called, f.cool.get("lf"), f.brands, f.can_pin(w), _combo_hint(f), f.again > 0, f.stolen.is_empty(), f.loot.size(),
 			f.mend_cd, f.cool.get("k"), f.cool.get("ku"), f.cool.get("kf"), f.cool.get("kd"), f.cool.get("kp"), int(f.umbra) if f.shady() or f.vigorous() else 0, f.phantom.is_empty(), f.phantom_called, f.cool.get("lf"), f.cool.get("ld"), f.loan.get("name"), ceili(f.loan.get("left", 0) / 60.0), f.phantom.get("act", "") in ["run", "claw", "strike"], f.recruit.get("kind"), f.recruit.get("price")])
 
 
@@ -381,11 +381,26 @@ func _plate(ci: Node2D, side: int) -> void:
 		px += -w - 5 if right else w + 5
 
 
+const COMBO_KEYS := {"jf": "A/D+J", "j1": "J", "j2": "J", "j3": "J", "jd": "S+J", "ju": "W+J", "ja": "J", "jaf": "A/D+J", "jad": "S+J", "k": "K", "kd": "S+K", "kf": "A/D+K", "ku": "W+K"}
+const FOLLOW := {"k": ["LINK", "235de5"], "kd": ["HOLD", "bb364c"], "kf": ["FINISH", "9326cf"], "ku": ["LIFT", "107e84"]}
+
+
+func _combo_hint(f) -> String:
+	if not f.melee_link(main.world) or not f.loan.is_empty():
+		return ""
+	return "purple" if f.move.get("primed", false) else f.move_id
+
+
 ## Keep the key visible even when a move is locked or cooling.
 func _cooling(ci: Node2D, side: int) -> void:
 	var f = main.world.fighters[side]
 	var x := 835.0 if side == 1 else 25.0
 	var all := []
+	var hint := _combo_hint(f)
+	var links: Dictionary = f.role_links.get(f.move_id, {}) if hint != "" else {}
+	if links.get("side") == "jaf" and not f.grounded and f.ready("jaf"):
+		ci.draw_rect(Rect2(x, 202, 240, 22), CARD)
+		Text.put(ci, "A / D + J   SEND     S + J   SPIKE", Vector2(x + 120, 205), 13, GOLD, 0.5, true)
 	var red: Dictionary = main.world.red_carry(f)
 	for k in [["K", "k"], ["A/D+K", "kf"], ["W+K", "ku"], ["S+K", "kd"], ["S+L", "ld"], ["A/D+L", "lf"], ["L" if not f.stolen.is_empty() else "HOLD L", "kp"]]:
 		if not f.cfg.moves.has(k[1]):
@@ -400,6 +415,13 @@ func _cooling(ci: Node2D, side: int) -> void:
 		if k[1] == "kd" and f.me.has("kiln") and f.ready("kd") and main.world.beasts.any(func(b): return b.owner == f.id and b.act == "run"):
 			all.append([k[0], 0, 1.0, Color("982842"), true, "FLANK"])
 			continue
+		if FOLLOW.has(k[1]) and (links.has(k[1]) or hint == "purple" and k[1] == "kf") and f.ready(k[1]):
+			var tone: Array = FOLLOW[k[1]]
+			var name_hint: String = tone[0]
+			if f.focused():
+				name_hint = {"k": "BLUE", "kd": "RED", "kf": "PURPLE" if hint == "purple" else "RED"}.get(k[1], name_hint)
+			all.append([k[0], 0, 1.0, Color(tone[1]), true, name_hint])
+			continue
 		if k[1] == "k" and f.can_pin(main.world):
 			all.append(["K", 0, 1.0, Color("328acb"), true, "PIN"])
 			continue
@@ -413,6 +435,8 @@ func _cooling(ci: Node2D, side: int) -> void:
 		if f.vigorous() and f.can_use(k[1]) and f.cool.get(k[1], 0) == 0 and f.price(k[1]) > f.umbra:
 			all.append([k[0], 0, 1.0, Color("3a3f5c"), true, "NEEDS %d" % f.price(k[1])])
 			continue
+		if k[1] == "k" and hint == "k" and links.has("j") and f.grounded and f.ready(links.j):
+			k = ["K > J", "k"]
 		all.append([k[0], f.cool.get(k[1], 0), maxf(wait, 1.0), Color("6f8cff"), f.can_use(k[1])])
 		if f.cfg.moves[k[1]].has("phantom") and f.phantom_called:
 			all[-1].append("LOST")
@@ -575,7 +599,7 @@ func _person(side: int, r: Rect2) -> void:
 		_card(Rect2(p + Vector2(8, y + 8), Vector2(36, 36)), c.darkened(0.15 if i == 0 else 0.6), 10)
 		Gear.icon(self, cls, p + Vector2(26, y + 26), 13 if i == 0 else 10, Color.WHITE if i == 0 else DIM)
 		Text.put(self, cfg.name, p + Vector2(54, y + (5 if i == 0 else 9)), 22 if i == 0 else 15, Color.WHITE if i == 0 else DIM, 0.0, true)
-		var role_note: String = "Close combat. Launchers and strings." if i == 0 and row.main == "warrior" and row.has("fists") else cfg.note
+		var role_note: String = "Close combat. Launchers and strings." if i == 0 and row.main == "warrior" else cfg.note
 		Text.put(self, role_note, p + Vector2(54, y + 30), 13, Color(1, 1, 1, 0.8) if i == 0 else DIM)
 	var index := 0
 	for key in ["k", "ku", "super"]:
@@ -625,10 +649,19 @@ func _pause() -> void:
 	var tips := [["H"], "Block. In time: parry", ["H", "A/D"], "Roll", ["SPACE"], "Again in the air", ["S", "SPACE"], "Drop down", ["U"], "Take, lift, throw", ["M"], "Sound on or off"]
 	if f.me.get("role_combo", false):
 		tips = [["H"], "Block or parry", ["H", "A/D"], "Roll", ["U"], "Take, lift, throw"]
-		Text.put(self, (f.me.name if f.me.has("routes") else f.me.main).to_upper() + " COMBOS", Vector2(92, 536), 15, GOLD, 0.0, true)
-		for i in 3:
-			var route: String = f.me.routes[i] if f.me.has("routes") else ["J  J  W+J  J  J", "S+J  W+J  J  J", "A/D+J  J  J  K  S+K  J  J  J" if f.me.main == "warrior" else "A/D+J  J  J  K"][i]
-			Text.put(self, route, Vector2(92, 561 + 23 * i), 15, Color.WHITE)
+		var routes: Array = f.combo_routes()
+		var title: String = f.me.main.to_upper() + " COMBOS"
+		if not f.loan.is_empty():
+			title = "COPIED K  /  J COMBOS"
+			routes = []
+		Text.put(self, title, Vector2(92, 536), 15, GOLD, 0.0, true)
+		var lines := ["J  J  W+J  J  J", "S+J  W+J  J  J", "A/D+J  J  J  K" if f.loan.is_empty() else "J  J  J  A/D+J"]
+		if not routes.is_empty():
+			lines.clear()
+			for route in routes:
+				lines.append("  ".join(route.map(func(m): return COMBO_KEYS[m])))
+		for i in lines.size():
+			Text.put(self, lines[i], Vector2(92, 561 + (18 if lines.size() > 4 else 20 if lines.size() > 3 else 23) * i), 15, Color.WHITE)
 	y += 6
 	for i in range(0, tips.size(), 2):
 		var x := 92.0
@@ -693,7 +726,7 @@ func _moves(f, r: Rect2) -> void:
 		elif m.has("order"):
 			info = "the Phantom fires, throws far"
 		elif m.has("after"):
-			info = "a second cut 0.4 s later"
+			info = "combo thrust, dash cuts twice" if f.vigorous() and rows[i][1] == "kf" and f.loan.is_empty() else "a second cut 0.4 s later"
 		elif m.has("dispel"):
 			info = "pierces magic guards, stops specials %.1f s" % (m.mute / 60.0)
 		elif m.has("pass"):
@@ -713,15 +746,15 @@ func _moves(f, r: Rect2) -> void:
 		elif m.get("shot", {}).has("snap"):
 			info = "bind, then blast at the crossing"
 		elif m.has("fold"):
-			info = "warp to blue or step in"
+			info = "after Blue Elbow: Red Backfist"
 		elif m.has("through"):
 			info = "release at white ring to pierce"
 		elif f.focused() and rows[i][1] == "j3":
 			info = "pull twice, launch, gain focus"
 		elif m.get("shot", {}).has("fusion"):
-			info = "tap again to recall Red, then J" if f.focused() else "drive back or ignite blue"
+			info = "tap again to recall Red, then J" if f.focused() else "Red Palm or Purple after S+K"
 		elif m.get("shot", {}).get("kind") == "blue":
-			info = "K to pin, then side+K or S+K"
+			info = "Blue Elbow up close, orb at range"
 		elif m.get("realm", {}).has("aftershock"):
 			info = "8 s: slows, wounds the head, drains focus"
 		elif m.has("realm"):
