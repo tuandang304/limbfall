@@ -78,7 +78,7 @@ var l_face := 0
 var l_way := Vector2.ZERO   ## the direction held with it
 var l_t := 0               ## frames L has been down; 0 = up, or already answered
 var stolen := {}           ## a super taken from someone else, ready for the next L
-var loot: Array = []       ## the rest of their L moves, taken with it; each comes up as the one before is spent
+var loot: Array = []       ## their other L moves: one may be let go in its place, and then all are gone
 var stolen_left := 0       ## frames until it fades
 var leash := {}            ## a chain round someone, pulling its owner there: {foe, left, move}
 var brands := 0            ## bit 1 for a split, bit 2 for a rend
@@ -412,21 +412,21 @@ func able(need: String) -> bool:
 func move_for(m: String) -> Dictionary:
 	if m == "lf" and me.has("kiln") and meter < 100.0:
 		return cfg.cross
+	if m == "kp" and not stolen.is_empty():
+		return stolen
 	return cfg.moves[m]
 
 
 func can_use(m: String) -> bool:
 	if m.begins_with("js") and not wielding():
 		return false
-	if cfg.moves[m].has("beasts") and pair_called:
-		return false
-	if cfg.moves[m].has("phantom") and phantom_called:  # only one, ever
-		return false
-	if (cfg.moves[m].has("sic") or cfg.moves[m].has("order")) and not phantom.get("act", "") in ["run", "claw", "strike"]:  # it is not there, or busy
-		return false
-	if m == "kp" and (stolen.has("order") or stolen.has("sic")) and not phantom.get("act", "") in ["run", "claw", "strike"]:
-		return false
 	var row := move_for(m)
+	if row.has("beasts") and pair_called:
+		return false
+	if row.has("phantom") and phantom_called:  # only one, ever
+		return false
+	if (row.has("sic") or row.has("order")) and not phantom.get("act", "") in ["run", "claw", "strike"]:  # it is not there, or busy
+		return false
 	return might >= row.get("level", 0) and able(row.needs)
 
 
@@ -442,14 +442,16 @@ func steal(d, keep: int, world) -> void:
 	var taken := [best]
 	if best == "super":
 		taken += ["ld", "kp", "lf"].filter(func(m): return own.has(m) and not own[m].has("muster"))  # soldiers follow only their master
+	var own_echo: float = cfg.moves.super.get("echo", 1.0)
 	loot = []
 	for m in taken:
 		var row: Dictionary = own[m].duplicate(true)
-		if row.has("beasts") and pair_called or row.has("phantom") and phantom_called or (row.has("order") or row.has("sic")) and phantom_called and phantom.is_empty():  # one pact is all anyone gets
+		if row.has("beasts") and pair_called or row.has("phantom") and phantom_called or row.has("order") or row.has("sic"):  # one pact is all anyone gets, and orders need a Phantom called before
 			continue
 		for k in ["level", "cooldown", "again", "prey", "cost"]:
 			row.erase(k)
 		row.from = m
+		row.echo = own_echo
 		row.needs = "arm"  # the chains do it, whatever its owner needed
 		loot.append(row)
 	stolen = loot.pop_front()
@@ -536,18 +538,18 @@ func ready(m: String) -> bool:
 
 ## What a move on L takes out of the one super bar, in percent.
 func toll(m: String) -> float:
-	if m == "kp" and not stolen.is_empty():
+	if m == "kp" and not cfg.moves.has("kp"):  # stolen: the theft was the price
 		return 0.0
-	if cfg.moves[m].has("muster"):  # less out of an echo
+	if move_for(m).has("muster"):  # less out of an echo
 		return recruit.get("price", 0.0)
 	return move_for(m).get("bar", 100.0 if m == "super" else 0.0)
 
 
 ## Shadow Energy, or energy, a move takes. More than there can ever be = nobody left to raise.
 func price(m: String) -> float:
-	if cfg.moves[m].has("muster"):
+	if move_for(m).has("muster"):
 		return 999.0 if recruit.is_empty() else 0.0
-	return cfg.moves[m].get("cost", 0.0)
+	return move_for(m).get("cost", 0.0)
 
 
 ## How long a dash runs, and so how far.
@@ -981,14 +983,14 @@ func _read_l(inp: Dictionary) -> void:
 				l_t = 0
 				buf.l = int(t.global.input_buffer)
 				return
-		elif cfg.moves.has("ld") and state != "daze" and (inp.down or inp.x != 0) and (stolen.is_empty() or not inp.up and copy_for("ld" if inp.down else "lf").is_empty()):
+		elif cfg.moves.has("ld") and state != "daze" and (inp.down or inp.x != 0):
 			l_choice = "ld" if inp.down else "lf"
 			l_face = inp.x
 			l_t = 0
 			buf.l = int(t.global.input_buffer)
 			return
 		l_t = 1
-		if state == "daze" or not cfg.moves.has("kp") or not can_use("kp") or not stolen.is_empty():
+		if state == "daze" or not cfg.moves.has("kp") or not can_use("kp"):
 			buf.l = int(t.global.input_buffer)
 			l_t = 0
 	elif l_t > 0 and inp.get("l_held", false):
@@ -1030,18 +1032,13 @@ func copy_for(slot: String) -> Dictionary:
 	return {}
 
 
-## Which of the taken moves comes next: W their held one, S or a side the one its owner has there, else in turn.
+## Which one of the taken moves to use: W their held one, S or a side the one its owner has there, else their super.
 func _choose(inp: Dictionary) -> void:
-	var want := "kp" if inp.up else "ld" if inp.down else "lf" if inp.x != 0 else ""
-	var ready := func(row: Dictionary) -> bool: return not (row.has("order") or row.has("sic")) or phantom.get("act", "") in ["run", "claw", "strike"]
 	var all := [stolen] + loot
-	for row in all:
-		if row.from == want and ready.call(row) or want == "" and ready.call(row):
-			all.erase(row)
-			all.push_front(row)
-			break
-	stolen = all.pop_front()
-	loot = all
+	for slot in ["super", "kp" if inp.up else "ld" if inp.down else "lf" if inp.x != 0 else "super"]:
+		if not copy_for(slot).is_empty():
+			stolen = copy_for(slot)
+			loot = all.filter(func(row): return row.from != slot)
 
 
 ## Which key a move answers to.
@@ -1120,7 +1117,7 @@ func start(m: String, inp: Dictionary, world) -> bool:
 			world.event("locked", {"pos": pos, "id": id})
 			return false
 	var left: int = cool.get(m, 0)
-	if (stolen if m == "kp" and not stolen.is_empty() else cfg.moves[m]).has("realm") and world.realms.any(func(r): return r.owner == id):
+	if move_for(m).has("realm") and world.realms.any(func(r): return r.owner == id):
 		left = 99  # one space at a time
 	if m == "ku" and not grounded and absf(pos.x) > t.stage.half_width:  # the way back is never closed
 		left = 0
@@ -1138,7 +1135,7 @@ func start(m: String, inp: Dictionary, world) -> bool:
 	if price(m) > umbra:
 		buf[key] = 0
 		l_t = 0
-		world.event("starved", {"pos": pos, "id": id, "full": cfg.moves[m].has("muster") and recruit.is_empty()})
+		world.event("starved", {"pos": pos, "id": id, "full": move_for(m).has("muster") and recruit.is_empty()})
 		return false
 	var selected := move_for(m)
 	cool[m] = int(selected.get("cooldown", 0) * (boon.get("cooldown", {}).get(m, 1.0) if reign > 0 else 1.0))
@@ -1159,10 +1156,8 @@ func start(m: String, inp: Dictionary, world) -> bool:
 	if m.begins_with("js"):
 		move = Street.fit(world, move, item)
 	if m == "kp":
-		if not stolen.is_empty():  # what the chain took
-			stolen.echo = move.echo
-			move = stolen
-			stolen = loot.pop_front() if not loot.is_empty() else {}
+		stolen = {}  # one theft, one move
+		loot = []
 		if not move.has("frenzy") and not move.has("order"):
 			world.event("fuse", {"pos": pos, "id": id})
 	if move.has("kindled") and brands == 3:

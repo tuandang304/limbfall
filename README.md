@@ -32,7 +32,7 @@ godot --path .
 | A D, W or Space, S | move, jump (twice), crouch, or with jump drop through a platform |
 | J, K, H, Shift | attack, special, block, dash |
 | L | super. Every move on L is paid from the one super bar, each with its own share, and none has a cooldown |
-| L (hold) | the held move: Gozo's purple orb, Sukana's fire, Tojill's Apex Predator, Yunta's beam, Sun Jino's dance, Sylos's Chain Tempest before theft |
+| L (hold) | the held move: Gozo's purple orb, Sukana's fire, Tojill's Apex Predator, Yunta's beam |
 | J | near an upgrade light, also in the air, with no rival near: take it |
 | U | take an upgrade light, lift a rival who cannot stand, or pick up a limb; U again throws it (hold a direction, W up, S down) |
 | W S A D on the fighter select | W S goes down the rows: you, three CPU places, CPU level, FIGHT; A D changes. The second and third CPU may stay empty |
@@ -48,7 +48,7 @@ godot --path .
 ## Shinjuku
 A closed street: nobody can fall out, so lives are lost only through the head and the body. Five buildings (arcade, karaoke, ramen, sushi, gate) take a long beating before they fall, roofs and all. Vending machines, neon signs, lamps and bicycles can be taken whole with U, no need to break them first. Nothing comes back during a match. Things and remains lying on the floor, on either map, are destroyed by enough damage.
 
-Only empty hands can take a thing: Gozo, Sukana and Sylos always, Tojill, Yunta and Sun Jino until the power light gives them their weapon. U throws it, J swings it. The second J is their own:
+Only empty hands can take a thing: Gozo, Sukana and Sylos always, Tojill and Yunta until the power light gives them their weapon. U throws it, J swings it. The second J is their own:
 
 | Fighter | Blow |
 |---|---|
@@ -65,7 +65,9 @@ Each hit wears the piece down until it breaks. Limbs and bodies can still be lif
 You and up to three CPU, everyone for themselves; the last one standing wins. Practice is always for two.
 
 ## What Sylos takes
-Tap L without a direction, then aim during startup. Usurp steals the rival's super and every other L move they have, for 16 seconds. L again lets them go one after another, the super first; W+L picks their held move, S+L and A/D+L what they have on those keys. Each works once. Directional keys return to their native moves when that copy is spent. Yunta's Phantom comes along and leaves when the theft fades, so its claw and beam need S+L first.
+L is Usurp and nothing else: a chain thrown any way you hold, for 50% super. If it lands, all the L moves of that rival are in reach for 16 seconds, and you may use **one** of them: L their super, W+L their held move, S+L and A/D+L what they have on those keys. It costs nothing more and lands 25% harder than its owner's. Then the theft is spent, and the others are gone with it.
+
+A block, a parry or a miss takes nothing. Of Yunta's you can have the field or the Phantom, which leaves when the 16 seconds are over; the claw and the beam need a Phantom called before. Sun Jino's soldiers follow nobody else. Another Sylos gives up his strongest K move. The numbers are `bar`, `echo` and `steal` of his `super` in `tuning.json`.
 
 ## Practice
 Key 3 turns "Auto recharge" off: cooldowns, energy and the super bar then run as in a match.
@@ -81,10 +83,15 @@ Each fighter has a main class and at most one other.
 |---|---|
 | Gozo, Sukana | Warrior, Mage |
 | Tojill | Assassin, Warrior |
-| Sun Jino, Sylos | Assassin, Mage |
+| Sylos | Special |
+| Sun Jino (in development) | Assassin, Mage |
 | Yunta | Warrior, Mage |
 
 The main class determines which attacks can chain on hit. Each fighter keeps their guard, weapons and resources.
+
+**Special** is for fighters who follow no class: no shared J/K links, only what is written for them. Set `main` to `special` and leave `role_combo` out.
+
+**In development** (`"dev": true` on the fighter): shown on the fighter select, cannot be picked, and left out of the tests and the balance report. Remove the flag to bring them back. Sun Jino is paused this way.
 
 ## Domains
 
@@ -112,9 +119,9 @@ After the power light, press the next button as the hit lands. Release the previ
 
 | Main role | Fighters | Routes |
 |---|---|---|
-| Both | All six | J → J → W+J → J → J, or S+J → W+J → J → J |
+| Both | All but Sylos | J → J → W+J → J → J, or S+J → W+J → J → J |
 | Warrior | Gozo, Sukana, Yunta | J → K → J → J, or A/D+J → J → J → K → S+K → J → J → J |
-| Assassin | Tojill, Sylos, Sun Jino | A/D+J → J → J → K |
+| Assassin | Tojill, Sun Jino | A/D+J → J → J → K |
 
 For a new fighter, set `main` to the role and `role_combo` to true. Define the 16 inputs under `own`. The role's `links` table selects follow-ups on hit. Throws, pickups, defense and conditional variants are separate.
 
@@ -221,7 +228,7 @@ Two arcs orbit Gozo when he has enough Focus to intercept two attacks. Each inte
 | Sukana | 100% | 40% | 60% | 25% below full, 80% at full |
 | Tojill | 70% | 50% | 30% | 45% |
 | Yunta | 100% | 40% | 30% | 15% (the claw, WASD+L) |
-| Sylos | 80%, stolen moves are free | 45% | 35% | 50% |
+| Sylos | 50% to steal; the stolen move is free | - | - | - |
 | Sun Jino | 100% | 50% | 30% a soldier | 45% |
 
 `bar` on a move in `tuning.json`. Null Fang still locks a rival's moves for 1.5 seconds, and a robbed super still rests for 3.
@@ -294,14 +301,11 @@ Specials bank up to three marks. J attacks start and recover faster while a mark
 | Input | Effect |
 |---|---|
 | K | Cross chains at the rival's position in front, 72–195 pixels away. The initial lash slows. The crossing stays in place and explodes. |
-| J without direction | Spend a mark on a whirl. Each fighter hit cuts 45 frames off the dive cooldown and adds 90 frames to a stolen super, up to the original 16 seconds. |
+| J without direction | Spend a mark on a whirl. Each fighter hit cuts 45 frames off the dive cooldown and adds 90 frames to a stolen move, up to the original 16 seconds. |
 | S+J on the ground with three marks | Spend all three and pull from both sides. Follow up with J or a dive. |
 | S+K then A/D+K | Pin the legs and dive. A dive heals 7 extra wound points against a slowed or rooted rival. |
 | W+K twice | Dodge, then throw a chain to pull yourself in and launch the target. Aim the second cast with a direction and K in the air. |
-| Hold L before theft | Chain Tempest strikes twice in a circle. |
-| S+L | Iron Vortex pulls and slows rivals on both sides. |
-| A/D+L | Blood Tether heals 6 wound points on hit, or 12 against a rooted or slowed target. |
-| Tap L, then L again | Steal the rival's super and cast it once before time runs out. |
+| L, then L, W+L, S+L or A/D+L | Steal, then use one of the rival's L moves. See "What Sylos takes". |
 
 ### Sun Jino
 
@@ -404,3 +408,5 @@ Bodies (2026-12-27), by machine only: a worn-out head only bursts, whoever it is
 Speed (2026-12-29), by machine only: the rules take under 1 ms of a frame; most of it went into drawing, because every circle and every filled shape made the engine build and drop a buffer on the graphics card. Circles now share one mesh and small shapes go out as primitives (`shape.gd`). Mean and 99% of the frame time without vsync, old and new code in turn on the same laptop with other work running: ruins 7.5 and 20.0 ms, now 4.7 and 11.6; Shinjuku 8.3 and 20.1, now 5.7 and 11.9; every bar always full 11.1 and 23.3, now 7.9 and 14.9. The single slowest frame with every bar full hardly changed (about 25 ms). Fights come out the same, pictures differ by 1 in 255 at most apart from a stray edge pixel.
 
 Gozo's long strings (2026-12-29), by machine only: 18 blows without a gap, see "Gozo" above; other fighters keep the role's links. CPU against CPU at normal, 12 matches each: he now takes 59 of 60 from the other five (53 of 60 before), and matches are shorter (72 to 127 seconds on average, before 102 to 159). Nobody can break out of a string yet. Sun Jino's S+K and S+L changed places. Pictures: `tests/shots.gd -- <folder> string`.
+
+Sylos, special (2026-12-30), by machine only: his own three L moves are gone, a theft now gives one move of the rival's instead of all of them, and he left the assassin links. To make up for it Usurp costs 50% instead of 80%, starts 3 frames sooner, flies faster and wider, and the stolen move lands 25% harder. CPU against CPU at normal, 24 matches each, lives he takes per match before and now: Gozo 0.42 and 0.67, Sukana 0.71 and 1.08, Tojill 2.79 and 2.83, Yunta 0.58 and 0.54. He still loses nearly every match to Gozo, Sukana and Yunta, as before. Sun Jino is paused.

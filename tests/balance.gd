@@ -13,7 +13,7 @@ const SEEDS := 8
 
 func _init() -> void:
 	var t: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tuning.json"))
-	var people: Array = t.fighters.keys()
+	var people: Array = t.fighters.keys().filter(func(p): return not t.fighters[p].has("dev"))
 	if OS.get_cmdline_user_args().size() > 2:
 		t.stage = t.maps[OS.get_cmdline_user_args()[2]]
 	var swings := {}

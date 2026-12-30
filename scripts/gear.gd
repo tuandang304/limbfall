@@ -38,6 +38,10 @@ static func icon(ci: CanvasItem, cls: String, at: Vector2, r: float, c: Color) -
 			ci.draw_line(at + Vector2(-1.2, -8.5) * u, at + Vector2(-1.2, 8.5) * u, c, 1.2 * u, true)
 			ci.draw_line(at + Vector2(-9, 0) * u, at + Vector2(8, 0) * u, c, 1.8 * u, true)
 			ci.draw_colored_polygon(_put([Vector2(10, 0), Vector2(5.5, -3.2), Vector2(5.5, 3.2)], at, 0, u), c)
+		"special":  # a broken link: bound to no class
+			ci.draw_arc(at, 7.4 * u, -0.25, PI - 0.75, 18, c, 3.0 * u, true)
+			ci.draw_arc(at, 7.4 * u, PI - 0.25, TAU - 0.75, 18, c, 3.0 * u, true)
+			ci.draw_circle(at, 2.2 * u, c, true, -1.0, true)
 		"mage":
 			var pts := []
 			for i in 8:

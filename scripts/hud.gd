@@ -354,7 +354,7 @@ func _plate(ci: Node2D, side: int) -> void:
 		var slot := Rect2(x + (168 if right else 0), y, 262, 26)
 		ci.draw_rect(slot, BASE)
 		Gear.icon(ci, f.stolen.cls, slot.position + Vector2(16, 13), 9, Color("52e6c1"))
-		var copy := "PRESS L   %s%s   %ds" % [f.stolen.name, "  +%d" % f.loot.size() if not f.loot.is_empty() else "", ceili(f.stolen_left / 60.0)]
+		var copy := "PRESS L   %s   %ds" % [f.stolen.name, ceili(f.stolen_left / 60.0)]
 		Text.put(ci, copy, slot.position + Vector2(32, 5), 13, Color.WHITE, 0.0, true)
 		y += 30
 	if not f.loan.is_empty():
@@ -404,11 +404,8 @@ func _cooling(ci: Node2D, side: int) -> void:
 		ci.draw_rect(Rect2(x, 202, 240, 22), CARD)
 		Text.put(ci, ("K HOLD   " if links.has("k") else "") + "S+K SLAM   A/D+J SEND", Vector2(x + 120, 205), 13, GOLD, 0.5, true)
 	var red: Dictionary = main.world.red_carry(f)
-	for k in [["K", "k"], ["A/D+K", "kf"], ["W+K", "ku"], ["S+K", "kd"], ["S+L", "ld"], ["A/D+L", "lf"], ["L" if not f.stolen.is_empty() else "HOLD L", "kp"]]:
+	for k in [["K", "k"], ["A/D+K", "kf"], ["W+K", "ku"], ["S+K", "kd"], ["S+L", "ld"], ["A/D+L", "lf"], ["HOLD L", "kp"]]:
 		if not f.cfg.moves.has(k[1]):
-			continue
-		if k[1] in ["ld", "lf"] and not f.copy_for(k[1]).is_empty():
-			all.append([k[0], 0, 1.0, Color("328acb"), true, "COPY"])
 			continue
 		var wait: float = f.cfg.moves[k[1]].get("cooldown", 0)
 		if k[1] == "kf" and not red.is_empty() and (not red.has("loop") or main.world.pulse_ready(f, red)):
@@ -467,6 +464,8 @@ func _cooling(ci: Node2D, side: int) -> void:
 			if all[-1].size() < 6:
 				all[-1].append("NEEDS %d" % f.price(k[1]))
 			all[-1][3] = Color("3a3f5c")
+	for copy in ([f.stolen] + f.loot if not f.stolen.is_empty() else []):  # any one of them, and only one
+		all.append([{"kp": "W+L", "ld": "S+L", "lf": "A/D+L"}.get(copy.from, "L"), 0, 1.0, Color("328acb"), true, "COPY"])
 	all.append(["S+H HEAL", f.mend_cd, f.mender.cooldown, LEVEL_COLOR[0], f.able(f.mender.needs)])
 	var w := 420.0 / all.size()
 	for i in all.size():
@@ -534,13 +533,22 @@ func _select() -> void:
 		buttons.append([tab, "side:%d" % i])
 		_card(tab, LIFT.lightened(0.12) if _over(tab) else LIFT if main.slot == i else Color(CARD, 0.94), 8, GOLD if main.row == i else Color.TRANSPARENT, 2)
 		Text.put(self, "+ Add CPU %d" % i if who == "" else "CPU %d   %s" % [i, main.tuning.fighters[who].name], tab.get_center() - Vector2(0, 10), 16, DIM if who == "" else Color.WHITE, 0.5, true)
-	var people: Array = main.tuning.fighters.keys()
 	var rival: bool = main.row in [1, 2, 3]
 	Text.put(self, "Choose CPU %d" % main.row if rival else "Choose your fighter", Vector2(335, 420), 20, GOLD, 0.5, true)
-	var w := minf(176.0, 1212.0 / people.size() - 12.0)
-	var x0 := 640 - (people.size() * (w + 12) - 12) / 2.0
-	for i in people.size():
-		_tile(people[i], Rect2(x0 + i * (w + 12), 452, w, 146))
+	var groups := [["FIGHTERS", GOLD], ["SPECIAL", Color(main.tuning.classes.special.color)], ["IN DEVELOPMENT", DIM]]
+	for who in main.tuning.fighters:
+		var person: Dictionary = main.tuning.fighters[who]
+		groups[2 if person.has("dev") else 1 if person.main == "special" else 0].append(who)
+	groups = groups.filter(func(g): return g.size() > 2)
+	var w := minf(176.0, (1200.0 - 28.0 * (groups.size() - 1)) / main.tuning.fighters.size() - 10.0)
+	var at: float = 640 - (main.tuning.fighters.size() * (w + 10) - 10 + 28.0 * (groups.size() - 1)) / 2.0
+	for g in groups:
+		Text.put(self, g[0], Vector2(at + 2, 450), 13, g[1], 0.0, true)
+		draw_rect(Rect2(at, 466, (g.size() - 2) * (w + 10) - 10, 2), Color(g[1], 0.5))
+		for who in g.slice(2):
+			_tile(who, Rect2(at, 470, w, 138))
+			at += w + 10
+		at += 28
 	Text.put(self, "CPU level", Vector2(40, 636), 18, DIM)
 	for i in main.LEVELS.size():
 		var l: String = main.LEVELS[i]
@@ -619,6 +627,12 @@ func _person(side: int, r: Rect2) -> void:
 
 func _tile(who: String, r: Rect2) -> void:
 	var row: Dictionary = main.tuning.fighters[who]
+	if row.has("dev"):  # to be seen, not chosen
+		_card(r, Color(CARD, 0.6), 14, Color(1, 1, 1, 0.08), 1)
+		_face(who, row.look, Rect2(r.position + Vector2(12, 12), Vector2(88, 88)), 0, true)
+		_card(r, Color(BASE, 0.62), 14)
+		Text.put(self, row.name, r.position + Vector2(14, 108), 20, DIM, 0.0, true)
+		return
 	buttons.append([r, "pick:" + who])
 	var side: int = main.row if main.row < 4 else 0
 	var mine: bool = main.pick(side) == who
@@ -687,12 +701,14 @@ func _moves(f, r: Rect2) -> void:
 	draw_rect(Rect2(r.position + Vector2(16, 46), Vector2(814, 2)), LIFT)
 	var rows := MOVE_ROWS.duplicate()
 	if f.cfg.moves.has("kp"):
-		rows.push_back(["L AGAIN" if not f.stolen.is_empty() else "HOLD L", "kp"])
+		rows.push_back(["HOLD L", "kp"])
 	if f.cfg.moves.ku.has("again"):
 		rows.insert(rows.find(["W+K", "ku"]) + 1, ["W+K AGAIN", f.cfg.moves.ku.again])
 	if f.cfg.moves.has("ld"):
 		rows.append(["S+L", "ld"])
 		rows.append(["WASD+L" if f.cfg.moves.lf.has("sic") else "A/D+L", "lf"])
+	for copy in f.loot:
+		rows.append([{"kp": "W+L", "ld": "S+L", "lf": "A/D+L"}.get(copy.from, "L"), copy.from])
 	if f.me.has("passive"):
 		rows.push_front(["S+J, FULL", f.me.passive.finisher])
 		rows.push_front(["J, MARKED", f.me.passive.move])
@@ -701,11 +717,9 @@ func _moves(f, r: Rect2) -> void:
 	var gap := 466.0 / rows.size()
 	for i in rows.size():
 		var y := r.position.y + 58 + i * gap
-		var m: Dictionary = f.move_for(rows[i][1])
-		var copy: Dictionary = f.copy_for(rows[i][1]) if rows[i][1] in ["ld", "lf"] else f.stolen if rows[i][1] == "kp" else {}
-		if not copy.is_empty():
-			m = copy
-		var ok: bool = f.can_use(rows[i][1])
+		var copy: Dictionary = f.stolen if rows[i][1] == "super" else f.copy_for(rows[i][1]) if rows[i][1] in ["kp", "ld", "lf"] else {}
+		var m: Dictionary = f.move_for(rows[i][1]) if copy.is_empty() else copy
+		var ok: bool = f.can_use(rows[i][1]) if copy.is_empty() else f.able(copy.needs)
 		var locked: bool = f.might < m.get("level", 0)
 		var band := Rect2(r.position.x + 8, y - 3, r.size.x - 16, gap - 2)
 		if _over(band) or i % 2 == 0:
@@ -770,7 +784,7 @@ func _moves(f, r: Rect2) -> void:
 		elif m.has("beasts"):
 			info = "spent this match" if f.pair_called else "one pact per match"
 		elif m.has("steal"):
-			info = "aim with WASD, takes all their L moves, %d s" % (m.steal / 60)
+			info = "take their L moves, use one"
 		elif m.has("whirl"):
 			info = "spin, recharge dive, extend stolen L"
 		elif m.has("drain"):
@@ -799,7 +813,7 @@ func _moves(f, r: Rect2) -> void:
 		if f.vigorous() and m.has("cost"):
 			info += "  ·  %d energy" % m.cost
 		if not copy.is_empty():
-			info = "stolen move, one use"
+			info = "stolen: pick one, %d%% strength" % roundi(copy.echo * 100)
 		elif m.has("bar"):
 			info += "  ·  %d%% super" % m.bar
 		if m.has("cooldown"):

@@ -187,7 +187,7 @@ func think(world) -> Dictionary:
 		like = 44.0
 	elif not f.ready("k"):  # nothing to shoot yet: come closer
 		like -= 50.0 if spacing != "warrior" else 0.0
-	elif f.me.main != "warrior" and f.me.has("own") and f.cfg.moves.has("kp") and not f.me.has("arsenal"):  # fists first, orbs in between
+	elif f.me.main != "warrior" and f.me.has("own") and (f.cfg.moves.has("kp") or f.cfg.moves.super.has("steal")) and not f.me.has("arsenal"):  # fists first, orbs in between
 		like = 70.0 if f.cfg.moves.super.has("steal") else 95.0
 	if clock % 40 == 0:
 		drift = rng.randi_range(-1, 1)
@@ -321,7 +321,7 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 		_press("l", 0, false, false)
 		return true
 	if smart and f.might > 0 and absf(gap.y) < 52:
-		if f.cfg.moves.has("lf") and f.stolen.is_empty() and not (f.vigorous() or f.me.has("kiln")):
+		if f.cfg.moves.has("lf") and not (f.vigorous() or f.me.has("kiln")):
 			var sweep := "kd" if f.shady() else "ld"
 			if dist < 120 and _afford(f, sweep) and rng.randf() < 0.18:
 				_press(sweep[0], 0, false, true)
@@ -534,10 +534,10 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 			holding = 75
 			_press("l", 0, false, false)
 			return true
-	elif f.cfg.moves.has("kp") and f.cfg.moves.super.has("steal"):  # a copy in hand: let it go
+	elif not f.stolen.is_empty():  # a copy in hand: let it go
 		if _afford(f, "kp") and dist > 40 and dist < (300 if f.stolen.has("realm") else 140) and absf(gap.y) < 60 and rng.randf() < 0.3 + d.smart * 0.5:
 			f.face = side
-			holding = 18 if f.stolen.is_empty() else 0
+			holding = 0
 			_press("l", 0, false, false)
 			return true
 	elif f.cfg.moves.has("kp") and _afford(f, "kp") and dist > 110 and absf(gap.y) < 60 and rng.randf() < 0.3 + d.smart * 0.5:

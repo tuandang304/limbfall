@@ -115,6 +115,11 @@ func look(side: int) -> String:
 	return person.alt if second[side] and person.has("alt") else person.look
 
 
+## Everyone who can be chosen. Those in development wait outside.
+func people() -> Array:
+	return tuning.fighters.keys().filter(func(p): return not tuning.fighters[p].has("dev"))
+
+
 func pick(side: int) -> String:
 	return picks[side] if side < picks.size() else ""
 
@@ -267,7 +272,7 @@ func act(what: String) -> void:
 			row = int(what.get_slice(":", 1))
 			slot = maxi(1, row)
 			if pick(row) == "":  # someone who is not in it yet
-				_seat(row, tuning.fighters.keys().filter(func(p): return not p in picks)[0])
+				_seat(row, people().filter(func(p): return not p in picks)[0])
 		"drop":
 			_seat(int(what.get_slice(":", 1)), "")
 			row = 1
@@ -333,8 +338,8 @@ func _input(e: InputEvent) -> void:
 				if row == 4:
 					level = LEVELS[posmod(LEVELS.find(level) + by, LEVELS.size())]
 				elif row < 4:
-					var people: Array = ([] if row < 2 else [""]) + tuning.fighters.keys()  # the third and fourth may stay away
-					_seat(row, people[posmod(people.find(pick(row)) + by, people.size())])
+					var choice: Array = ([] if row < 2 else [""]) + people()  # the third and fourth may stay away
+					_seat(row, choice[posmod(choice.find(pick(row)) + by, choice.size())])
 		"fight":
 			if k == KEY_ESCAPE:
 				screen = "pause"

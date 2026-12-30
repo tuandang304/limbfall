@@ -48,6 +48,9 @@ func play(w, n: int, p := {}, q := {}) -> void:
 
 func _init() -> void:
 	t = JSON.parse_string(FileAccess.get_file_as_string("res://tuning.json"))
+	for who in t.fighters.keys():  # nobody in development is tested until they are back
+		if t.fighters[who].has("dev"):
+			t.fighters.erase(who)
 	t.fighters.warrior = WARRIOR.duplicate(true)
 	t.fighters.mage = MAGE.duplicate(true)
 	t.fighters.archer = ARCHER.duplicate(true)
@@ -94,7 +97,8 @@ func _init() -> void:
 		_links()
 		_beasts()
 		_sylos()
-		_jino()
+		if t.fighters.has("jino"):
+			_jino()
 		_tojill()
 		_yunta()
 		_phantom()
@@ -166,7 +170,7 @@ func _town() -> void:
 	check(w.t.stage.platforms.is_empty(), "with everything down there is no roof left")
 
 	# small things are taken as they stand, by whoever has no weapon in hand
-	for who in ["gozo", "tojill", "jino"]:
+	for who in ["gozo", "tojill"]:
 		for power in [0, 1]:
 			w = _in_town(who, "saku", 500.0)
 			f = w.fighters[0]
@@ -220,7 +224,7 @@ func _town() -> void:
 	check(f.item.is_empty(), "U again throws it")
 
 	for who in t.scrap.arts:
-		if who == "anyone":
+		if not t.fighters.has(who):  # "anyone", and whoever is in development
 			continue
 		w = _in_town(who, "saku" if who != "saku" else "gozo", 60.0)
 		w.props.clear()
@@ -1268,7 +1272,7 @@ func _borrowed() -> void:
 	var stood: Vector2 = f.phantom.pos
 	play(w, 24, {"l": true, "up": true})
 	check(w.rival(f.id, f.pos) == null and f.phantom.pos.y < stood.y - 90.0, "alone, it goes where he points")
-	for foe in ["gozo", "saku", "tojill", "sylos", "jino", "warrior", "mage", "archer"]:
+	for foe in ["gozo", "saku", "tojill", "sylos", "warrior", "mage", "archer"]:
 		w = _haunted(foe, 60.0)
 		f = w.fighters[0]
 		d = w.fighters[1]
@@ -1407,7 +1411,7 @@ func _yunta() -> void:
 	play(w, 520)
 	check(w.realms.is_empty(), "all gone in the end")
 	# what they hold: the K moves of everyone in the match, his own too
-	for foe in ["gozo", "saku", "tojill", "sylos", "jino", "warrior", "yunta"]:
+	for foe in ["gozo", "saku", "tojill", "sylos", "warrior", "yunta"]:
 		var seen := {}
 		w = _versus("yunta", foe, 1, 1, 80.0)
 		f = w.fighters[0]
@@ -1607,6 +1611,8 @@ func _pact_moves() -> void:
 	spirit.storm_at = 120
 	play(w, 22)
 	check(spirit.hp == spirit.full - 4 and w.events.any(func(e): return e.kind == "bolt"), "Arito heals and calls a delayed bolt")
+	if not t.fighters.has("jino"):
+		return
 	w = _versus("jino", "warrior", 1, 1, 110.0)
 	f = w.fighters[0]
 	w.lose_life(w.fighters[1], "cleave")
@@ -2321,10 +2327,31 @@ func _sylos() -> void:
 		d.pos = Vector2(55, 0)
 		f.face = 1
 		f.cool.clear()
-		play(w, 460 if who == "jino" else 200, {"l": true, "l_held": who != "gozo"})  # a great night takes its time
+		play(w, 200, {"l": true, "l_held": who != "gozo"})
 		check(d.damage > 10.0 or d.lives < 3 or d.state == "burst", "L again lets %s's go: %.1f" % [who, d.damage])
-		var more: Array = [] if mirror else ["ld", "kp", "lf"].filter(func(m): return d.cfg.moves.has(m) and not d.cfg.moves[m].has("muster"))  # his soldiers follow nobody else
-		check(([f.stolen] + f.loot if not f.stolen.is_empty() else []).map(func(r): return r.from) == more, "%s: the super is spent, the rest of L comes up: %s" % [who, more])
+		check(f.stolen.is_empty() and f.loot.is_empty(), "%s: one use, and the theft is spent" % who)
+	# a theft is all he has on L: no key without one gives anything else
+	for keys in [{"l": true}, {"l": true, "l_held": true}, {"l": true, "x": 1}, {"l": true, "down": true}]:
+		w = _versus("sylos", "warrior", 1, 1, 700.0)
+		f = w.fighters[0]
+		f.meter = f.toll("super") - 1.0
+		play(w, 40, keys)
+		check(f.state == "free" and f.meter == f.toll("super") - 1.0 and w.events.any(func(e): return e.kind == "unpaid"), "too little to steal: nothing, whatever is held: %s" % keys)
+		f.meter = f.toll("super")
+		play(w, 2, keys)
+		check(f.move_id == "super" and f.meter == 0.0, "enough: the theft, whatever is held: %s" % keys)
+	# what he stole lands harder than its owner's
+	var blows := []
+	for who in ["gozo", "sylos"]:
+		w = _versus(who, "gozo", 1, 1, 100.0)
+		f = w.fighters[0]
+		w.fighters[1].focus = 0
+		if who == "sylos":
+			f.steal(w.fighters[1], 960, w)
+		f.meter = 100.0
+		play(w, 40, {"l": true, "x": 1})
+		blows.append(w.fighters[1].damage)
+	check(is_equal_approx(blows[1], blows[0] * t.fighters.sylos.own.super.echo), "a stolen move hits harder than its owner's: %s" % [blows])
 	_loot()
 	w = _versus("sylos", "warrior", 1, 1, 180.0)
 	f = w.fighters[0]
@@ -2340,22 +2367,15 @@ func _sylos() -> void:
 
 ## Every L move of everyone works in Sylos's hands.
 func _loot() -> void:
-	for who in ["gozo", "saku", "tojill", "yunta", "jino"]:
+	for who in ["gozo", "saku", "tojill", "yunta"]:
 		for m in ["ld", "kp", "lf"]:
-			if not t.fighters[who].own.has(m) or t.fighters[who].own[m].has("muster"):
+			if who == "yunta" and m != "ld":  # orders for a Phantom he has not called
 				continue
 			var w = _versus("sylos", who, 1, 1, 100.0)
 			var f = w.fighters[0]
 			var d = w.fighters[1]
 			d.focus = 0
 			f.steal(d, 960, w)
-			if who == "yunta" and m != "ld":  # they need the Phantom there
-				play(w, 2, {"l": true, "down": true})
-				check(f.move.has("phantom"), "S+L is their S+L")
-				play(w, 60)
-				check(not f.phantom.is_empty(), "a Phantom of his own")
-				f.cool.clear()
-				d.heal()
 			var before: float = d.damage
 			play(w, 1, {"l": true, "l_held": true, "up": m == "kp", "down": m == "ld", "x": 1 if m == "lf" else 0})
 			check(f.move_id == "kp" and f.move.get("from", "") == m, "%s: the key of %s gives %s" % [who, m, f.move.get("from", "nothing")])
@@ -2364,6 +2384,7 @@ func _loot() -> void:
 				play(w, 1, {"l_held": true})
 				there = there or d.damage > before + 1.0 or d.lives < 3 or f.reign > 0 or not f.phantom.is_empty() and m == "ld" or w.beasts.size() == 2
 			check(there, "%s %s does something for him" % [who, m])
+			check(f.stolen.is_empty() and f.loot.is_empty(), "%s %s: the others are gone with it" % [who, m])
 	var w = _versus("sylos", "saku", 1, 1, 500.0)
 	w.fighters[0].steal(w.fighters[1], 960, w)
 	play(w, 1, {"l": true, "down": true})
@@ -2375,6 +2396,7 @@ func _loot() -> void:
 	w = _versus("sylos", "yunta", 1, 1, 500.0)
 	var f = w.fighters[0]
 	f.steal(w.fighters[1], 200, w)
+	check(([f.stolen] + f.loot).map(func(r): return r.from) == ["super", "ld"], "of Yunta's, his field or his Phantom")
 	play(w, 1, {"l": true, "down": true})
 	play(w, 60)
 	check(not f.phantom.is_empty(), "the Phantom came")
@@ -2384,7 +2406,7 @@ func _loot() -> void:
 
 ## Up to four, everyone for themselves.
 func _crowd() -> void:
-	var w = World.new(t, ["gozo", "saku", "yunta", "jino"], 3)
+	var w = World.new(t, ["gozo", "saku", "yunta", "tojill"], 3)
 	var spots: Array = w.fighters.map(func(f): return f.pos.x)
 	check(spots == [-200.0, 200.0, -390.0, 390.0], "four places to start: %s" % [spots])
 	for i in 3:  # three circles pressing on each other
@@ -2648,15 +2670,12 @@ func _the_l_key() -> void:
 		w = _versus(who, "warrior", 1, 1, 700.0)
 		w.fighters[0].meter = 100.0
 		play(w, 1, {"l": true, "l_held": true})
-		if who == "sylos":
-			check(w.fighters[0].move_id == "", "Sylos waits for tap or hold before a theft")
-			play(w, 1)
-		check(w.fighters[0].move_id == "super", who + ": tap activates the super")
+		check(w.fighters[0].move_id == "super", who + ": the super goes off at the press")
 	w = _versus("sylos", "warrior", 1, 1, 700.0)
 	w.fighters[0].meter = 100.0
 	w.fighters[0].steal(w.fighters[1], 600, w)
 	play(w, 1, {"l": true, "l_held": true})
-	check(w.fighters[0].move_id == "kp" and w.fighters[0].stolen.get("from", "") != "super" and w.fighters[0].meter == 100.0, "a stolen super goes off at the press")
+	check(w.fighters[0].move_id == "kp" and w.fighters[0].stolen.is_empty() and w.fighters[0].meter == 100.0, "a stolen super goes off at the press, for nothing")
 	w = duel("warrior", "warrior", 40.0)
 	w.fighters[0].meter = 100.0
 	play(w, 8, {"j": true})
@@ -2697,7 +2716,8 @@ func _second_class() -> void:
 		var row: Dictionary = t.fighters[p]
 		check(t.classes.has(row.main) and row.sub != row.main and (row.sub == "" or t.classes.has(row.sub)), p + " has a main class and at most one other")
 	var classes := func(who: String) -> Array: return [t.fighters[who].main, t.fighters[who].sub]
-	check(classes.call("tojill") == ["assassin", "warrior"] and classes.call("jino") == ["assassin", "mage"] and classes.call("sylos") == ["assassin", "mage"], "three assassins")
+	check(classes.call("tojill") == ["assassin", "warrior"], "an assassin")
+	check(classes.call("sylos") == ["special", ""] and duel("sylos").fighters[0].role_links.is_empty(), "Sylos is special: no class, no class strings")
 	var w = World.new(t, ["archer", "mage"])
 	for f in w.fighters:
 		f.gain("might")
@@ -2931,7 +2951,7 @@ func _input_contract() -> void:
 		var row: Dictionary = t.fighters[who]
 		check(row.main == "warrior" and row.sub == "mage", who + " is a warrior / mage")
 	for who in t.fighters:
-		if who in CLASSES:
+		if who in CLASSES or t.fighters[who].main == "special":  # a special fighter owes no class its strings
 			continue
 		var row: Dictionary = t.fighters[who]
 		var moves: Dictionary = row.get("own", {})
@@ -2977,7 +2997,7 @@ func _input_contract() -> void:
 					keys.append_array([{"k": true, "down": true}, j, j, j])
 					expected.append_array(["kd", "j1", "j2", "j3"])
 				_string(foe, side, 120 if row.main == "warrior" else 90, keys, expected, who)
-		if who in ["tojill", "jino", "sylos"]:
+		if who == "tojill":
 			_extra_skills(who)
 	check(_gozo(0).fighters[0].role_links.is_empty(), "no role cancels before power")
 	for who in t.fighters:
@@ -3046,7 +3066,7 @@ func _heavy_strings() -> void:
 		check(kit.has_all(["k2", "kan", "kad"]) == (who in ["gozo", "saku"]), who + " string heavies scope")
 	for who in ["gozo", "saku"]:
 		var loops := [["k", "k2", "kan", "kad", "k2", "kan", "kad", "k2", "kan", "kad", "jd", "ju", "kan", "ku", "kan", "ja", "kad", "j1"]]
-		for foe in ["yunta", "tojill", "sylos", "jino"] + CLASSES:
+		for foe in ["yunta", "tojill", "sylos"] + CLASSES:
 			for side in [-1, 1]:
 				for route in t.fighters[who].routes + loops:
 					for late in [3, 8]:
@@ -3185,20 +3205,20 @@ func _string(foe: String, side: int, distance: float, keys: Array, expected: Arr
 
 func _extra_skills(who: String) -> void:
 	for side in [-1, 1]:
-		for key in (["ld", "lf", "kp"] if who == "sylos" else ["kd", "lf"] if who == "jino" else ["ld", "lf"]):
+		for key in (["kd", "lf"] if who == "jino" else ["ld", "lf"]):
 			var w = _versus(who, "warrior", 1, 1, side * (200.0 if key == "lf" else 90.0))
 			var f = w.fighters[0]
 			var d = w.fighters[1]
 			var cost: float = f.toll(key)
-			var keys := {"k" if key == "kd" else "l": true, "l_held": key == "kp", "x": side if key == "lf" else 0, "down": key in ["ld", "kd"]}
+			var keys := {"k" if key == "kd" else "l": true, "x": side if key == "lf" else 0, "down": key in ["ld", "kd"]}
 			if cost > 0.0:  # a K move waits instead
 				f.meter = cost - 1
 				play(w, 20, keys)
 				check(d.damage == 0 and f.meter == cost - 1, who + " cannot overspend on " + key)
 			f.meter = cost
-			play(w, 12 if key == "kp" else 1, keys)
+			play(w, 1, keys)
 			check(f.move_id == key and f.meter == 0, who + " pays exactly once for " + key)
 			play(w, 55)
 			check(d.damage >= f.cfg.moves[key].dmg, who + " hits with " + key)
-			if who == "jino" or key == "kp":
+			if who == "jino":
 				check(d.damage > f.cfg.moves[key].dmg, who + " follow-up lands on " + key)

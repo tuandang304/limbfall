@@ -3,7 +3,7 @@
 # Date: 2026-12-25
 extends SceneTree
 ## Pictures of every screen. Run (needs a window):
-## godot --path . -s tests/shots.gd -- <folder> [air_combo|strings|select|feedback|limbs|guards|moves|states|menus|gozo|gozo_melee|counterplay|saku|duo|pact_moves|play|fps|demo|reel|sylos|jino|tojill|grip|dead|carry <first case>|yunta|take|angle <fighter>]
+## godot --path . -s tests/shots.gd -- <folder> [air_combo|strings|select|feedback|limbs|guards|moves|states|menus|gozo|gozo_melee|counterplay|saku|duo|pact_moves|play|fps|demo|reel|theft|sylos|jino|tojill|grip|dead|carry <first case>|yunta|take|angle <fighter>]
 ## demo plays Saku's moves one after another ("demo gozo": Gozo's, "demo sylos": Sylos); record it with --write-movie <file.avi> --fixed-fps 60 before -s
 
 const Cpu := preload("res://scripts/cpu.gd")
@@ -601,6 +601,38 @@ func _saku() -> void:
 		main.view.cam_was = main.view.cam
 		main.view.zoom_was = main.view.zoom
 		await snap("saku-" + what)
+
+
+## The menu with its groups, then a theft: before it, with the copies in hand, and one of them let go.
+func _theft() -> void:
+	main.picks = ["sylos", "gozo", "", ""]
+	await snap("groups")
+	begin("sylos", "gozo")
+	run(140)
+	var f = main.world.fighters[0]
+	for x in main.world.fighters:
+		x.gain("might")
+	main.world.fighters[1].focus = 0
+	main.screen = "pause"
+	await snap("moves-before")
+	main.screen = "fight"
+	f.pos.x = -90.0
+	main.world.fighters[1].pos.x = 90.0
+	f.face = 1
+	f.meter = 60.0
+	run(1, {"l": true})
+	run(14)
+	await snap("chain")
+	run(30)
+	await snap("copies")
+	main.screen = "pause"
+	await snap("moves-after")
+	main.screen = "fight"
+	run(1, {"l": true, "x": 1})
+	run(18)
+	await snap("let-go")
+	run(40)
+	await snap("spent")
 
 
 ## Sylos, the flight poses, the pair with their own lives, and practice.
