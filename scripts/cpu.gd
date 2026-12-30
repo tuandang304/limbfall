@@ -90,6 +90,17 @@ func think(world) -> Dictionary:
 		_recover(f, out, edge)
 		return out
 
+	if f.focused() and f.grounded and smart and queue.is_empty():
+		var red: Dictionary = world.red_carry(f)
+		if not red.is_empty() and not red.has("loop") and red.age >= 14 and absf(red.pos.x) < edge - 110:
+			out.k = true
+			out.x = red.face
+			return out
+		for shot in world.shots:
+			if shot.owner == me and shot.has("loop"):
+				if shot.has("caught") and world.pulse_ready(f, shot):
+					out.j = true
+				return out  # hold position for the return
 	if f.state == "free" and not f.downed() and queue.is_empty() and _fetch(world, f, foe, out):
 		return out
 	var room: bool = absf(gap.x) > 210 or foe.state == "burst"  # time to patch up?
@@ -318,6 +329,9 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 				_press("l", side, false, false)
 				return true
 		if f.me.has("kiln"):
+			if called > 0 and f.ready("kd") and dist < f.cfg.moves.kd.reach and absf(gap.y) < 25 and world.beasts.any(func(b): return b.owner == me and b.act == "run"):
+				_press("k", 0, false, true)
+				return true
 			if f.brands == 3 and _afford(f, "kp") and dist > 85 and dist < 410:
 				f.face = side
 				holding = 60
@@ -353,6 +367,9 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 			if f.ready("kd") and absf(orb.pos.x - s.pos.x) < 90 and dist > 100:
 				_press("k", 0, false, true)
 				return true
+		elif orb.is_empty() and f.ready("kf") and f.grounded and 130 < dist and dist < 290 and absf(gap.y) < 36 and rng.randf() < 0.35:
+			_press("k", side, false, false)
+			return true
 	if gap.y < -50:
 		if dist < 50 and f.can_use("ju"):
 			_press("j" if rng.randf() < 0.65 or not f.grounded else "k", 0, true, false)

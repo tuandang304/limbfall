@@ -19,6 +19,7 @@ const PLAIN := {"take": ["full", -15], "jump": ["jump", -13], "land": ["land", -
 	"split": ["cross", 0], "web": ["cut", -4], "bolt": ["clash", -6], "renew": ["regrow", -12], "blade": ["swing_big", -5],
 	"chipped": ["block", -9], "wreck": ["slam", 0], "scrap_gone": ["guard_break", -6], "remains_gone": ["gore", -8], "art": ["hit_big", -5], "art_pull": ["blue", -8],
 	"kindle": ["fuse", -10], "mute": ["guard_break", -7], "wall": ["block", -4], "phantom": ["call", -8], "gather": ["fuse", -6], "phantom_lost": ["beast_gone", -2], "blade_drawn": ["power", -9], "frenzy": ["power", -5], "reel": ["chain", -5],
+	"recall": ["red", -8], "pulse": ["boom_big", -4], "pincer": ["blink", -10],
 	"intercept": ["shell", -8], "fold": ["blink", -6], "anchor": ["blue", -11],
 	"block": ["block", -7], "parry": ["parry", -4], "break": ["guard_break", -3], "slam": ["slam", -3], "stumble": ["stumble", -8], "topple": ["stumble", -5],
 	"lift": ["lift", -7], "hurl": ["hurl", -5], "escape": ["free", -7], "slip": ["stumble", -6], "pinned": ["trap", -5], "clash": ["clash", -3],

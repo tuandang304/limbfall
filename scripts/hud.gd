@@ -386,6 +386,7 @@ func _cooling(ci: Node2D, side: int) -> void:
 	var f = main.world.fighters[side]
 	var x := 835.0 if side == 1 else 25.0
 	var all := []
+	var red: Dictionary = main.world.red_carry(f)
 	for k in [["K", "k"], ["A/D+K", "kf"], ["W+K", "ku"], ["S+K", "kd"], ["S+L", "ld"], ["A/D+L", "lf"], ["L" if not f.stolen.is_empty() else "HOLD L", "kp"]]:
 		if not f.cfg.moves.has(k[1]):
 			continue
@@ -393,6 +394,12 @@ func _cooling(ci: Node2D, side: int) -> void:
 			all.append([k[0], 0, 1.0, Color("328acb"), true, "COPY"])
 			continue
 		var wait: float = f.cfg.moves[k[1]].get("cooldown", 0)
+		if k[1] == "kf" and not red.is_empty() and (not red.has("loop") or main.world.pulse_ready(f, red)):
+			all.append(["J" if red.has("loop") else k[0], 0, 1.0, Color("c52544"), true, "PULSE" if red.has("loop") else "RECALL"])
+			continue
+		if k[1] == "kd" and f.me.has("kiln") and f.ready("kd") and main.world.beasts.any(func(b): return b.owner == f.id and b.act == "run"):
+			all.append([k[0], 0, 1.0, Color("982842"), true, "FLANK"])
+			continue
 		if k[1] == "k" and f.can_pin(main.world):
 			all.append(["K", 0, 1.0, Color("328acb"), true, "PIN"])
 			continue
@@ -678,7 +685,7 @@ func _moves(f, r: Rect2) -> void:
 		elif m.has("split"):
 			info = "bisect along the line"
 		elif m.has("web"):
-			info = "root both sides, gain rend"
+			info = "root, gain Rend, call idle beasts" if f.me.has("kiln") else "root both sides, gain rend"
 		elif m.has("phantom"):
 			info = "once a life: %d life, fights beside him" % m.phantom.hp
 		elif m.has("sic"):
@@ -712,7 +719,7 @@ func _moves(f, r: Rect2) -> void:
 		elif f.focused() and rows[i][1] == "j3":
 			info = "pull twice, launch, gain focus"
 		elif m.get("shot", {}).has("fusion"):
-			info = "drive back or ignite blue"
+			info = "tap again to recall Red, then J" if f.focused() else "drive back or ignite blue"
 		elif m.get("shot", {}).get("kind") == "blue":
 			info = "K to pin, then side+K or S+K"
 		elif m.get("realm", {}).has("aftershock"):

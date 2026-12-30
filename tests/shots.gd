@@ -3,7 +3,7 @@
 # Date: 2026-12-25
 extends SceneTree
 ## Pictures of every screen. Run (needs a window):
-## godot --path . -s tests/shots.gd -- <folder> [select|feedback|limbs|guards|moves|states|menus|gozo|saku|duo|pact_moves|play|fps|demo|reel|sylos|jino|tojill|grip|dead|carry <first case>|yunta|take|angle <fighter>]
+## godot --path . -s tests/shots.gd -- <folder> [select|feedback|limbs|guards|moves|states|menus|gozo|counterplay|saku|duo|pact_moves|play|fps|demo|reel|sylos|jino|tojill|grip|dead|carry <first case>|yunta|take|angle <fighter>]
 ## demo plays Saku's moves one after another ("demo gozo": Gozo's, "demo sylos": Sylos); record it with --write-movie <file.avi> --fixed-fps 60 before -s
 
 const Cpu := preload("res://scripts/cpu.gd")
@@ -290,6 +290,41 @@ func _angle() -> void:
 		main.view.cam = f.pos + Vector2(40, -45)
 		main.view.cam_was = main.view.cam
 		await snap(part[0])
+
+
+## Side K twice and a neutral jab, then the pact into Fault Web.
+func _counterplay() -> void:
+	main.map = "shinjuku"
+	main.second = [true, true]
+	for gozo in [true, false]:
+		begin("gozo" if gozo else "saku", "saku" if gozo else "gozo")
+		run(140)
+		var w = main.world
+		var f = w.fighters[0]
+		f.gain("might")
+		f.meter = 100
+		f.pos.x = -130 if gozo else -30
+		w.fighters[1].pos.x = 20 if gozo else 24
+		for i in 118:
+			var keys := {}
+			if gozo:
+				if i in [0, 34]:
+					keys = {"k": true, "x": 1}
+				elif i == 79:
+					keys = {"j": true}
+			elif i == 0:
+				keys = {"l": true, "down": true}
+			elif i == 39:
+				keys = {"k": true, "down": true}
+			elif i >= 70 and i < 93:
+				keys = {"x": -1}
+			run(1, keys)
+			main.view.cam = Vector2(lerpf(46, -60, smoothstep(59, 87, i)) if gozo else -25, -98)
+			main.view.cam_was = main.view.cam
+			main.view.zoom = 1.16 if gozo else 1.28
+			main.view.zoom_was = main.view.zoom
+			if OS.get_cmdline_user_args().has("frames") or i in ([32, 47, 77, 87] if gozo else [54, 78, 94]):
+				await snap(("red" if gozo else "pair") + str(i))
 
 
 func _gozo() -> void:

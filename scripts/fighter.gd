@@ -661,6 +661,11 @@ func step(inp: Dictionary, world) -> void:
 		orb.vel = Vector2.ZERO
 		buf.k = 0
 		world.event("anchor", {"pos": orb.pos, "id": id})
+	if inp.k and inp.x != 0 and not inp.up and not inp.down and focused():
+		var red: Dictionary = world.red_carry(self)
+		if not red.is_empty() and not red.has("loop"):
+			world.recall_red(self, red)
+			buf.k = 0
 	if freeze > 0:
 		freeze -= 1
 		prev_x = inp.x

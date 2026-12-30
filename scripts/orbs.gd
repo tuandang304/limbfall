@@ -11,6 +11,39 @@ const PURPLE := [Color("8a18d8"), Color("e060ff"), Color("fff0ff")]
 const LIGHT := {"might": [Color("f09018"), Color("ffd850"), Color("fffbe0")], "armor": [Color("10a890"), Color("60f0d0"), Color("f0fffa")]}
 
 
+## The curve stays visible for a few frames after Red rounds the far shoulder.
+static func returning(ci: CanvasItem, p: Vector2, s: Dictionary, clock: float) -> void:
+	var row: Dictionary = s.loop.row
+	var tail := p
+	for i in s.loop.trail.size():
+		var q: Vector2 = s.loop.trail[-1 - i]
+		var k: float = 1.0 - i / 15.0
+		ci.draw_line(tail, q, Color(RED[0], k * 0.6), 23 * k)
+		ci.draw_line(tail, q, Color(RED[2], k), 5 * k)
+		tail = q
+	ball(ci, p, 18, RED, clock)
+	if s.has("caught"):
+		var left := clampf((s.life - s.age) / row.wait, 0.0, 1.0)
+		ci.draw_arc(p, 29, -PI / 2, -PI / 2 + TAU * left, 36, RED[2], 3)
+
+
+## Black fissures radiate along the punch, with a red rim and a white centre.
+static func pulse(ci: CanvasItem, p: Vector2, dir: int, u: float) -> void:
+	var spread := 1.0 - pow(1.0 - u, 4)
+	var fade := 1.0 - u * u
+	for i in 8:
+		var ray := Vector2.from_angle(i * PI / 4 + 0.19 + 0.12 * sin(i * 4)) * Vector2(dir * 1.36, 0.82)
+		var prev := p
+		for j in range(1, 8):
+			var tip := p + (ray * j * (12 + 4 * cos(i * 5)) + ray.orthogonal() * sin(i + j * 2.5) * 9) * spread
+			var width := (8 - j) * fade
+			ci.draw_line(prev, tip, Color("ff1738", fade), width * 1.5)
+			ci.draw_line(prev, tip, Color("100719", fade), width * 0.95)
+			prev = tip
+	Shape.circle(ci, p, 15 * fade, Color("160417", fade))
+	Shape.circle(ci, p, 7 * fade, Color(Color.WHITE, fade))
+
+
 ## A soft ball of light, white in the middle.
 static func ball(ci: CanvasItem, p: Vector2, r: float, pal: Array, clock: float) -> void:
 	var beat := 1.0 + sin(clock * 0.5) * 0.07

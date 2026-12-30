@@ -52,6 +52,9 @@ func _init() -> void:
 	t.fighters.mage = MAGE.duplicate(true)
 	t.fighters.archer = ARCHER.duplicate(true)
 	var only: Array = OS.get_cmdline_user_args()  # none = everything
+	if only.is_empty() or only[0] in ["rules", "duo"]:
+		_return_red()
+		_pincer()
 	if only.is_empty() or only[0] == "rules":
 		var stray: float = t.global.stray
 		t.global.stray = 0.0  # these tests aim at one body part
@@ -626,6 +629,88 @@ func _horizon() -> void:
 	f.wounds.torso = 42
 	play(w, 12, {"block": true, "down": true})
 	check(f.focus >= 60 and f.wounds.torso == 2 and not f.ready("k"), "reverse flow restores focus without resetting cooldowns")
+
+
+func _return_red() -> void:
+	var side := {"k": true, "x": 1}
+	for direction in [-1, 1]:
+		var w = _gozo(1, 150.0 * direction)
+		var f = w.fighters[0]
+		var d = w.fighters[1]
+		side.x = direction
+		play(w, 34, side)
+		check(not w.red_carry(f).is_empty(), "side K offers recall when it carries someone")
+		var before: float = d.damage
+		var cd: int = f.cool.kf
+		play(w, 1, side)
+		play(w, 10)
+		check(w.shots.size() == 1 and w.shots[0].pos.y < -125 and d.damage == before and f.cool.kf == cd - 11, "Red loops overhead without damage or a second cooldown")
+		play(w, 34)
+		check(not w.red_carry(f).is_empty() and absf(d.pos.x - f.pos.x) < 60 and d.damage == before + f.me.return_red.dmg * f.power(), "the return carries the target back into reach, one hit only")
+		check(w.pulse_ready(f, w.red_carry(f)), "the jab prompt appears at close range")
+		play(w, 7, {"j": true})
+		check(w.shots.is_empty() and w.events.any(func(e): return e.kind == "pulse") and d.vel.x * direction > 8, "a timed jab ends the ride and launches away")
+		check(f.cfg.moves.j1.dmg == 3 and f.cfg.moves.kf.has("sever"), "both ordinary moves survive the variation")
+	var held = _gozo(1, 150.0)
+	play(held, 34, side)
+	var damage: float = held.fighters[1].damage
+	play(held, 65, side, {"block": true})
+	check(held.shots.is_empty() and held.fighters[1].damage == damage, "the released rival has time to guard the return")
+	var parried = _gozo(1, 150.0)
+	play(parried, 34, side)
+	play(parried, 24, side)
+	play(parried, 6, {}, {"block": true})
+	check(parried.shots.size() == 1 and parried.shots[0].owner == 1 and not parried.shots[0].has("loop") and parried.shots[0].vel.x > 0, "a parry sends a straight Red back out")
+	var cpu = _gozo(1, 150.0)
+	var brain = Cpu.new(0, t.cpu.hard, 21)
+	brain.smart = true
+	play(cpu, 32, side)
+	for i in 60:
+		cpu.step([brain.think(cpu), Cpu.blank()])
+	check(cpu.events.any(func(e): return e.kind == "pulse"), "Gozo's CPU can time the return")
+
+
+func _pincer() -> void:
+	var call_pair := func():
+		var w = _versus("saku", "warrior", 1, 1, 420.0)
+		play(w, 39, {"l": true, "down": true})
+		w.fighters[1].pos = w.fighters[0].pos + Vector2(46, 0)
+		return w
+	var web := {"down": true, "k": true}
+	var w = call_pair.call()
+	var d = w.fighters[1]
+	play(w, 12, web)
+	check(w.beasts.all(func(b): return b.act == "flank" and (d.pos.x - b.pos.x) * b.face > 0) and w.beasts[0].face != w.beasts[1].face, "Fault Web calls both idle beasts to opposite sides")
+	var damage: float = d.damage
+	play(w, 20)
+	check(d.damage == damage and w.beasts[0].act == "claw" and w.beasts[1].act == "raise", "the shadows warn before either strike")
+	play(w, 28)
+	check(d.damage > damage and w.events.any(func(e): return e.kind == "beast_slam"), "claws followed by Maho's blow")
+	w = call_pair.call()
+	play(w, 18, web, {"block": true})
+	check(not w.events.any(func(e): return e.kind == "pincer"), "a blocked web calls nobody")
+	w = call_pair.call()
+	play(w, 12, web)
+	var after_web: float = w.fighters[1].damage
+	play(w, 40, {}, {"block": true})
+	check(w.fighters[1].damage == after_web, "the web leaves time to guard the pincer")
+	w = call_pair.call()
+	for b in w.beasts:
+		b.act = "run"
+	w.fighters[1].pos.x = t.stage.half_width - 20
+	w._pincer(w.fighters[0], w.fighters[1], 1)
+	check(w.beasts[1].act == "run" and w.beasts[0].act == "flank", "only the side with room opens at the ledge")
+	w.beasts[0].act = "run"
+	w.fighters[1].pos.x = 0
+	w.realms.append({"pos": Vector2(0, -40), "r": {"radius": 70}, "side": {1: true, -w.beasts[1].n: false}})
+	w._pincer(w.fighters[0], w.fighters[1], 1)
+	check(w.beasts.all(func(b): return b.act == "run"), "neither a beast outside nor a shadow beyond the wall can cross it")
+	w = call_pair.call()
+	w._hurt_beast(w.beasts[0], 999, 1)
+	w.beasts[0].act = "raise"
+	w.beasts[0].st = 0
+	play(w, 12, web)
+	check(w.beasts.size() == 1 and w.beasts[0].act == "raise" and w.beasts[0].st == 12, "no revival and no interrupting a busy beast")
 
 
 func _orbs() -> void:

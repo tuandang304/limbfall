@@ -64,6 +64,8 @@ static func flying(ci: CanvasItem, p: Vector2, way: Vector2, u: float, c: Color)
 
 static func beast(ci: CanvasItem, b: Dictionary, p: Vector2, tint: Color, clock: float) -> void:
 	var up := minf(1.0, b.st / 24.0) if b.act == "rise" else 1.0
+	if b.act == "flank":
+		up = smoothstep(0.0, b.rise, b.st)
 	if b.act == "rise":  # out of a pool of shadow
 		for i in 3:
 			Shape.circle(ci, p + Vector2((i - 1) * 17, -2), 15.0 * (1.0 - absf(up - 0.5)), Color(INK, 0.7))

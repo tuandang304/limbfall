@@ -411,6 +411,15 @@ func _react(e: Dictionary) -> void:
 		"dash", "jump", "land":
 			for i in 5:
 				puff(e.pos + Vector2(i * 8 - 16, -2), Vector2((i - 2) * 0.86, -0.35 - (i % 2) * 0.45), Color(1, 1, 1, 0.9), 12, 4)
+		"recall":
+			fx.append({"kind": "ring", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 13, "col": Orbs.RED[1], "r": 72.0})
+		"pulse":
+			shake = 10.0
+			bend(e.pos, 0.36, 18)
+			label(e.pos + Vector2(0, -92), "BLACK PULSE", Color("ff6860"), 36)
+			fx.append(e.merged({"vel": Vector2.ZERO, "age": 0, "life": 17}))
+		"pincer":
+			fx.append(e.merged({"vel": Vector2.ZERO, "age": 0}))
 		"anchor":
 			fx.append({"kind": "ring", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 16, "col": Orbs.BLUE[2], "r": 94.0})
 		"intercept":
@@ -1324,6 +1333,9 @@ func _shot(s: Dictionary) -> void:
 			Orbs.whirl(self, p, s.move.shot.radius * 0.6, Orbs.BLUE, 1, clock + a)
 			Orbs.ball(self, p, 20.0, Orbs.BLUE, clock + a)
 		"red":
+			if s.has("loop"):
+				Orbs.returning(self, p, s, clock + a)
+				return
 			var far: float = s.move.shot.radius * (0.9 if s.has("caught") else 0.6)
 			Orbs.whirl(self, p, far, Orbs.RED, -1, clock + a)
 			for i in 7:  # the air torn open behind it
@@ -1430,6 +1442,19 @@ func _effect(p: Dictionary) -> void:
 			var caster = world.fighters[p.id]
 			if not caster.gone() and not world.fighters[p.foe].gone() and caster.move.has("chain"):
 				Chains.hook(self, at(caster) + rigs[p.id].hands.r, at(world.fighters[p.foe]) + Vector2(0, -42), clock + a)
+		"pulse":
+			Orbs.pulse(self, p.pos, p.dir, u)
+		"pincer":
+			var col := Color("ff3852", 1.0 - u * 0.6)
+			var size := Vector2(49, 10) * sin(PI * u)
+			_poly(_oval(p.pos, size), Color("120e1a", 0.9))
+			draw_polyline(_oval(p.pos, size), col, 2.5)
+			Blades.stroke(self, p.from, p.pos, 12 * (1.0 - u), Color("170d19", 1.0 - u), 12 * p.dir)
+			for i in 7:
+				var foot: Vector2 = p.pos + Vector2((i - 3) * size.x * 0.28, 0)
+				var tip := foot + Vector2(p.dir * 16, -sin(u * PI) * (32 + 24 * sin(i * 3.8)))
+				Blades.stroke(self, foot, tip, 6, Color("1a0c19", 1.0 - u), 7 * p.dir)
+				Blades.stroke(self, foot, tip, 2, col, 7 * p.dir)
 		"split", "web", "bolt", "blade":
 			Blades.technique(self, p, u)
 		"reel":

@@ -152,6 +152,7 @@
         "kd": {"ku": "ku", "kf": "kf"},
         "ld": {"j": "j1", "up": "ju", "down": "jd"}
       },
+      "return_red": {"arc": 22, "width": 122, "height": 106, "speed": 13, "stop": 72, "wait": 12, "dmg": 2, "punch": {"name": "BLACK PULSE", "dmg": 11, "kb": 12, "angle": 21, "hold": 0, "impact": 5}},
       "focus": {"stop": 40, "regen": 0.13, "delay": 90, "hit": 9, "parry": 24, "burn": 180},
       "fists": true,
       "untouched": true,
@@ -180,7 +181,7 @@
       "mend": {"name": "EMBER BREATH", "kind": "focus", "needs": "none", "start": 30, "rate": 0.15, "max": 330, "cooldown": 975, "regrow": 280, "whole": {"wound": 75, "head": 12}},
       "fists": true,
       "fist_power": 0.8,
-      "kiln": {"window": 480, "shrine_hits": 4, "memory": 2,
+      "kiln": {"pincer": {"maho": 52, "arito": 86, "rise": 22}, "window": 480, "shrine_hits": 4, "memory": 2,
         "cross": {"name": "SCARLET CROSS", "bar": 25, "needs": "arm", "anim": "heavy", "windup": 17, "active": 3, "recover": 20, "dmg": 20, "kb": 9, "angle": 28, "part": "arm", "sever": "arm", "brand": 2, "info": "pierces, full bar: World Split", "shot": {"kind": "cross", "speed": 17, "life": 30, "w": 84, "h": 118, "y": -51, "x": 34, "pierce": true}}
       },
       "own": {

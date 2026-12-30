@@ -121,6 +121,11 @@ func _melee() -> void:
 				h[2] = h[2].merged({"kb": maxf(h[2].kb, string.throw), "hold": 0}, true)
 		if h[2].has("armored_damage") and d.armor > 0:
 			h[2] = h[2].merged({"dmg": h[2].armored_damage}, true)
+		# Only the jab meeting its own returning passenger gets the heavy finish.
+		var red := red_carry(a) if h[3] == "j1" else {}
+		var pulse: bool = red.has("loop") and red.caught == d.id
+		if pulse:
+			h[2] = h[2].merged(red.loop.row.punch, true)
 		var res: String = d.take_hit(h[2], h[3], dir, h[4], self, h[5])
 		if res == "hit" and not string.is_empty():
 			d.strung += 1
@@ -133,6 +138,12 @@ func _melee() -> void:
 			d.meter = minf(100.0, d.meter + 15.0)
 		elif res != "none":
 			_landed(a, d, h[2], h[4], res)
+			if res == "hit" and pulse:
+				red.spent = true
+				red.life = 0
+				event("pulse", {"pos": d.pos + Vector2(0, -40), "dir": dir})
+			if res == "hit" and h[2].has("web") and a.me.has("kiln") and d.grounded and not d.gone():
+				_pincer(a, d, dir)
 			if res == "hit" and h[6]:
 				event("crit", {"pos": d.pos, "id": a.id})
 			if res == "block" and d.state == "block" and d.me.get("untouched", false):
@@ -197,6 +208,29 @@ func split_line(f) -> void:
 			continue
 		f.stats.dealt += f.move.dmg
 		lose_life(d, "cleave", f.face)
+
+
+## Fault Web opens two fixed shadows. Leave busy beasts, ledges and domain walls alone.
+func _pincer(f, d, dir: int) -> void:
+	var row: Dictionary = f.me.kiln.pincer
+	for b in beasts:
+		if b.owner != f.id or b.kind not in ["maho", "arito"] or b.act != "run" or _split_by_wall(b, d):
+			continue
+		var side := dir if b.kind == "maho" else -dir
+		var at: Vector2 = d.pos + Vector2(side * row[b.kind], 0)
+		if _parted(at + Vector2(0, -40), d):
+			continue
+		for floor_row in [[0.0, 0.0, t.stage.half_width]] + t.stage.platforms:
+			if absf(at.y - floor_row[1]) > 0.1 or absf(at.x - floor_row[0]) > floor_row[2] - 12:
+				continue
+			event("pincer", {"pos": at, "from": b.pos, "dir": -side, "life": int(row.rise)})
+			b.pos = at
+			b.vel = Vector2.ZERO
+			b.face = -side
+			b.act = "flank"
+			b.st = 0
+			b.rise = int(row.rise)
+			break
 
 
 ## Both hunt until killed or their master falls. Each fighter gets one pact per match.
@@ -506,6 +540,10 @@ func _step_beasts() -> void:
 				if b.st >= 34:
 					b.act = "run"
 					b.cd = int(b.row.claw_every)
+			"flank":
+				if b.st >= b.rise:
+					b.act = "raise" if b.kind == "maho" else "claw"
+					b.st = 0
 			"rise":
 				if b.st > 24:
 					b.act = "run"
@@ -1751,12 +1789,63 @@ func _fuse_orbs() -> void:
 	shots.append_array(blasts)
 
 
+## A second side K trades the rest of Red's drive for a dodgeable return.
+func red_carry(f) -> Dictionary:
+	if not f.focused() or not (f.state == "free" or f.state == "attack" and f.move_id in ["kf", "j1"]):
+		return {}
+	for s in shots:
+		if s.kind == "red" and s.owner == f.id and s.has("caught") and s.life > s.age and not s.has("reflected") and fighters[s.caught].state == "hitstun":
+			return s
+	return {}
+
+
+## Show the follow-up when a neutral jab started now can meet the return.
+func pulse_ready(f, red: Dictionary) -> bool:
+	if not red.has("loop") or f.state != "free" or not f.grounded or not f.can_use("j1") or f.wielding():
+		return false
+	var jab: Dictionary = f.cfg.moves.j1
+	var gap: float = (fighters[red.caught].pos.x - f.pos.x) * f.face
+	return red.life - red.age > jab.windup and gap > 0 and gap <= jab.box[0] + jab.box[2] + red.loop.row.speed * jab.windup
+
+
+func recall_red(f, s: Dictionary) -> void:
+	var row: Dictionary = f.me.return_red
+	var home: float = f.pos.x + s.face * row.stop
+	var travel := ceili(((s.pos.x - home) * s.face + row.width) / row.speed)
+	s.loop = {"from": s.pos, "home": home, "row": row, "original": s.move, "trail": PackedVector2Array()}
+	s.hits.erase(s.caught)
+	s.erase("caught")
+	s.face *= -1
+	s.age = 0
+	s.arm = int(row.arc) + 1
+	s.life = int(row.arc + row.wait) + maxi(1, travel)
+	s.move = s.move.merged({"dmg": row.dmg}, true)
+	s.move.erase("sever")
+	event("recall", {"pos": s.pos})
+
+
+func _turn_red(s: Dictionary) -> void:
+	var loop: Dictionary = s.loop
+	var row: Dictionary = loop.row
+	loop.trail.push_back(s.pos)
+	if loop.trail.size() > 15:
+		loop.trail.remove_at(0)
+	if s.age < s.arm:
+		var angle: float = PI * s.age / row.arc
+		var next: Vector2 = loop.from + Vector2(-s.face * row.width * (1.0 - cos(angle)) * 0.5, -row.height * sin(angle))
+		s.vel = next - s.pos
+	else:
+		s.vel = Vector2(move_toward(s.pos.x, loop.home, row.speed) - s.pos.x, 0)
+
+
 func _step_shots() -> void:
 	var keep := []
 	for s in shots:
 		s.age += 1
 		if s.move.has("shot") and s.age == int(s.move.shot.get("stop", -1)):
 			s.vel = Vector2.ZERO
+		if s.has("loop") and s.life > 0:
+			_turn_red(s)
 		var from: Vector2 = s.pos
 		s.pos += s.vel
 		if s.move.has("shot"):
@@ -1802,6 +1891,15 @@ func _step_shots() -> void:
 						if _stays(s):
 							s.spent = true
 					else:  # a parried shot flies back and now belongs to the parrier
+						if s.kind == "red":
+							s.reflected = true
+							s.erase("caught")
+							if s.has("loop"):
+								s.move = s.loop.original
+								s.erase("loop")
+								s.arm = 0
+								s.life = int(s.move.shot.life)
+								s.vel = Vector2(s.face * s.move.shot.speed, 0)
 						s.owner = d.id
 						s.vel = -s.vel
 						s.face = -s.face
@@ -1859,12 +1957,12 @@ func _haul(s: Dictionary, done: bool) -> void:
 	if d.state != "hitstun" or d.invuln > 0 or s.has("spent"):  # gone, or free again
 		s.erase("caught")
 		return
-	var m: Dictionary = s.move.duplicate()
-	m.erase("sever")
-	if done:
-		m.merge(h.end, true)
 	d.pos = Vector2(s.pos.x + s.face * h.ahead, minf(d.pos.y, s.pos.y + 38.0))
-	if done or s.age % int(h.every) == 0:
+	if not s.has("loop") and (done or s.age % int(h.every) == 0):
+		var m: Dictionary = s.move.duplicate()
+		m.erase("sever")
+		if done:
+			m.merge(h.end, true)
 		m.dmg = h.end.dmg if done else h.dmg
 		var res: String = d.take_hit(m, s.id, s.face, s.power, self)
 		_landed(fighters[s.owner], d, m, s.power, res)

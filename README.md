@@ -122,6 +122,8 @@ For a new fighter, set `main` to the role and `role_combo` to true. Define the 1
 
 Try **A/D+J → J → J → K → S+K → J → J → J**. Release the direction after the opener. Tap the next key on impact. S+K consumes the moving anchor, turns Gozo toward the opponent and lets him restart his punches. The last palm sends the opponent away. A miss or guard denies the new links.
 
+**Red Recall → Black Pulse** works at range. Tap A/D+K to fire Red Recoil. While it carries a rival and the strip says RECALL, tap A/D+K again and release the direction. The orb lets go, arcs behind them and returns to where you called it. They can jump, guard or parry it. If it catches them again, face them and tap J when PULSE appears. The jab launches them for 11 base damage. The second tap shares the first shot's cooldown and gives up the outward finishing blow.
+
 Other routes after the power light
 
 - **J → J → W+J → J → J** launches, kicks and spikes. Release W after the launcher.
@@ -176,6 +178,8 @@ Two arcs orbit Gozo when he has enough Focus to intercept two attacks. Each inte
 ### Sukana
 
 After the power light, close in with **A/D+J → J → J → K → S+K → J → J → J**. Release the direction after the first step. On the elbow hit, press S+K to catch the opponent at your feet. Release S and tap J on each hit to finish with Split Palm. K and A/D+K only strike in front. Save L for ranged attacks.
+
+**Shadow pincer** links the pact to Fault Web. After S+L, land S+K on a grounded rival while the strip says FLANK. Arito rises on your side for two swipes and Maho attacks from the far side. The two shadows mark fixed positions for 22 frames. You can guard after the web hit. Only idle beasts join, and each needs floor space on the same side of a domain wall as the target. The pact still works once per match.
 
 Land two different cuts to ignite White Fire. The timer starts at eight seconds and resets on gaining a new seal. Repeating the same cut gives no extra time. A block gives no seal.
 
@@ -265,6 +269,8 @@ Every number is in `tuning.json`: `fighters` says who carries which classes, `cl
 
 ```bash
 godot --headless --path . -s tests/test_rules.gd     # the rules
+godot --headless --path . -s tests/test_rules.gd -- duo   # Red Recall and the pincer
+godot --path . -s tests/shots.gd -- <folder> counterplay  # pictures of both routes
 godot --headless --path . -s tests/test_rules.gd -- rules  # or warrior, archer, mage, levels: parts to run side by side
 godot --headless --path . -s tests/test_keys.gd      # keys, mouse and screens
 godot --headless --path . -s tests/balance.gd        # CPU v CPU numbers
