@@ -143,6 +143,13 @@
     "gozo": {"name": "Gozo", "title": "The Still Horizon", "air_combo": true, "role_combo": true, "main": "warrior", "sub": "mage", "kit": "mage", "sub_moves": [], "look": "monk", "alt": "freed", "color": "6c62e8", "run": 4.8, "jump": 10.5, "air_jump": 10.0, "weight": 0.9, "air_speed": 4.5, "fast_fall": false, "note": "J, K, S+K, Side+K. Blue and Red fuse into Purple.",
       "mend": {"name": "STILL BREATH", "kind": "aura", "needs": "none", "start": 30, "rate": 0.16, "max": 330, "cooldown": 975, "regrow": 260, "whole": {"wound": 50, "head": 12}},
       "links": {"ld": {"j": "j1", "up": "ju", "down": "jd"}},
+      "routes": [
+        ["jd", "ku", "ja", "jaf"],
+        ["k", "k2", "kan", "kad", "j1", "j2", "j3"],
+        ["j1", "k", "k2", "ja", "kan", "ku", "kan", "kf"],
+        ["j1", "k", "kd", "kf"],
+        ["jf", "j1", "j2", "k", "kd", "j1", "j2", "j3"]
+      ],
       "return_red": {"arc": 22, "width": 122, "height": 106, "speed": 13, "stop": 72, "wait": 12, "dmg": 2, "punch": {"name": "BLACK PULSE", "dmg": 11, "kb": 12, "angle": 21, "hold": 0, "impact": 5}},
       "focus": {"stop": 40, "regen": 0.13, "delay": 90, "hit": 9, "parry": 24, "burn": 180},
       "fists": true,
@@ -158,6 +165,9 @@
         "ku": {"name": "SKY FOLD", "anim": "up", "dmg": 8, "part": "head", "both": true}
       },
       "own": {
+        "k2": {"name": "TIDE LIFT", "force_color": "blue", "needs": "arm", "anim": "up", "dmg": 5, "part": "torso"},
+        "kan": {"name": "ORBIT ELBOW", "force_color": "blue", "needs": "arm", "anim": "elbow", "dmg": 5, "part": "arm"},
+        "kad": {"name": "HORIZON DROP", "force_color": "red", "needs": "legs", "anim": "stomp", "dmg": 7, "part": "leg"},
         "j1": {"name": "TIDAL JAB", "needs": "arm", "anim": "jab", "dmg": 3, "part": "torso"},
         "j2": {"name": "DRAWING PALM", "needs": "arm", "anim": "palm", "dmg": 4, "part": "head"},
         "j3": {"name": "BREAKING WAVE", "needs": "arm", "anim": "palm", "dmg": 8, "part": "torso"},
@@ -180,10 +190,20 @@
       "mend": {"name": "EMBER BREATH", "kind": "focus", "needs": "none", "start": 30, "rate": 0.15, "max": 330, "cooldown": 975, "regrow": 280, "whole": {"wound": 75, "head": 12}},
       "fists": true,
       "fist_power": 0.8,
+      "routes": [
+        ["jd", "ku", "ja", "jaf"],
+        ["jd", "ju", "kad", "jd", "ju", "kad", "k2", "kf"],
+        ["j1", "j2", "k", "k2", "kan", "kad", "k2", "jaf"],
+        ["j1", "k", "kd", "ju", "ja", "kan", "ku", "kf"],
+        ["jf", "j1", "j2", "k", "kd", "j1", "j2", "j3"]
+      ],
       "kiln": {"pincer": {"maho": 52, "arito": 86, "rise": 22}, "window": 480, "shrine_hits": 4, "memory": 2,
         "cross": {"name": "SCARLET CROSS", "bar": 25, "needs": "arm", "anim": "heavy", "windup": 17, "active": 3, "recover": 20, "dmg": 20, "kb": 9, "angle": 28, "part": "arm", "sever": "arm", "brand": 2, "info": "pierces, full bar: World Split", "shot": {"kind": "cross", "speed": 17, "life": 30, "w": 84, "h": 118, "y": -51, "x": 34, "pierce": true}}
       },
       "own": {
+        "k2": {"name": "RIB HOOK", "needs": "legs", "anim": "knee", "dmg": 5, "part": "torso"},
+        "kan": {"name": "WHEEL REND", "needs": "arm", "anim": "back", "dmg": 5, "part": "arm", "brand": 1},
+        "kad": {"name": "GUILLOTINE HEEL", "needs": "legs", "anim": "stomp", "dmg": 7, "part": "leg", "brand": 2},
         "j1": {"name": "KNIFE HAND", "needs": "arm", "anim": "jab", "dmg": 3, "part": "torso"},
         "j2": {"name": "BACKHAND", "needs": "arm", "anim": "back", "dmg": 3, "part": "head"},
         "j3": {"name": "SPLIT PALM", "needs": "arm", "anim": "slash", "dmg": 6, "part": "arm", "brand": 1, "sever": "arm"},
@@ -326,9 +346,21 @@
       "color": "e0486c", "note": "Fast and precise. In, strike, gone."},
     "warrior": {
       "air_combo": {
-        "route": ["jd", "ku", "ja", "jaf"],
         "lift": {"kb": 10, "angle": 84},
-        "links": {"jd": {"ku": "ku"}, "ju": {"side": "jaf"}, "ku": {"side": "jaf"}, "ja": {"side": "jaf"}},
+        "links": {
+          "jd": {"ku": "ku", "k": "k2"},
+          "ju": {"side": "jaf", "k": "kan", "kd": "kad", "kf": "kf"},
+          "ku": {"side": "jaf", "k": "kan", "kd": "kad", "kf": "kf"},
+          "ja": {"side": "jaf", "k": "kan", "kd": "kad", "kf": "kf"},
+          "jad": {"k": "k2"},
+          "k": {"k": "k2"},
+          "k2": {"j": "ja", "side": "jaf", "up": "ju", "down": "jad", "k": "kan", "kd": "kad", "ku": "ku", "kf": "kf"},
+          "kan": {"j": "ja", "side": "jaf", "up": "ju", "down": "jad", "kd": "kad", "ku": "ku", "kf": "kf"},
+          "kad": {"j": "j1", "side": "jf", "up": "ju", "down": "jd", "k": "k2", "ku": "ku", "kf": "kf"},
+          "jaf": {}
+        },
+        "scoop": [0, -92, 80, 96],
+        "kaf": {"windup": 9, "kb": 13, "angle": 20, "offset": 34, "arc": 36, "speed": 19, "impact": 5},
         "jaf": {"windup": 7, "active": 4, "recover": 16, "kb": 10.5, "angle": 18, "box": [-6, -80, 86, 70], "offset": 34, "arc": 36, "speed": 17, "impact": 3}
       },
       "routes": [
@@ -363,7 +395,10 @@
         "k": {"windup": 7, "active": 5, "recover": 12, "kb": 1.2, "angle": 20, "box": [0, -75, 68, 55], "hold": 16, "draw_in": 5, "reach": 80},
         "kd": {"windup": 8, "active": 5, "recover": 16, "kb": 1.2, "angle": 12, "box": [0, -76, 72, 68], "hold": 10, "draw_in": 6},
         "kf": {"windup": 10, "active": 5, "recover": 18, "kb": 10, "angle": 25, "box": [0, -78, 76, 64], "impact": 3},
-        "ku": {"windup": 6, "active": 14, "recover": 13, "kb": 6.4, "angle": 80, "box": [-26, -116, 78, 122], "rise": 12.4, "dash": 3, "hold": 10}
+        "ku": {"windup": 6, "active": 14, "recover": 13, "kb": 6.4, "angle": 80, "box": [-26, -116, 78, 122], "rise": 12.4, "dash": 3, "hold": 10},
+        "k2": {"windup": 6, "active": 6, "recover": 12, "kb": 7.0, "angle": 84, "box": [-10, -112, 76, 108], "rise": 6.0, "draw_in": 5, "hold": 10, "carry": true},
+        "kan": {"windup": 6, "active": 6, "recover": 12, "kb": 5.4, "angle": 86, "box": [-10, -92, 80, 92], "both": true, "draw_in": 5, "hold": 10, "hover": 0.6, "carry": true, "renew": true},
+        "kad": {"windup": 7, "active": 14, "recover": 12, "kb": 13, "angle": -84, "box": [-24, -64, 92, 92], "rise": -11, "draw_in": 5, "hold": 6, "impact": 3, "spike": 40, "renew": true}
       },
       "color": "f8a030",
       "guard": "shield",

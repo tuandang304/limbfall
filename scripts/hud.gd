@@ -381,8 +381,10 @@ func _plate(ci: Node2D, side: int) -> void:
 		px += -w - 5 if right else w + 5
 
 
-const COMBO_KEYS := {"jf": "A/D+J", "j1": "J", "j2": "J", "j3": "J", "jd": "S+J", "ju": "W+J", "ja": "J", "jaf": "A/D+J", "jad": "S+J", "k": "K", "kd": "S+K", "kf": "A/D+K", "ku": "W+K"}
+const COMBO_KEYS := {"jf": "A/D+J", "j1": "J", "j2": "J", "j3": "J", "jd": "S+J", "ju": "W+J", "ja": "J", "jaf": "A/D+J", "jad": "S+J", "k": "K", "kd": "S+K", "kf": "A/D+K", "ku": "W+K", "k2": "K", "kan": "K", "kad": "S+K"}
 const FOLLOW := {"k": ["LINK", "235de5"], "kd": ["HOLD", "bb364c"], "kf": ["FINISH", "9326cf"], "ku": ["LIFT", "107e84"]}
+
+const HEAVY := {"k2": "LIFT", "kan": "HOLD", "kad": "SLAM"}
 
 
 func _combo_hint(f) -> String:
@@ -400,7 +402,7 @@ func _cooling(ci: Node2D, side: int) -> void:
 	var links: Dictionary = f.role_links.get(f.move_id, {}) if hint != "" else {}
 	if links.get("side") == "jaf" and not f.grounded and f.ready("jaf"):
 		ci.draw_rect(Rect2(x, 202, 240, 22), CARD)
-		Text.put(ci, "A / D + J   SEND     S + J   SPIKE", Vector2(x + 120, 205), 13, GOLD, 0.5, true)
+		Text.put(ci, ("K HOLD   " if links.has("k") else "") + "S+K SLAM   A/D+J SEND", Vector2(x + 120, 205), 13, GOLD, 0.5, true)
 	var red: Dictionary = main.world.red_carry(f)
 	for k in [["K", "k"], ["A/D+K", "kf"], ["W+K", "ku"], ["S+K", "kd"], ["S+L", "ld"], ["A/D+L", "lf"], ["L" if not f.stolen.is_empty() else "HOLD L", "kp"]]:
 		if not f.cfg.moves.has(k[1]):
@@ -414,6 +416,10 @@ func _cooling(ci: Node2D, side: int) -> void:
 			continue
 		if k[1] == "kd" and f.me.has("kiln") and f.ready("kd") and main.world.beasts.any(func(b): return b.owner == f.id and b.act == "run"):
 			all.append([k[0], 0, 1.0, Color("982842"), true, "FLANK"])
+			continue
+		var heavy: String = f.string_heavy(k[1], links, main.world) if hint != "" else ""
+		if HEAVY.has(heavy):  # works while the button itself still cools
+			all.append([k[0], 0, 1.0, Color(FOLLOW[k[1]][1]), true, HEAVY[heavy]])
 			continue
 		if FOLLOW.has(k[1]) and (links.has(k[1]) or hint == "purple" and k[1] == "kf") and f.ready(k[1]):
 			var tone: Array = FOLLOW[k[1]]

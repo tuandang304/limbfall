@@ -238,7 +238,7 @@ func _string(f, side: int) -> void:
 		route = []
 	if rng.randf() > d.combo:
 		return
-	var keys: Array = links.keys().filter(func(k): return not k.begins_with("k") or f.ready(k))
+	var keys: Array = links.keys().filter(func(k): return not k.begins_with("k") or f.ready(links[k]))
 	if "k" in keys and not f.ready("kd") and not f.role_links.get("k", {}).has("j"):
 		keys.erase("k")
 	if keys.is_empty():

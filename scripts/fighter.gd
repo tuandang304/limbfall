@@ -123,6 +123,7 @@ var drop := 0
 var buf := {"j": 0, "k": 0, "l": 0, "jump": 0, "dash": 0, "grab": 0}
 var prev_x := 0
 var slammed := false
+var spiked := false        ## driven down by an air S+K: cracks the floor and bounces up for more
 var cut_now := false       ## the last hit took a limb off
 var broke_now := false     ## the last hit broke one
 var stats := {"cut": 0, "broken": 0, "dealt": 0.0}
@@ -146,9 +147,7 @@ func use_tuning(tuning: Dictionary) -> void:
 
 
 func combo_routes() -> Array:
-	var role: Dictionary = t.classes[me.main]
-	var routes: Array = role.get("routes", [])
-	return [role.air_combo.route] + routes if me.get("air_combo", false) else routes
+	return me.get("routes", t.classes[me.main].get("routes", []))
 
 
 ## The move set, with or without the power light.
@@ -169,7 +168,7 @@ func _build() -> void:
 	if might > 0 and me.get("air_combo", false):
 		var air: Dictionary = t.classes[me.main].air_combo
 		for m in air.links:
-			role_links[m].merge(air.links[m])
+			role_links[m] = role_links.get(m, {}).merged(air.links[m])
 		# Keep the fighter's own limb, pose, damage and on-hit effects.
 		cfg.moves.jaf = me.own.ja.merged(air.jaf, true)
 		cfg.moves.jaf.cls = cls
@@ -1080,7 +1079,8 @@ func _melee_strike(m: String, base: Dictionary, inp: Dictionary, world) -> Dicti
 	var row: Dictionary = me.melee
 	var linked := melee_link(world)
 	var primed: bool = linked and move.get("primed", false)
-	if primed and m in ["j1", "j2"]:
+	var dropped: bool = linked and m == "kad" and move.get("force_color") == "blue"  # blue into red, in the air
+	if primed and m in ["j1", "j2", "k2", "kan", "kad"] or dropped:
 		return base.merged({"primed": true})
 	var variant := "purple" if primed and m in ["kf", "j3"] else m
 	if not row.has(variant):
@@ -1215,6 +1215,44 @@ func cast_way() -> Vector2:
 	return cast.normalized() if cast != Vector2.ZERO else Vector2(face, 0)
 
 
+## A heavy blow inside a string: K lifts or holds them up, S+K in the air drives them into the floor,
+## A/D+K in the air ends it either way. Returns the move, or "" when the button does what it always does.
+func string_heavy(button: String, links: Dictionary, world) -> String:
+	if not me.get("air_combo", false) or not loan.is_empty() or not melee_link(world):
+		return ""
+	var follow: String = links.get(button, "")
+	if button == "k" and grounded and cool.get("k", 0) > 0:
+		return "k2"  # the elbow is spent, but the string goes on
+	if follow == "k2" and not grounded and off_stage():
+		return "kan"
+	if follow == "k2" or follow == "kf" and not grounded:
+		return follow
+	return follow if follow in ["kan", "kad"] and not grounded else ""
+
+
+func off_stage() -> bool:
+	return absf(pos.x) > t.stage.half_width
+
+
+func _start_heavy(follow: String, aim: Dictionary, world) -> bool:
+	var foe = world.fighters[flow_foe]
+	if follow == "kf":
+		if used_side or not start("kf", aim, world):
+			return false
+		move = move.merged(t.classes[me.main].air_combo.kaf, true).merged({"variant": true, "crossing": (foe.pos.x - pos.x) * face < 0})
+		return true
+	if follow == "k2" and not grounded:  # pressed on the way down: kept until the feet touch
+		buf.k = maxi(buf.k, 2)
+		return false
+	if absf(foe.pos.x - pos.x) > 4.0:
+		face = 1 if foe.pos.x > pos.x else -1
+	if not start(follow, aim.merged({"x": 0}, true), world):
+		return false
+	vel.x = 0.0
+	move = move.merged({"seek": combo.chase, "chasing": true}, true)
+	return true
+
+
 ## Main role controls the links. Each fighter supplies the actual attacks.
 func _role_followup(inp: Dictionary, world) -> bool:
 	var aim := inp.merged(flow_input, true)
@@ -1222,6 +1260,9 @@ func _role_followup(inp: Dictionary, world) -> bool:
 	if buf.k > 0:
 		# Use the normal K path so air limits, cooldowns and costs still apply.
 		var button := "ku" if aim.up else "kd" if aim.down else "kf" if aim.x != 0 else "k"
+		var heavy := string_heavy(button, links, world)
+		if heavy != "":
+			return _start_heavy(heavy, aim, world)
 		var sweep: bool = move_id == "jd" and button == "ku" and me.get("air_combo", false)
 		if move_id.begins_with("j") and not sweep:
 			return _try_attack(aim, world)
@@ -1248,12 +1289,15 @@ func _role_followup(inp: Dictionary, world) -> bool:
 			move = move.merged({"crossing": true})
 		return true
 	var string := combo
+	var bounced: bool = move_id == "kad" and follow in ["j1", "jf", "jd"]
 	if follow in ["ja", "jad"] and grounded:
 		if string.is_empty():
 			return false
 		# He is on his feet already: the string goes on from there, upward if they are still in the air.
 		var up = world.fighters[flow_foe]
 		follow = "ju" if up.pos.y + up.vel.y * 6.0 < pos.y - 20.0 else "j1" if follow == "ja" else "jd"
+	if move_id == "kad" and not grounded and off_stage():  # no floor to come back up from
+		follow = {"j1": "ja", "jf": "ja", "jd": "jad"}.get(follow, follow)
 	if not string.is_empty():
 		if not grounded and follow in ["j1", "j2", "j3", "jf", "jd"]:  # pressed on the way down: kept until the feet touch
 			buf.j = maxi(buf.j, 2)
@@ -1268,6 +1312,8 @@ func _role_followup(inp: Dictionary, world) -> bool:
 	vel.x = 0.0
 	if string.has("chase") and follow != "jad" and not (follow == "ju" and grounded):
 		move = move.merged({"seek": string.chase, "chasing": true}, true)
+	if bounced:  # catches them on the way up from the floor
+		move = move.merged({"box": t.classes[me.main].air_combo.scoop}, true)
 	if follow == "ju":
 		move = move.merged({"rise": 6.0})
 	elif follow == "jad":
@@ -1369,7 +1415,7 @@ func _attack(inp: Dictionary, world) -> void:
 		vel.x *= 0.95 if fast else 0.87
 	elif not fast and inp.x != 0:
 		vel.x = move_toward(vel.x, inp.x * me.air_speed * speed_mult(), g.air_accel * 0.7)
-	if move_id == "jaf" and st <= move.windup:
+	if move.has("arc") and st <= move.windup:
 		var target = world.fighters[flow_foe]
 		if not target.gone() and not world.apart(self, target):
 			var gap: Vector2 = target.pos - pos
@@ -1379,7 +1425,7 @@ func _attack(inp: Dictionary, world) -> void:
 				# Arc above the rival and come level again on the strike frame.
 				offset.y = minf(left, 2.0) * move.arc * sin(PI * st / move.windup)
 			vel = ((gap - offset) / left + target.vel).limit_length(move.speed)
-	elif move_id == "jaf" and fast:
+	elif move.has("arc") and fast:
 		vel *= 0.6
 	if move.has("seek") and _key(move_id) == "l" and st == done:
 		vel.x *= 0.15
@@ -1394,6 +1440,9 @@ func _attack(inp: Dictionary, world) -> void:
 		if st == int(done) - 1 and hold_t < 40:
 			hold_t += 1
 			st -= 1
+	if move.has("spike") and connected and st == int(done) - 1 and not grounded and not off_stage() and hold_t < 40:
+		hold_t += 1  # rides them all the way down
+		st -= 1
 	if move.has("twice") and st == int(move.windup) + int(move.twice.at):
 		var two: Dictionary = move.twice
 		if two.has("caught") and not (connected and able(two.needs)):  # nobody on the hook
@@ -1615,7 +1664,7 @@ func _physics(inp: Dictionary, world) -> void:
 			vel.y *= 0.82
 		if fast and vel.y > -1.0:
 			vel.y = maxf(vel.y, g.fast_fall * 0.8)
-	if state != "hitstun" and not (state == "attack" and move.has("dive")):
+	if state != "hitstun" and not (state == "attack" and (move.has("dive") or move.has("spike"))):
 		vel.y = minf(vel.y, g.fast_fall if fast else g.max_fall)
 	if not grounded and state in ["hitstun", "free"]:
 		vel.x *= g.air_drag if state == "hitstun" else 0.995
@@ -1655,6 +1704,9 @@ func _physics(inp: Dictionary, world) -> void:
 	if state == "hitstun" and vel.y > 5.0:
 		vel.y *= -g.bounce
 		world.event("land", {"pos": pos, "id": id})
+		if spiked:
+			spiked = false
+			world.event("crash", {"pos": pos, "id": id, "plain": true})
 		grounded = false
 		return
 	if not grounded:
@@ -1771,6 +1823,7 @@ func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world, at_
 	cut_now = cut
 	broke_now = false
 	tripped = false
+	spiked = m.has("spike")
 	if m.has("keen") and limb.begins_with(m.keen):  # made for this part
 		damage += dmg * 0.5
 		dmg *= 1.5
@@ -1797,6 +1850,12 @@ func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world, at_
 	vel = Vector2(cos(a) * dir, -sin(a)) * speed
 	if (light or m.get("skid", false)) and grounded and state != "ledge":
 		vel = Vector2(dir * speed, 0.0)
+	elif spiked and grounded and plat[1] >= 0.0:  # already on the floor: straight into the bounce
+		vel.y = -absf(vel.y) * g.bounce
+		spiked = false
+		world.event("crash", {"pos": pos, "id": id, "plain": true})
+	elif spiked:
+		grounded = false
 	elif angle < 0 and grounded:
 		vel.y = -absf(vel.y) * 0.8
 	if vel.y < 0.0:

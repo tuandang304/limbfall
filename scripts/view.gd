@@ -304,7 +304,7 @@ func tick() -> void:
 	for f in world.fighters:
 		var fast: bool = f.state in ["dash", "roll", "hurl"] or f.state == "attack" and (f.move.has("slip") or f.move.has("seek") or not f.leash.is_empty()) or f.state == "hitstun" and f.vel.length() > 9.0 or (f.shady() or f.me.has("arsenal")) and f.state == "attack" and (f.move.get("dash", 0.0) > 6.0 or f.move.has("pass") or f.move.has("dive"))
 		fast = fast or f.me.has("arsenal") and f.reign > 0 and f.vel.length() > 5.0
-		fast = fast or (f.state == "attack" and f.move_id == "jaf" and f.st < f.move.windup)
+		fast = fast or (f.state == "attack" and f.move.has("arc") and f.st < f.move.windup)
 		if fast and fine:
 			trail[f.id].append(f.pos)
 		if trail[f.id].size() > ((9 if f.reign > 0 else 6) if fast else 0):
@@ -525,7 +525,7 @@ func _react(e: Dictionary) -> void:
 		"crash":
 			shake = maxf(shake, 10.0)
 			bend(e.pos, 0.35, 18)
-			var plain: bool = world.fighters[e.id].me.has("arsenal")
+			var plain: bool = e.get("plain", world.fighters[e.id].me.has("arsenal"))
 			for i in 3:
 				fx.append({"kind": "crack", "pos": e.pos + Vector2((i - 1) * 44, -2), "vel": Vector2.ZERO, "age": 0, "life": 26, "col": Color("8a8078") if plain else Shade.VIOLET})
 			for i in 10:
@@ -1295,12 +1295,12 @@ func _swing(f) -> void:
 			Chains.lash(self, at(f) + rigs[f.id].hands["r" if i == 0 and not f.lost.arm_r or f.lost.arm_l else "l"], b, dir, f.move.angle, (f.st - f.move.windup) / float(f.move.active), clock + a)
 			continue
 		var u: float = (f.st - f.move.windup) / float(f.move.active)
-		if f.who == "saku" and f.move_id in ["k", "kf"]:
+		if f.who == "saku" and f.move_id in ["k", "kf", "kan"]:
 			Blades.melee_cut(self, b, dir, f.move_id == "kf", u)
 			continue
 		var pal: Array = Chains.SOUL if f.move.has("seek") and f.combo.is_empty() else AIR if f.who == "saku" else STEEL if f.me.has("arsenal") else PURE if f.me.has("energy") else _palette(f.move.cls)
 		if f.focused():
-			pal = Orbs.RED if f.move_id in ["j3", "jad", "kd", "kf"] else Orbs.BLUE
+			pal = Orbs.RED if f.move_id in ["j3", "jad", "kd", "kf", "kad"] else Orbs.BLUE
 			if f.move.get("force_color") == "purple":
 				pal = Orbs.PURPLE
 		var big := 1.0 if not f.move_id in ["throw"] else 0.6

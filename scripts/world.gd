@@ -1662,7 +1662,14 @@ func _landed(a, d, m: Dictionary, power: float, res: String) -> void:
 		if not a.role_links.is_empty() and a.state == "attack" and a.move == m:
 			a.flow_hit = true
 			a.flow_foe = d.id
-			if not a.combo.is_empty() and a.move_id in ["ju", "ku"]:  # rises with whoever he threw up
+			if m.has("spike"):  # both go through the ledges, down to the floor
+				a.drop = int(m.spike)
+				d.drop = int(m.spike)
+				a.vel.y = maxf(a.vel.y, d.vel.y)
+			if m.has("renew"):  # a heavy blow in the air gives the way up, and the way back, again
+				a.used_up = false
+				a.used_side = false
+			if not a.combo.is_empty() and (a.move_id in ["ju", "ku"] or m.has("carry")):  # rises with whoever he threw up
 				a.vel = Vector2(0, minf(d.vel.y, 0.0))
 			if a.move_id == "kd" and m.has("reel") and a.hit_ids.size() == 1:
 				a.face = 1 if d.pos.x >= a.pos.x else -1

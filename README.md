@@ -145,6 +145,26 @@ After taking the power light, start close with **S+J → W+K → J**. Press each
 
 Choose the opposite direction to cross over the rival and send them back toward the stage. Side J also works immediately after a connected W+J or W+K. The side hit knocks the target away. The normal air attack outside a combo stays the same. W+K still uses the aerial recovery when performed in the air.
 
+### Gozo and Sukana • K inside a string
+
+K now lifts, holds and slams, so a string can loop the way Brawlhalla combos do: pop them up, juggle, drive them into the floor, pick them up off the bounce. Press each key as the last blow lands. Nothing here works without a hit first, and a block stops it.
+
+| Press | When | Result |
+|---|---|---|
+| K → K | After K, S+J or a slam. Also after J while K is cooling. | Pops them up and rises with them. |
+| K | In the air | Holds them up, on either side of you. Gives W+K and A/D+K back. |
+| S+K | In the air | Slams them down through thin ledges. They bounce off the floor for the next blow. Past the edge it is a spike, and W+K is there to come back with. |
+| A/D+K | In the air | The heavy finish, thrown whichever way you hold. |
+
+| Fighter | Try |
+|---|---|
+| Gozo | **K → K → K → S+K → J → J → J** goes Blue, Red, then Purple on the last palm. |
+| Gozo | **J → K → K → J → K → W+K → K → A/D+K** climbs and sends them off the top. |
+| Sukana | **S+J → W+J → S+K → S+J → W+J → S+K → K → A/D+K** loops sweep, hook and slam. |
+| Sukana | **J → J → K → K → K → S+K → K → A/D+J** lights both seals on the way. |
+
+The new blows cost nothing and have no wait of their own, but the shared limits still hold: weaker from the fifth blow, thrown clear by the 18th, and no life taken from full health. They are `k2`, `kan` and `kad` in `tuning.json`: timing under `classes.warrior.strikes`, damage and look under each fighter's `own`, follow-ups under `air_combo.links`. The pause menu and the CPU read each fighter's `routes`. Run `tests/shots.gd -- <folder> strings` for a picture of every blow.
+
 Only Gozo and Sukana opt into `classes.warrior.air_combo`. Run `tests/shots.gd -- <folder> air_combo` for a frame sequence showing both directions with inputs. Play at 30 fps for half speed.
 
 ### Gozo

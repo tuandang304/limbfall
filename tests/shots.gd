@@ -3,7 +3,7 @@
 # Date: 2026-12-25
 extends SceneTree
 ## Pictures of every screen. Run (needs a window):
-## godot --path . -s tests/shots.gd -- <folder> [air_combo|select|feedback|limbs|guards|moves|states|menus|gozo|gozo_melee|counterplay|saku|duo|pact_moves|play|fps|demo|reel|sylos|jino|tojill|grip|dead|carry <first case>|yunta|take|angle <fighter>]
+## godot --path . -s tests/shots.gd -- <folder> [air_combo|strings|select|feedback|limbs|guards|moves|states|menus|gozo|gozo_melee|counterplay|saku|duo|pact_moves|play|fps|demo|reel|sylos|jino|tojill|grip|dead|carry <first case>|yunta|take|angle <fighter>]
 ## demo plays Saku's moves one after another ("demo gozo": Gozo's, "demo sylos": Sylos); record it with --write-movie <file.avi> --fixed-fps 60 before -s
 
 const Cpu := preload("res://scripts/cpu.gd")
@@ -1365,3 +1365,34 @@ func _air_combo() -> void:
 			guide.text = f.me.name + "     " + "    >    ".join(names.slice(0, step))
 			await snap(who)
 	layer.queue_free()
+
+
+## Every route Gozo and Sukana have on the pause screen, a picture as each blow lands, then that screen.
+func _strings() -> void:
+	for who in ["gozo", "saku"]:
+		for r in main.tuning.fighters[who].routes.size():
+			var route: Array = main.tuning.fighters[who].routes[r]
+			begin(who, "yunta")
+			main.brains[1] = null
+			var f = main.world.fighters[0]
+			var d = main.world.fighters[1]
+			main.world.next_light = 100000
+			f.gain("might")
+			d.gain("might")
+			f.pos.x = -30
+			d.pos.x = 30
+			run(150)
+			for i in route.size():
+				var m: String = route[i]
+				var before: float = d.damage
+				run(1, {"k" if m.begins_with("k") else "j": true, "up": m in ["ju", "ku"], "down": m in ["jd", "jad", "kd", "kad"], "x": (1 if d.pos.x >= f.pos.x else -1) if m in ["jf", "jaf", "kf"] else 0})
+				for tick in 50:
+					if d.damage > before:
+						break
+					run(1)
+				await snap("%s-%d-%s" % [who, r, m])
+				run(4)
+			run(8)
+			await snap("%s-%d-end" % [who, r])
+		main.screen = "pause"
+		await snap(who + "-pause")

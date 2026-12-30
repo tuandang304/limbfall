@@ -83,6 +83,7 @@ func _init() -> void:
 		_horizon()
 		_gozo_melee()
 		_input_contract()
+		_heavy_strings()
 		_clash()
 		_untouched()
 		_head_blows()
@@ -107,6 +108,7 @@ func _init() -> void:
 	if not only.is_empty() and only[0] == "combos":
 		t.global.stray = 0.0
 		_input_contract()
+		_heavy_strings()
 		_gozo_melee()
 		_kiln()
 		_pincer()
@@ -2998,6 +3000,113 @@ func _input_contract() -> void:
 			_string(foe, side, 55, [j, j, up, j, j], ["j1", "j2", "ju", "ja", "jad"])
 			_string(foe, side, 55, [j, j] + orb + [up, j, {"j": true, "down": true}], ["j1", "j2", "k", "kd", "ju", "ja", "jad"])
 			_string(foe, side, 55, [{"j": true, "down": true}, up, j, j], ["jd", "ju", "ja", "jad"])
+
+
+## What to press for each move of a route. toward = the side the rival is on.
+func _press_for(m: String, toward: int) -> Dictionary:
+	var out := {"k" if m.begins_with("k") else "j": true}
+	if m in ["ju", "ku"]:
+		out.up = true
+	elif m in ["jd", "jad", "kd", "kad"]:
+		out.down = true
+	elif m in ["jf", "jaf", "kf"]:
+		out.x = toward
+	return out
+
+
+## Play a route, each press a few frames after the last blow lands. Returns the blows that landed without a gap.
+func _route(w, route: Array, late: int, send := 0) -> Array:
+	var f = w.fighters[0]
+	var d = w.fighters[1]
+	var hits := []
+	var i := 0
+	var press := 0
+	var seen := 0
+	for frame in 420:
+		var keys := {}
+		if frame == press and i < route.size():
+			keys = _press_for(route[i], send if send != 0 and i == route.size() - 1 else 1 if d.pos.x >= f.pos.x else -1)
+			i += 1
+		play(w, 1, keys)
+		if d.strung > seen:
+			seen = d.strung
+			hits.append(f.move_id)
+			press = frame + late
+		elif seen > 0 and d.strung < seen:
+			break
+		if hits.size() == route.size():
+			break
+	return hits
+
+
+## K inside a string: it lifts, holds and slams, and only Gozo and Sukana have it.
+func _heavy_strings() -> void:
+	for who in t.fighters:
+		var kit: Dictionary = duel(who).fighters[0].cfg.moves
+		check(kit.has_all(["k2", "kan", "kad"]) == (who in ["gozo", "saku"]), who + " string heavies scope")
+	for who in ["gozo", "saku"]:
+		var loops := [["k", "k2", "kan", "kad", "k2", "kan", "kad", "k2", "kan", "kad", "jd", "ju", "kan", "ku", "kan", "ja", "kad", "j1"]]
+		for foe in ["yunta", "tojill", "sylos", "jino"] + CLASSES:
+			for side in [-1, 1]:
+				for route in t.fighters[who].routes + loops:
+					for late in [3, 8]:
+						var w = duel(who, foe, 50.0 * side)
+						w.fighters[0].face = side
+						var hits := _route(w, route, late)
+						check(hits == route, "%s on %s %d, %d late: %s stops at %s" % [who, foe, side, late, route, hits])
+						var d = w.fighters[1]
+						check(d.lives == 3 and d.damage < 100.0, "%s takes no life of %s from full health: %.0f" % [who, foe, d.damage])
+				for send in [-1, 1]:  # the last blow goes whichever way is held
+					var w = duel(who, foe, 50.0 * side)
+					w.fighters[0].face = side
+					var hits := _route(w, ["j1", "k", "k2", "kan", "kf"], 5, send)
+					var d = w.fighters[1]
+					check(hits.back() == "kf" and d.vel.x * send > 6.0, "%s sends %s toward %d: %s %.1f" % [who, foe, send, hits, d.vel.x])
+		# A spent elbow does not end a string, but it is not there to start one.
+		var w = duel(who, "warrior", 50.0)
+		w.fighters[0].cool.k = 100
+		check(_route(w, ["j1", "j2", "k2"], 5) == ["j1", "j2", "k2"], who + " K goes on while the elbow cools")
+		w = duel(who, "warrior", 50.0)
+		w.fighters[0].cool.k = 100
+		play(w, 20, {"k": true})
+		check(w.fighters[1].damage == 0, who + " cannot open with a spent elbow")
+		# The slam cracks the floor and brings them back up.
+		w = duel(who, "warrior", 50.0)
+		_route(w, ["j1", "k", "k2", "kad"], 5)
+		var up := false
+		for i in 40:
+			w.step([Cpu.blank(), Cpu.blank()])
+			up = up or w.fighters[1].vel.y < -3.0 and w.fighters[1].state == "hitstun"
+		check(up, who + " slam bounces them")
+		# Someone on a ledge is driven through it, not thrown up from it.
+		w = duel(who, "warrior", 50.0)
+		var ledge: Array = t.stage.platforms.back()
+		for f in w.fighters:
+			f.pos += Vector2(ledge[0], ledge[1])
+			f.plat = ledge
+		_route(w, ["j1", "k", "k2"], 5)
+		w.fighters[1].pos.y = ledge[1]
+		w.fighters[1].vel = Vector2.ZERO
+		w.fighters[1].plat = ledge
+		w.fighters[1].grounded = true
+		var low := false
+		for i in 70:
+			play(w, 1, {"k": true, "down": true} if i == 5 else {})
+			low = low or w.fighters[1].pos.y > -5.0 and w.fighters[1].strung == 4
+		check(low, "%s slams through a ledge" % who)
+		# Off the edge it spikes, and W+K is there to come back with.
+		w = duel(who, "warrior", 50.0)
+		for f in w.fighters:
+			f.pos += Vector2(t.stage.half_width + 160.0, -200.0)
+			f.grounded = false
+		play(w, 1, {"j": true})
+		var over := _route(w, ["ku", "kad"], 3)
+		check(w.fighters[1].vel.y > 7.0 and not w.fighters[0].used_up, "%s spikes past the edge and can return: %s" % [who, over])
+		# Blocked, there is no string.
+		w = duel(who, "warrior", 50.0)
+		play(w, 14, {"k": true}, {"block": true})
+		play(w, 14, {"k": true}, {"block": true})
+		check(w.fighters[0].move_id != "k2", who + " blocked K does not go on")
 
 
 ## Every warrior gets the same extended route and release at the hit limit.
