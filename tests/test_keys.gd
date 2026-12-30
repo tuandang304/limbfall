@@ -283,10 +283,10 @@ func _initialize() -> void:
 	me().meter = 40.0
 	me().start("k", main.Cpu.blank(), main.world)
 	await wait(6)
-	check(not main.drill.free and me().cool.get("k", 0) > 0 and me().meter < 100.0, "3 stops the recharging: K has to cool down, the super bar stays")
+	check(not main.drill.free and me().heavies == 1 and me().meter < 100.0, "3 stops the recharging: K counts, the super bar stays")
 	await tap(KEY_3)
 	await wait(3)
-	check(me().cool.get("k", 0) == 0 and me().meter == 100.0, "3 again brings it back")
+	check(me().heavies == 0 and me().meter == 100.0, "3 again brings it back")
 	await tap(KEY_4)
 	check(foe.level("arm_l") == 2 and foe.level("leg_r") == 2, "4 breaks their limbs")
 	await click("drill:reset")

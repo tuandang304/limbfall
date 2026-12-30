@@ -355,7 +355,7 @@ func _step_phantom(b: Dictionary, f) -> void:
 				b.act = "run"
 				foe.set_state("daze")
 				foe.stun = 10
-				if f.vigorous():  # a thief's Phantom only bites
+				if f.summoner():  # a thief's Phantom only bites
 					f.borrow(foe, int(row.hug.keep), self)
 				_claw(b, f, foe, row.hug.bite)
 			else:
@@ -450,7 +450,6 @@ func _hurt_beast(b: Dictionary, dmg: float, dir: int, kb := 3.0, by := "", learn
 		_end_beast(b)
 		var f = fighters[b.owner]
 		if b.kind == "phantom" and not f.gone():  # its death is felt
-			f.umbra *= 1.0 - b.row.loss
 			if f.held_by < 0 and not f.state in ["held", "hitstun", "daze"]:
 				f.set_state("daze")
 				f.stun = int(b.row.stun)
@@ -740,7 +739,7 @@ func _step_realms() -> void:
 						d.set_state("daze")
 						d.stun = int(it.r.aftershock)
 			_close(it)
-		elif it.age == int(it.r.grow) and it.r.has("blades") and fighters[it.owner].vigorous():  # not for a thief
+		elif it.age == int(it.r.grow) and it.r.has("blades") and fighters[it.owner].summoner():  # not for a thief
 			_plant(it)
 		elif not it.blades.is_empty():
 			draw_blade(fighters[it.owner], true)
@@ -1050,7 +1049,7 @@ func _leashes() -> void:
 				m.erase(k)
 			f.leash = {}
 			f.vel = Vector2.ZERO
-			f.used_up = false
+			f.recover()
 			f.air_jumps = 1
 			var res: String = d.take_hit(m, "ku2", f.face, f.power(), self)
 			f.set_state("free")
@@ -1142,8 +1141,7 @@ func _flurries() -> void:
 			if r.has("finish"):  # he stays in the pose of the last blow
 				f.move = f.move.merged({"anim": r.end.anim, "wield": r.end.wield}, true)
 			f.air_jumps = 1
-			f.used_up = false
-			f.used_side = false
+			f.recover()
 		else:
 			f.freeze = 0
 
@@ -1153,31 +1151,6 @@ func anchor(owner: int) -> Dictionary:
 		if s.kind == "blue" and s.owner == owner and s.life > s.age:
 			return s
 	return {}
-
-
-## Consume the blue field to land just behind it. With no anchor, close the gap on this side.
-func fold(f) -> void:
-	var r: Dictionary = f.move.fold
-	var orb := anchor(f.id)
-	var start: Vector2 = f.pos
-	var foe = rival(f.id, start)
-	if not orb.is_empty():
-		f.pos = orb.pos + Vector2(orb.face * r.offset, -orb.move.shot.y)
-		shots.erase(orb)
-	else:
-		var travel: float = r.distance
-		if foe != null and (foe.pos.x - start.x) * f.face > 0:
-			travel = clampf(absf(foe.pos.x - start.x) - r.offset, 0.0, travel)
-		f.pos.x += f.face * travel
-	f.pos.x = clampf(f.pos.x, -t.stage.half_width + 8, t.stage.half_width - 8)
-	f.pos.y = minf(0.0, f.pos.y)
-	f.grounded = false
-	f.vel = Vector2.ZERO
-	f.shove = Vector2.ZERO
-	if foe != null:
-		f.face = 1 if foe.pos.x >= f.pos.x else -1
-	f.invuln = maxi(f.invuln, int(r.safe))
-	event("fold", {"pos": start, "to": f.pos, "id": f.id})
 
 
 ## A/D+K: change places with a soldier on that side, else a short step through the dark.
@@ -1438,8 +1411,7 @@ func hurl(f) -> void:
 		d.vel = f.aim.normalized() * t.carry.throw_speed / d.me.weight
 		d.damage += t.carry.throw_damage
 		d.air_jumps = 1
-		d.used_up = false
-		d.used_side = false
+		d.recover()
 		d.push = f.face
 		d.face = -f.face
 		d.stun = 26
@@ -1597,8 +1569,6 @@ func respawn(f) -> void:
 	f.pos = Vector2(0, -300)
 	f.grounded = false
 	f.air_jumps = 1
-	f.used_up = false
-	f.used_side = false
 	f.freeze = 0
 	f.invuln = int(t.global.respawn_invuln)
 	f.set_state("free")
@@ -1639,13 +1609,12 @@ func _landed(a, d, m: Dictionary, power: float, res: String) -> void:
 		if m.has("brand"):
 			a.kindle(int(m.brand), self)
 		if not m.has("quiet"):
-			a.charge_up(a.me.get("energy", {}).get("hit", 0.0))
 			if m.has("after") and not d.gone():
 				_later(a, d, m, m.after, int(m.after.at), a.move_id)
 			if not a.phantom.is_empty() and a.phantom.act in ["run", "claw"] and a.state == "attack" and a.move_id.begins_with("j") and not m.has("shot") and not d.gone() and a.phantom.pos.distance_to(d.pos) < a.phantom.row.hunt:
 				a.phantom.merge({"act": "strike", "st": 0, "face": 1 if d.pos.x >= a.phantom.pos.x else -1}, true)
 				_later(a, d, m, a.phantom.row.row, int(a.phantom.row.at), "phantom")
-		if m.has("mute") and not d.gone():  # the way back to the stage stays open, as with any cooldown
+		if m.has("mute") and not d.gone():  # the way back to the stage stays open
 			for key in ["k", "kf", "ku", "kd", "kp", "lf", "ld"]:
 				if d.cfg.moves.has(key):
 					d.cool[key] = maxi(d.cool.get(key, 0), int(m.mute))
@@ -1667,8 +1636,7 @@ func _landed(a, d, m: Dictionary, power: float, res: String) -> void:
 				d.drop = int(m.spike)
 				a.vel.y = maxf(a.vel.y, d.vel.y)
 			if m.has("renew"):  # a heavy blow in the air gives the way up, and the way back, again
-				a.used_up = false
-				a.used_side = false
+				a.recover()
 			if not a.combo.is_empty() and (a.move_id in ["ju", "ku"] or m.has("carry")):  # rises with whoever he threw up
 				a.vel = Vector2(0, minf(d.vel.y, 0.0))
 			if a.move_id == "kd" and m.has("reel") and a.hit_ids.size() == 1:
@@ -1682,7 +1650,7 @@ func _landed(a, d, m: Dictionary, power: float, res: String) -> void:
 				if a.move_id == "ja":
 					d.vel.y = maxf(d.vel.y, 0.0)
 				if a.move_id == "kd":
-					d.shove = Vector2.ZERO  # stop the consumed anchor carrying them past the palm
+					d.shove = Vector2.ZERO  # stop an orb still pulling from carrying them past the hand
 				var gap: float = d.pos.x - a.pos.x
 				d.vel.x = -signf(gap) * clampf((absf(gap) - 35.0) / 6.0, 0.0, m.get("draw_in", 5.0))
 		if not m.has("quiet"):
@@ -1698,8 +1666,7 @@ func _landed(a, d, m: Dictionary, power: float, res: String) -> void:
 		if m.has("zip") and a.move == m and not d.gone():
 			a.leash = {"foe": d.id, "left": int(m.zip.left), "move": m}
 		if m.has("refund"):
-			var key: String = m.refund.move
-			a.cool[key] = maxi(0, a.cool.get(key, 0) - int(m.refund.frames))
+			a.recover()
 		if m.has("drain"):
 			var bonus: float = m.drain.bound if d.rooted > 0 or d.slowed > 0 else 0.0
 			a.restore(m.drain.least + m.drain.more * a.frail() + bonus)
@@ -1796,9 +1763,9 @@ func _fuse_orbs() -> void:
 	shots.append_array(blasts)
 
 
-## A second side K trades the rest of Red's drive for a dodgeable return.
+## A second side L trades the rest of Red's drive for a dodgeable return.
 func red_carry(f) -> Dictionary:
-	if not f.focused() or not (f.state == "free" or f.state == "attack" and f.move_id in ["kf", "j1"]):
+	if not f.focused() or not (f.state == "free" or f.state == "attack" and f.move_id in ["lf", "j1"]):
 		return {}
 	for s in shots:
 		if s.kind == "red" and s.owner == f.id and s.has("caught") and s.life > s.age and not s.has("reflected") and fighters[s.caught].state == "hitstun":

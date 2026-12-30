@@ -21,9 +21,10 @@ const Shape := preload("res://scripts/shape.gd")
 const INK := Color("20141c")
 const HOT := [Color("ff5a28"), Color("ffc83c"), Color("fff6d8")]
 const COLD := [Color("3878e8"), Color("78d8ff"), Color("f4ffff")]
-const AIR := [Color("dfeaff50"), Color("f2f7ff80"), Color("ffffffe0")]  ## Sukana cuts with the air itself
 const STEEL := [Color("aeb8c450"), Color("dde4ea70"), Color("ffffff90")]  ## blows with nothing magic in them
 const PURE := [Color("6f7cf0a0"), Color("c4ccff"), Color.WHITE]  ## Yunta's energy
+## J and K look alike on every warrior: one swing, in a color of their own.
+const HUES := {"gozo": [Color("1c8fe0"), Color("7fe0ff"), Color.WHITE], "saku": [Color("b0142e"), Color("ff5a6a"), Color("fff0ee")], "yunta": PURE}
 const MINT := [Color("48d8a0"), Color("98ffd0"), Color("ffffff")]
 
 var world
@@ -428,21 +429,13 @@ func _react(e: Dictionary) -> void:
 			var mid: Vector2 = e.pos + Vector2(0, -42)
 			bend(mid, 0.09, 10)
 			fx.append({"kind": "ring", "pos": mid, "vel": Vector2.ZERO, "age": 0, "life": 14, "col": Color("7addee"), "r": 74.0})
-		"fold":
-			fx.append({"kind": "fold", "pos": e.pos + Vector2(0, -42), "to": e.to + Vector2(0, -42), "vel": Vector2.ZERO, "age": 0, "life": 15})
-			bend(e.to + Vector2(0, -40), 0.18, 14)
 		"blink":
 			for i in 14:
 				puff(e.pos + Vector2(0, -36), Vector2.from_angle(i * 0.45) * 2.4, HOT[i % 3], 18, 6)
 		"hit":
 			var tint: Color = Color("fff08a")
-			if e.get("force_color", "") != "":
-				var purple: bool = e.force_color == "purple"
-				tint = Orbs.PURPLE[1] if purple else Orbs.BLUE[2] if e.force_color == "blue" else Orbs.RED[1]
-				fx.append({"kind": "ring", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 16 if purple else 10, "col": tint, "r": 76.0 if purple else 43.0})
-				if purple:
-					for side in [-1, 1]:
-						fx.append({"kind": "cutline", "pos": e.pos, "vel": Vector2.ZERO, "age": 0, "life": 12, "col": Orbs.PURPLE[2], "way": Vector2(95, side * 42)})
+			if HUES.has(e.tone):
+				tint = HUES[e.tone][1]
 			shake = maxf(shake, minf(e.speed * 0.55, 9.0))
 			if e.speed > 11.0:
 				bend(e.pos, 0.3, 16)
@@ -723,7 +716,7 @@ func _react(e: Dictionary) -> void:
 				puff(from, (e.pos + Vector2(0, -44) - from) / 18.0, Color("7af0a0") if i % 2 else Color("e8fff0"), 18 + i % 5, 6)
 		"pinned": label(e.pos + Vector2(0, -112), "PINNED", Color("ff9a3c"), 45)
 		"unpaid": label(e.pos + Vector2(0, -112), "NEEDS %d%% SUPER" % e.much, Color("ffd165"), 26)
-		"cooling": label(e.pos + Vector2(0, -112), "NOT READY", Color("a8b4d8"), 22)
+		"cooling": label(e.pos + Vector2(0, -112), "LAND FIRST" if e.air else "NOT READY", Color("a8b4d8"), 22)
 		"regrow":
 			label(e.pos + Vector2(0, -126 - 16 * world.fighters[e.id].LIMBS.find(e.limb)), e.limb.get_slice("_", 0).to_upper() + " GROWN BACK", Color("7af0a0") if world.fighters[e.id].revel == 0 else Color("e8f4ff") if world.fighters[e.id].me.get("halves", false) else Color("ff5060"), 70)
 			for i in 3 if world.fighters[e.id].revel == 0 else 0:
@@ -1081,22 +1074,6 @@ func _fighter(f) -> void:
 			for sign_y in [-1, 1]:
 				var edge := line + Vector2(0, sign_y * f.move.split.height * (1.0 - progress))
 				draw_line(edge, edge + Vector2(f.face * f.move.split.reach * progress, 0), Color(1, 0.18, 0.24, progress), 1.4)
-	if f.who == "gozo" and f.state == "attack" and f.move_id in ["lf", "ld"]:
-		var u := clampf(f.st / float(f.move.windup), 0, 1)
-		var fade := 1.0 - smoothstep(f.move.windup + f.move.active, f.move.windup + f.move.active + 8, f.st)
-		var mid := here + Vector2(0, -48)
-		for i in 2:
-			var tint := Color(Color("56dcff" if i == 0 else "bc83ff"), fade)
-			var angle: float = i * PI + f.st * 0.23
-			if f.move_id == "ld":
-				draw_arc(mid, lerpf(f.move.box[2], 30, u * u), angle, angle + 2.6, 32, tint, 3)
-			else:
-				var palm := mid + Vector2(f.face * (16 + u * 36), -5)
-				draw_arc(palm, 6 + 18 * u, angle, angle + 2.8, 24, tint, 3)
-				if u == 1:
-					for j in 3:
-						var offset := Vector2(0, (i * 2 - 1) * (9 + j * 8))
-						draw_line(palm + offset, mid + offset - Vector2(f.face * (85 - j * 20), 0), tint, 2)
 	if f.grounded:
 		draw_texture_rect(shadow, Rect2(here + Vector2(-36, -5), Vector2(72, 16)), false)
 	var col := Color.WHITE
@@ -1138,17 +1115,6 @@ func _fighter(f) -> void:
 			draw_polyline(ring, Color("7af0a0") if i == 0 else Color("e0ffe8"), 2.5 - i)
 	if f.barrier():
 		Orbs.horizon(self, here + Vector2(0, -42), int(f.focus / f.me.focus.stop), clock + a)
-	if f.state == "attack" and f.move.has("force_color"):
-		if f.st < f.move.windup + f.move.active:
-			var hands: Dictionary = rigs[f.id].hands
-			var lead: Vector2 = hands.l if not f.lost.arm_l and (f.lost.arm_r or hands.l.x * f.face >= hands.r.x * f.face) else hands.r
-			Orbs.fist(self, here + lead, f.move.force_color, f.st / float(f.move.windup), clock + a)
-	elif f.focused() and f.state == "attack" and f.move_id.begins_with("j"):
-		var palm := here + Vector2(f.face * 36, -48)
-		if f.move.has("draw_in"):
-			Orbs.field(self, palm, 42.0, Orbs.BLUE, 1, clock + a)
-		elif f.move_id == "j3":
-			Orbs.field(self, palm, 52.0, Orbs.RED, -1, clock + a)
 	if f.me.get("untouched", false):
 		if f.state == "block" or kick[f.id] > 0.02:
 			Orbs.untouched(self, here + Vector2(0, -40), f.face, kick[f.id], f.state == "block" and f.st <= world.t.global.parry_frames, clock + a)
@@ -1261,18 +1227,6 @@ func _swing(f) -> void:
 		var here := at(f)
 		Chains.whirl(self, here + Vector2(0, -44), here + hands["r" if f.lost.arm_l else "l"], here + hands["l" if f.lost.arm_r else "r"], boxes[0].size.x - 12.0, (f.st - f.move.windup) / float(f.move.active), clock + a)
 		return
-	if f.move.has("crescent") and not boxes.is_empty():
-		var center := at(f) + Vector2(0, -34)
-		var phase: float = (f.st - f.move.windup + a) / f.move.active
-		for side in [-1, 1]:
-			var trail_arc := PackedVector2Array()
-			for step in 23:
-				var angle: float = phase * PI - step * 0.115
-				trail_arc.append(center + Vector2.from_angle(angle) * Vector2(120, 30) * side)
-			draw_polyline(trail_arc, Color("735ad7", 0.66), 9)
-			draw_polyline(trail_arc, Color("d9faff"), 3)
-			Shape.circle(self, trail_arc[0], 4, Color.WHITE)
-		return
 	if f.move.has("trace"):  # a short streak of energy runs on ahead of the point
 		var u0: float = (f.st - f.move.windup) / float(f.move.active)
 		var tip := at(f) + Vector2(f.face * 60.0, -48)
@@ -1295,14 +1249,7 @@ func _swing(f) -> void:
 			Chains.lash(self, at(f) + rigs[f.id].hands["r" if i == 0 and not f.lost.arm_r or f.lost.arm_l else "l"], b, dir, f.move.angle, (f.st - f.move.windup) / float(f.move.active), clock + a)
 			continue
 		var u: float = (f.st - f.move.windup) / float(f.move.active)
-		if f.who == "saku" and f.move_id in ["k", "kf", "kan"]:
-			Blades.melee_cut(self, b, dir, f.move_id == "kf", u)
-			continue
-		var pal: Array = Chains.SOUL if f.move.has("seek") and f.combo.is_empty() else AIR if f.who == "saku" else STEEL if f.me.has("arsenal") else PURE if f.me.has("energy") else _palette(f.move.cls)
-		if f.focused():
-			pal = Orbs.RED if f.move_id in ["j3", "jad", "kd", "kf", "kad"] else Orbs.BLUE
-			if f.move.get("force_color") == "purple":
-				pal = Orbs.PURPLE
+		var pal: Array = Chains.SOUL if f.move.has("seek") and f.combo.is_empty() else HUES[f.who] if f.might > 0 and HUES.has(f.who) else STEEL if f.me.has("arsenal") else _palette(f.move.cls)
 		var big := 1.0 if not f.move_id in ["throw"] else 0.6
 		for ring in 3:
 			var inner := 0.55 + ring * 0.1 + u * 0.15
@@ -1427,7 +1374,7 @@ func _shot(s: Dictionary) -> void:
 				_poly(PackedVector2Array([p + Vector2(dir * r, 0), p + Vector2(dir * r * 0.5, r * 0.9), p + Vector2(-dir * r * 0.4, r * 0.8), p + Vector2(-dir * r * 2.3, 0), p + Vector2(-dir * r * 0.4, -r * 0.8), p + Vector2(dir * r * 0.5, -r * 0.9)]), pal[i])
 		"beam":
 			var fade: float = 1.0 - s.age / float(s.life) * 0.6
-			if world.fighters[s.owner].me.has("energy"):
+			if world.fighters[s.owner].summoner():
 				pal = PURE
 			for i in 3:
 				var h: float = s.size.y * (1.25 - i * 0.38) * fade * flick
@@ -1480,12 +1427,6 @@ func _effect(p: Dictionary) -> void:
 				var hand: Vector2 = at(caster) + rigs[p.id].hands.r
 				for side in [-1, 1]:
 					Chains.line(self, hand, at(foe) + Vector2(0, -42 + 19 * side), clock + a, side * 16.0 * u, 2.0, 1.0 - u)
-		"fold":
-			for i in 7:
-				var offset := Vector2(0, (i - 3) * 8)
-				draw_line(p.pos.lerp(p.to, u) + offset, p.to + offset * 0.5, Color(Orbs.BLUE[2 if i % 2 else 1], (1.0 - u) * 0.75), 3.0)
-			for point in [p.pos, p.to]:
-				draw_arc(point, 48.0 * (1.0 + u), 0, TAU, 40, Color("acf4ff", 1.0 - u), 3)
 		"bend": pass
 		"puff": Shape.circle(self, p.pos, p.r * (1.0 - u * 0.7), Color(p.col, p.col.a * (1.0 - u)))
 		"chip": draw_rect(Rect2(p.pos - Vector2(2, 2), Vector2(4, 4) * (1.2 - u) * p.get("size", 1.0)), p.col)

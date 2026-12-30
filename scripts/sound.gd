@@ -20,7 +20,7 @@ const PLAIN := {"take": ["full", -15], "jump": ["jump", -13], "land": ["land", -
 	"chipped": ["block", -9], "wreck": ["slam", 0], "scrap_gone": ["guard_break", -6], "remains_gone": ["gore", -8], "art": ["hit_big", -5], "art_pull": ["blue", -8],
 	"kindle": ["fuse", -10], "mute": ["guard_break", -7], "wall": ["block", -4], "phantom": ["call", -8], "gather": ["fuse", -6], "phantom_lost": ["beast_gone", -2], "blade_drawn": ["power", -9], "frenzy": ["power", -5], "reel": ["chain", -5],
 	"recall": ["red", -8], "pulse": ["boom_big", -4], "pincer": ["blink", -10],
-	"intercept": ["shell", -8], "fold": ["blink", -6], "anchor": ["blue", -11],
+	"intercept": ["shell", -8], "anchor": ["blue", -11],
 	"block": ["block", -7], "parry": ["parry", -4], "break": ["guard_break", -3], "slam": ["slam", -3], "stumble": ["stumble", -8], "topple": ["stumble", -5],
 	"lift": ["lift", -7], "hurl": ["hurl", -5], "escape": ["free", -7], "slip": ["stumble", -6], "pinned": ["trap", -5], "clash": ["clash", -3],
 	"shell": ["shell", -6], "backfire": ["backfire", -2], "fuse": ["fuse", -6], "surge": ["surge", -4], "regrow": ["regrow", -6],
@@ -181,8 +181,6 @@ func tick(world, to: Transform2D) -> void:
 ## A move lets go: the sound of what leaves the hand, or of the air it cuts.
 func _strike(f, here: Vector2) -> void:
 	var m: Dictionary = f.move
-	if m.has("force_color"):
-		play(m.force_color, -7.0, here, 1.2)
 	if m.has("cone"):  # the string goes
 		play("arrow", -2.0, here, 0.6)
 		play("boom", 0.0, here, 0.7)

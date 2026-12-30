@@ -43,8 +43,9 @@ var flow_foe := -1          ## whoever the last linked blow landed on
 var strung := 0            ## blows of one string taken without a moment of freedom
 var air_jumps := 1
 var air_time := 0
-var used_up := false       ## up special, once per airtime
-var used_side := false     ## side special, once per airtime
+var spent := {}            ## K moves used since the feet last touched the floor
+var heavies := 0           ## K moves started one after another outside a string
+var breath := 0            ## frames of standing without K until that count starts over
 var stun := 0
 var push := 1              ## the way the last hit went
 var rest := 0              ## frames until the next stumble may happen
@@ -62,7 +63,7 @@ var struggle := 0
 var told := false          ## said once per press that the shield arm is gone
 var aim := Vector2.ZERO    ## where a hurl goes
 var lift_at := Vector2.ZERO ## what the hands reach for
-var cool := {}             ## frames until a move can be used again
+var cool := {}             ## frames a rival keeps a move from being used
 var mend_cd := 0
 var mender: Dictionary     ## how it heals now
 var might := 0             ## 1 = the power light is taken: every move; 0 = bare hands
@@ -105,7 +106,6 @@ var boon := {}             ## what that strength is
 var quarry := -1           ## whoever a rush is about to go past; -1 = nobody
 var phantom := {}          ## his helper, one of world.beasts, while it lives
 var phantom_called := false  ## once per life
-var frames := 0            ## how long this body has been fighting
 var loan := {}             ## a rival's K moves, bitten off by the Phantom: {name, cls, moves, left, chain, own}
 var flurry := {}           ## a chain of cuts on someone it caught: {foe, row, t, dir}
 var tug := {}              ## someone, or a limb, drawn to the open hand: {foe or item, left}
@@ -170,10 +170,13 @@ func _build() -> void:
 		for m in air.links:
 			role_links[m] = role_links.get(m, {}).merged(air.links[m])
 		# Keep the fighter's own limb, pose, damage and on-hit effects.
-		cfg.moves.jaf = me.own.ja.merged(air.jaf, true)
+		cfg.moves.jaf = true_move("ja").merged(air.jaf, true)
 		cfg.moves.jaf.cls = cls
-		cfg.moves.jaf.erase("next")
-		cfg.moves.jaf.erase("both")
+		for k in ["draw_in", "hover", "hold"]:  # a finisher lets go
+			cfg.moves.jaf.erase(k)
+		for m in cfg.moves:
+			if _key(m) != "l":
+				cfg.moves[m].tone = who
 	if bare():
 		for m in t.bare.moves:
 			if might > 0 and (m == "ku" or me.get("own", {}).has(m)):
@@ -200,6 +203,7 @@ func _build() -> void:
 			cfg.moves[m].level = 1
 	if me.has("kiln"):
 		cfg.cross = me.kiln.cross.merged({"cls": cls, "level": cfg.moves.lf.level})
+		cfg.web = me.kiln.web.merged({"cls": cls, "level": cfg.moves.ld.level})
 	if me.has("instinct"):
 		for m in cfg.moves:
 			cfg.moves[m].prey = me.instinct.prey
@@ -214,8 +218,8 @@ func _build() -> void:
 	cfg.moves.js2.erase("next")
 	for m in ["js1", "js2"]:
 		cfg.moves[m].cls = cls
-	if cfg.moves.has(move_id) and not move.has("from") and not move.has("variant") and not move.has("primed"):  # preserve copies and active melee variants
-		move = cfg.cross if move_id == "lf" and me.has("kiln") and move.has("shot") else cfg.moves[move_id]
+	if cfg.moves.has(move_id) and not move.has("from") and not move.has("variant"):  # preserve copies and active melee variants
+		move = cfg.cross if move_id == "lf" and me.has("kiln") and move.has("shot") else cfg.web if move.has("web") else cfg.moves[move_id]
 
 
 ## Fighting without a weapon: nothing picked up yet, or by choice.
@@ -231,8 +235,6 @@ func wants(kind: String) -> bool:
 func gain(kind: String) -> void:
 	if kind == "might":
 		might = 1
-		if me.has("energy"):
-			umbra = float(me.energy.max)
 	else:
 		armor = 1
 		shell_cd = 0
@@ -257,7 +259,7 @@ func barrier() -> bool:
 
 
 func can_pin(world) -> bool:
-	if not (focused() or not loan.is_empty()) or not (state == "free" or state == "attack" and move_id == "k"):
+	if not focused() or not (state == "free" or state == "attack" and move_id == "ld"):
 		return false
 	var orb: Dictionary = world.anchor(id)
 	return not orb.is_empty() and orb.vel != Vector2.ZERO
@@ -268,8 +270,6 @@ func exhaust() -> void:
 		return
 	focus = 0.0
 	focus_delay = int(me.focus.burn)
-	for key in ["k", "kf", "kd"]:  # nothing on L ever cools down
-		cool[key] = maxi(cool.get(key, 0), focus_delay)
 
 
 func kindle(brand: int, world) -> void:
@@ -292,6 +292,7 @@ func heal() -> void:
 	damage = 0.0
 	shield = cfg.guard_max
 	cool.clear()
+	recover()
 	shell_cd = 0
 	rooted = 0
 	leash = {}
@@ -412,6 +413,8 @@ func able(need: String) -> bool:
 func move_for(m: String) -> Dictionary:
 	if m == "lf" and me.has("kiln") and meter < 100.0:
 		return cfg.cross
+	if m == "ld" and me.has("kiln") and pair_called:  # the pact is made: the same keys send the pair
+		return cfg.web
 	if m == "kp" and not stolen.is_empty():
 		return stolen
 	return cfg.moves[m]
@@ -448,7 +451,7 @@ func steal(d, keep: int, world) -> void:
 		var row: Dictionary = own[m].duplicate(true)
 		if row.has("beasts") and pair_called or row.has("phantom") and phantom_called or row.has("order") or row.has("sic"):  # one pact is all anyone gets, and orders need a Phantom called before
 			continue
-		for k in ["level", "cooldown", "again", "prey", "cost"]:
+		for k in ["level", "again", "prey", "cost"]:
 			row.erase(k)
 		row.from = m
 		row.echo = own_echo
@@ -463,8 +466,7 @@ func steal(d, keep: int, world) -> void:
 ## A copy of a move as it was born with them, whatever they hold now.
 func true_move(m: String) -> Dictionary:
 	var row: Dictionary = (me.own if me.has("own") else cfg.moves)[m]
-	# A ranged or travelling special with a separate melee variant keeps its own physics.
-	if me.get("role_combo", false) and not me.get("melee", {}).has(m):
+	if me.get("role_combo", false):
 		var strikes: Dictionary = t.classes[me.main].get("strikes", {})
 		if strikes.has(m):
 			return strikes[m].merged(row, true).duplicate(true)
@@ -478,7 +480,7 @@ func sword_moves() -> Array:
 		var row := true_move(m)
 		if ["slip", "swap", "muster"].any(func(k): return row.has(k)):
 			continue
-		for k in ["cost", "cooldown", "level", "bar"]:
+		for k in ["cost", "level", "bar"]:
 			row.erase(k)
 		row.merge({"born": true, "cls": cls}, true)
 		out.append(row)
@@ -495,24 +497,19 @@ func borrow(d, keep: int, world) -> void:
 	if theirs.ku.has("again"):
 		theirs[theirs.ku.again] = d.true_move(theirs.ku.again)
 	give_back()
-	loan = {"name": d.me.name, "cls": d.cls, "moves": theirs, "left": keep, "chain": d.me.has("arsenal"), "own": {}}
-	for m in theirs:
-		loan.own[m] = cool.get(m, 0) + frames
-		cool[m] = 0
+	loan = {"name": d.me.name, "cls": d.cls, "moves": theirs, "left": keep, "chain": d.me.has("arsenal")}
+	recover()
 	_rebuild()
 	world.event("borrow", {"pos": pos, "id": id, "to": d.pos, "name": d.me.name})
 
 
-## His own K moves again, with whatever was left of their rest.
+## His own K moves again.
 func give_back() -> void:
 	if loan.is_empty():
 		return
-	var own: Dictionary = loan.own
 	loan = {}
 	again = 0
 	_rebuild()
-	for m in own:
-		cool[m] = maxi(0, own[m] - frames)
 
 
 ## New moves, but the one under way goes on as it began.
@@ -531,9 +528,40 @@ func gone() -> bool:
 	return state in ["dead", "burst"]
 
 
-## Has the body for it, and it is not cooling down.
+## Feet on the floor again: every K is there again.
+func recover() -> void:
+	spent.clear()
+	heavies = 0
+	breath = 0
+
+
+## A blow of a string has landed. A string has its own limit, so K costs nothing in it.
+func stringing() -> bool:
+	return not combo.is_empty() and loan.is_empty() and state == "attack" and flow_hit
+
+
+## The four K buttons. What only a string or an earlier move can start is free.
+func _rationed(m: String) -> bool:
+	return m in ["k", "kf", "ku", "kd"]
+
+
+## Frames until a move can be used. In the air each K works once; on the floor a few in a row,
+## then a breath without K, or a landing, brings them all back. The way back to the stage is never closed.
+func wait_for(m: String) -> int:
+	var home: bool = m == "ku" and not grounded and off_stage()
+	var left: int = 0 if home else cool.get(m, 0)
+	if not _rationed(m):
+		return left
+	if not grounded and spent.has(m):
+		return 99
+	if heavies >= int(t.global.heavy.most) and not home and not stringing():
+		return maxi(left, breath)
+	return left
+
+
+## Has the body for it, and nothing keeps it from being used.
 func ready(m: String) -> bool:
-	return can_use(m) and cool.get(m, 0) == 0 and price(m) <= umbra and toll(m) <= meter
+	return can_use(m) and wait_for(m) == 0 and price(m) <= umbra and toll(m) <= meter
 
 
 ## What a move on L takes out of the one super bar, in percent.
@@ -545,7 +573,7 @@ func toll(m: String) -> float:
 	return move_for(m).get("bar", 100.0 if m == "super" else 0.0)
 
 
-## Shadow Energy, or energy, a move takes. More than there can ever be = nobody left to raise.
+## Shadow Energy a move takes. More than there can ever be = nobody left to raise.
 func price(m: String) -> float:
 	if move_for(m).has("muster"):
 		return 999.0 if recruit.is_empty() else 0.0
@@ -557,14 +585,9 @@ func dash_time() -> int:
 	return int(t.global.dash_frames * me.get("instinct", {}).get("dash", 1.0) * (boon.get("dash", 1.0) if reign > 0 else 1.0))
 
 
-## A pool of energy that fills by itself, and faster with every blow that lands.
-func vigorous() -> bool:
-	return me.has("energy") and might > 0
-
-
-func charge_up(amount: float) -> void:
-	if vigorous():
-		umbra = minf(me.energy.max, umbra + amount)
+## The Phantom is his own, not stolen.
+func summoner() -> bool:
+	return might > 0 and me.get("own", {}).get("ld", {}).has("phantom")
 
 
 func shady() -> bool:
@@ -682,17 +705,18 @@ func step(inp: Dictionary, world) -> void:
 		# Keep the direction pressed during hit pause, even after the player lets go.
 		flow_input = {"x": inp.x, "up": inp.up, "down": inp.down}
 		buf["k" if inp.j else "j"] = 0
+	if inp.get("l", false) and focused():  # the same keys again steer an orb that is out, for nothing
+		if inp.down and can_pin(world):
+			var orb: Dictionary = world.anchor(id)
+			orb.vel = Vector2.ZERO
+			world.event("anchor", {"pos": orb.pos, "id": id})
+			inp = inp.merged({"l": false}, true)
+		elif inp.x != 0 and not inp.down:
+			var red: Dictionary = world.red_carry(self)
+			if not red.is_empty() and not red.has("loop"):
+				world.recall_red(self, red)
+				inp = inp.merged({"l": false}, true)
 	_read_l(inp)
-	if inp.k and inp.x == 0 and not inp.up and not inp.down and can_pin(world):
-		var orb: Dictionary = world.anchor(id)
-		orb.vel = Vector2.ZERO
-		buf.k = 0
-		world.event("anchor", {"pos": orb.pos, "id": id})
-	if inp.k and inp.x != 0 and not inp.up and not inp.down and focused():
-		var red: Dictionary = world.red_carry(self)
-		if not red.is_empty() and not red.has("loop"):
-			world.recall_red(self, red)
-			buf.k = 0
 	if freeze > 0:
 		freeze -= 1
 		prev_x = inp.x
@@ -717,7 +741,6 @@ func step(inp: Dictionary, world) -> void:
 	revel = maxi(0, revel - 1)
 	veil = maxi(0, veil - 1)
 	reign = maxi(0, reign - 1)
-	charge_up(me.get("energy", {}).get("regen", 0.0))
 	again = maxi(0, again - 1)
 	if stolen_left > 0:
 		stolen_left -= 1
@@ -726,10 +749,9 @@ func step(inp: Dictionary, world) -> void:
 				world.event("faded", {"pos": pos, "id": id})
 			stolen = {}
 			loot = []
-			if not phantom.is_empty() and not vigorous():  # a borrowed one goes home
+			if not phantom.is_empty() and not summoner():  # a borrowed one goes home
 				world._end_beast(phantom)
 				phantom_called = false
-	frames += 1
 	if not loan.is_empty():
 		loan.left = maxi(0, loan.left - 1)
 		if loan.left == 0 and state != "attack":
@@ -740,6 +762,10 @@ func step(inp: Dictionary, world) -> void:
 	taking = maxi(0, taking - 1)
 	for m in cool:
 		cool[m] = maxi(0, cool[m] - 1)
+	if heavies > 0 and grounded and not (state == "attack" and _rationed(move_id)):
+		breath -= 1
+		if breath <= 0:
+			heavies = 0
 	rest = maxi(0, rest - 1)
 	air_time = 0 if grounded else air_time + 1
 	crouch = false
@@ -1059,46 +1085,12 @@ func _try_attack(inp: Dictionary, world) -> bool:
 		var m := "ku" if inp.up else "kd" if inp.down else "kf" if inp.x != 0 else "k"
 		if (m == "ku" or not grounded) and again > 0 and cfg.moves.ku.has("again") and can_use(cfg.moves.ku.again):
 			m = cfg.moves.ku.again
-		if not grounded and ((m == "ku" and used_up) or (m == "kf" and used_side)):
-			buf.k = 0
-			return false
 		return start(m, inp, world)
 	return false
 
 
 func melee_link(world) -> bool:
 	return not combo.is_empty() and state == "attack" and flow_hit and flow_foe >= 0 and world.fighters[flow_foe].strung > 0
-
-
-## Choose the close version before replacing the previous attack. Keep costs and
-## cooldowns on the original button. A borrowed K always stays with its donor's kit.
-func _melee_strike(m: String, base: Dictionary, inp: Dictionary, world) -> Dictionary:
-	var row: Dictionary = me.melee
-	var linked := melee_link(world)
-	var primed: bool = linked and move.get("primed", false)
-	var dropped: bool = linked and m == "kad" and move.get("force_color") == "blue"  # blue into red, in the air
-	if primed and m in ["j1", "j2", "k2", "kan", "kad"] or dropped:
-		return base.merged({"primed": true})
-	var variant := "purple" if primed and m in ["kf", "j3"] else m
-	if not row.has(variant):
-		return base
-	if not linked:
-		if not row.has("range") or m not in ["k", "kf"] or not world.anchor(id).is_empty():
-			return base
-		var dir: int = inp.x if inp.x != 0 else face
-		var close := false
-		for foe in world.fighters:
-			var gap: Vector2 = foe.pos - pos
-			if foe.id != id and not foe.gone() and gap.x * dir >= 0 and absf(gap.x) <= row.range and absf(gap.y) < 52 and not world.apart(self, foe):
-				close = true
-				break
-		if not close:
-			return base
-	var strike: Dictionary = t.classes[me.main].strikes.get(variant, {}).merged(row[variant], true)
-	strike.merge({"needs": base.needs, "cls": cls, "cost": base.get("cost", 0), "variant": true})
-	if linked and m == "kd" and move.get("force_color") == "blue":
-		strike.primed = true
-	return strike
 
 
 func start(m: String, inp: Dictionary, world) -> bool:
@@ -1116,16 +1108,14 @@ func start(m: String, inp: Dictionary, world) -> bool:
 			l_t = 0
 			world.event("locked", {"pos": pos, "id": id})
 			return false
-	var left: int = cool.get(m, 0)
+	var left := wait_for(m)
 	if move_for(m).has("realm") and world.realms.any(func(r): return r.owner == id):
 		left = 99  # one space at a time
-	if m == "ku" and not grounded and absf(pos.x) > t.stage.half_width:  # the way back is never closed
-		left = 0
 	if left > 0:  # a press just before it is ready is kept
 		l_t = 0
 		if left >= buf[key]:
 			buf[key] = 0
-			world.event("cooling", {"pos": pos, "id": id})
+			world.event("cooling", {"pos": pos, "id": id, "air": not grounded and spent.has(m)})
 		return false
 	if toll(m) > meter:
 		buf[key] = 0
@@ -1138,16 +1128,16 @@ func start(m: String, inp: Dictionary, world) -> bool:
 		world.event("starved", {"pos": pos, "id": id, "full": move_for(m).has("muster") and recruit.is_empty()})
 		return false
 	var selected := move_for(m)
-	cool[m] = int(selected.get("cooldown", 0) * (boon.get("cooldown", {}).get(m, 1.0) if reign > 0 else 1.0))
-	if not combo.is_empty() and loan.is_empty() and me.has("melee") and key in ["j", "k"]:
-		selected = _melee_strike(m, selected, inp, world)
+	if _rationed(m):
+		if not stringing():
+			heavies += 1
+		breath = int(t.global.heavy.rest)
+		if not grounded:
+			spent[m] = true
 	meter -= toll(m)
 	buf[_key(m)] = 0
 	if key == "l":
 		l_t = 0
-	if not grounded:
-		used_up = used_up or m == "ku"
-		used_side = used_side or m == "kf"
 	if inp.x != 0:
 		face = inp.x
 	set_state("attack")
@@ -1216,8 +1206,6 @@ func string_heavy(button: String, links: Dictionary, world) -> String:
 	if not me.get("air_combo", false) or not loan.is_empty() or not melee_link(world):
 		return ""
 	var follow: String = links.get(button, "")
-	if button == "k" and grounded and cool.get("k", 0) > 0:
-		return "k2"  # the elbow is spent, but the string goes on
 	if follow == "k2" and not grounded and off_stage():
 		return "kan"
 	if follow == "k2" or follow == "kf" and not grounded:
@@ -1232,7 +1220,7 @@ func off_stage() -> bool:
 func _start_heavy(follow: String, aim: Dictionary, world) -> bool:
 	var foe = world.fighters[flow_foe]
 	if follow == "kf":
-		if used_side or not start("kf", aim, world):
+		if not start("kf", aim, world):
 			return false
 		move = move.merged(t.classes[me.main].air_combo.kaf, true).merged({"variant": true, "crossing": (foe.pos.x - pos.x) * face < 0})
 		return true
@@ -1253,7 +1241,7 @@ func _role_followup(inp: Dictionary, world) -> bool:
 	var aim := inp.merged(flow_input, true)
 	var links: Dictionary = role_links.get(move_id, {})
 	if buf.k > 0:
-		# Use the normal K path so air limits, cooldowns and costs still apply.
+		# Use the normal K path so air limits and costs still apply.
 		var button := "ku" if aim.up else "kd" if aim.down else "kf" if aim.x != 0 else "k"
 		var heavy := string_heavy(button, links, world)
 		if heavy != "":
@@ -1373,8 +1361,6 @@ func _attack(inp: Dictionary, world) -> void:
 		umbra = maxf(0.0, umbra - move.get("cost", 0.0))
 		if move.has("muster"):
 			Army.call_one(world, self)
-		if move.has("fold"):
-			world.fold(self)
 		if move.has("swap"):
 			world.exchange(self)
 		if move.has("rule"):
@@ -1639,8 +1625,7 @@ func _try_ledge(inp: Dictionary, world) -> void:
 	vel = Vector2.ZERO
 	face = -signi(int(pos.x))
 	air_jumps = 1
-	used_up = false
-	used_side = false
+	recover()
 	invuln = maxi(invuln, 18)
 	set_state("ledge")
 	world.event("ledge", {"pos": pos, "id": id})
@@ -1705,6 +1690,7 @@ func _physics(inp: Dictionary, world) -> void:
 		grounded = false
 		return
 	if not grounded:
+		recover()
 		world.event("land", {"pos": pos, "id": id})
 		if state == "attack" and move.has("dive") and st >= move.windup:
 			st = int(move.windup + move.active)
@@ -1723,8 +1709,7 @@ func _stand(p: Array) -> void:
 	vel.y = 0.0
 	grounded = true
 	air_jumps = 1
-	used_up = false
-	used_side = false
+	spent.clear()
 
 
 ## The stage is solid from the sides and from below.
@@ -1858,10 +1843,9 @@ func take_hit(m: Dictionary, m_id: String, dir: int, strength: float, world, at_
 	stun = int((g.hitstun_base + speed * g.hitstun_per_speed) * (1.0 + w.head_extra_hitstun * wounds.head / 100.0))
 	stun += int(m.get("hold", 0))
 	set_state("hitstun")
-	used_up = false  # being hit off the stage gives the way back again
-	used_side = false
+	recover()  # being hit off the stage gives the way back again
 	face = -dir
-	world.event("hit", {"pos": pos + Vector2(0, -40), "id": id, "dmg": dmg, "speed": speed, "dir": dir, "limb": limb, "force_color": m.get("force_color", "")})
+	world.event("hit", {"pos": pos + Vector2(0, -40), "id": id, "dmg": dmg, "speed": speed, "dir": dir, "limb": limb, "tone": m.get("tone", "")})
 	if limb in ["head", "torso"] and wounds[limb] >= 100.0:  # nothing left of it: that is a life
 		lost.head = limb == "head"
 		world.lose_life(self, "head" if limb == "head" else "cleave" if m.get("cls", "") == "warrior" and m.needs == "weapon" else "blast", dir)

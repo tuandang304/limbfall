@@ -77,14 +77,14 @@ func _init() -> void:
 		_lifting()
 		_footing()
 		_lives()
-		_cooldowns()
+		_breath()
+		_standard()
 		_destroyed()
 		_bones()
 		_healing()
 		_upgrades()
 		_orbs()
 		_horizon()
-		_gozo_melee()
 		_input_contract()
 		_heavy_strings()
 		_clash()
@@ -113,7 +113,6 @@ func _init() -> void:
 		t.global.stray = 0.0
 		_input_contract()
 		_heavy_strings()
-		_gozo_melee()
 		_kiln()
 		_pincer()
 	for c in CLASSES:
@@ -373,23 +372,81 @@ func _lives() -> void:
 
 
 ## A shot cannot be repeated until its time is up; melee can.
-func _cooldowns() -> void:
-	for c in CLASSES:
-		for m in ["k", "kf", "kd"]:
-			var row: Dictionary = t.classes[c].moves[m]
-			check(row.has("shot") == row.has("cooldown"), "%s %s: every shot, and only a shot, has a cooldown" % [c, m])
-	var w = duel("mage", "warrior", 500.0)
-	var wait: int = int(t.classes.mage.moves.k.cooldown)
-	var at := []
-	for i in wait * 2 + 40:
-		play(w, 1, {"k": true})
-		at.append_array(w.events.filter(func(e): return e.kind == "move").map(func(_e): return i))
-		w.events.clear()
-	check(at.size() == 3 and at[1] - at[0] >= wait, "mashing K fires once per cooldown, at frames %s" % [at])
-	w = duel("mage", "warrior", 500.0)
-	play(w, 60, {"k": true})
-	play(w, 2, {"k": true, "x": 1})
-	check(w.fighters[0].move_id == "kf", "another special is still free")
+## K has no clock of its own: a few in a row on the floor, each once in the air, and a landing brings all of them back.
+func _breath() -> void:
+	var most := int(t.global.heavy.most)
+	var rest := int(t.global.heavy.rest)
+	for who in t.fighters:
+		for m in ["k", "kf", "ku", "kd"]:
+			check(not duel(who).fighters[0].cfg.moves[m].has("cooldown"), "%s %s has no cooldown" % [who, m])
+		var w = duel(who, "warrior", 900.0)
+		var f = w.fighters[0]
+		var used := 0
+		for i in 400:
+			play(w, 1, {"k": true, "down": true})
+			used += w.events.filter(func(e): return e.kind == "move" and e.id == 0).size()
+			w.events.clear()
+			if used == most and f.state == "free":
+				break
+		check(used == most and not f.ready("kd") and not f.ready("k") and f.ready("j1"), "%s: %d K in a row, then a breath; J goes on" % [who, used])
+		play(w, rest - 2)
+		check(not f.ready("k"), who + " still catches his breath")
+		play(w, 4)
+		check(f.ready("k") and f.heavies == 0, who + " has them all again")
+	# in the air
+	for who in ["gozo", "saku", "yunta", "tojill"]:
+		var w = duel(who, "warrior", 900.0)
+		var f = w.fighters[0]
+		for m in [{"k": true}, {"k": true, "x": 1}]:
+			f.pos.y = -400.0
+			f.vel = Vector2.ZERO
+			f.grounded = false
+			f.set_state("free")
+			play(w, 1, m)
+			check(f.state == "attack", "%s %s once in the air" % [who, m])
+			f.set_state("free")
+			play(w, 1, m)
+			check(f.state == "free" and w.events.any(func(e): return e.kind == "cooling" and e.air), "%s not twice" % who)
+			w.events.clear()
+		check(f.ready("ku") and f.spent.size() == 2, who + " keeps the way up")
+		f.buf.k = 0
+		play(w, 90)
+		check(f.grounded and f.spent.is_empty() and f.heavies == 0, who + ": the feet touch, and all of it is back")
+	# out of breath and off the stage, the way back is still there, once
+	var w = duel("gozo", "warrior", 900.0)
+	var f = w.fighters[0]
+	f.pos = Vector2(-t.stage.half_width - 60.0, 10.0)
+	f.grounded = false
+	f.heavies = most
+	f.breath = rest
+	f.cool.ku = 200
+	check(f.ready("ku") and not f.ready("k"), "the way back is never closed")
+	play(w, 2, {"k": true, "up": true})
+	check(f.move_id == "ku" and not f.ready("ku"), "but it is only one")
+	# a string has its own limit
+	w = duel("saku", "warrior", 50.0)
+	w.fighters[0].heavies = most
+	w.fighters[0].breath = rest
+	check(_route(w, ["j1", "k", "k2", "kan", "kad"], 5) == ["j1", "k", "k2", "kan", "kad"], "K costs nothing inside a string")
+
+
+## J and K are the same on every warrior but for name, pose and color. What sets them apart is on L.
+func _standard() -> void:
+	var strikes: Dictionary = t.classes.warrior.strikes
+	var reach := func(m: String) -> float: return strikes[m].box[0] + strikes[m].box[2]
+	check(reach.call("k") > reach.call("j3") + 15.0, "K is mid range, past the last J")
+	check(reach.call("kf") > reach.call("k") and reach.call("kf") <= reach.call("k") + 40.0, "A/D+K is a little longer")
+	for who in ["gozo", "saku", "yunta"]:
+		var f = duel(who).fighters[0]
+		for m in strikes:
+			check(t.fighters[who].own[m].keys().all(func(k): return k in ["name", "needs", "anim", "brand"]), "%s %s: only a name and a pose of its own" % [who, m])
+			check(strikes[m].keys().all(func(k): return f.cfg.moves[m][k] == strikes[m][k]), "%s %s follows the standard" % [who, m])
+		for side in [-1, 1]:
+			for row in [[{"j": true}, 100.0, false], [{"k": true}, 100.0, true], [{"k": true}, 150.0, false], [{"k": true, "x": side}, 130.0, true], [{"k": true, "x": side}, 190.0, false]]:
+				var w = duel(who, "warrior", row[1] * side)
+				w.fighters[0].face = side
+				play(w, 24, row[0])
+				check((w.fighters[1].damage > 0.0) == row[2] and w.shots.is_empty(), "%s %s at %d: %.0f" % [who, row[0], row[1] * side, w.fighters[1].damage])
 
 
 ## The bones of a body fall limp, stay together, bend the right way and come to rest on the floor.
@@ -569,7 +626,7 @@ func _upgrades() -> void:
 	for who in t.fighters:
 		w = World.new(t, [who, "warrior"])
 		w.fighters[0].gain("might")
-		w.fighters[1].pos.x = w.fighters[0].pos.x + (70 if who in ["tojill", "saku"] else 130)
+		w.fighters[1].pos.x = w.fighters[0].pos.x + (70 if who in ["tojill", "saku", "gozo"] else 130)
 		if who == "yunta":  # his K has to be copied first
 			w.fighters[0].borrow(World.new(t, ["mage", "mage"]).fighters[0], 900, w)
 		play(w, 90, {"k": true})
@@ -584,49 +641,6 @@ func _gozo(level: int, gap := 260.0):
 	w.fighters[0].pos.x = -gap / 2
 	w.fighters[1].pos.x = gap / 2
 	return w
-
-
-func _gozo_melee() -> void:
-	var j := {"j": true}
-	var k := {"k": true}
-	var down := {"k": true, "down": true}
-	for side in [-1, 1]:
-		var finish := {"k": true, "x": side}
-		for route in [[j, k, down, finish], [{"j": true, "x": side}, j, j, k, down, j, j, j], [k, down, finish]]:
-			var w = duel("gozo", "warrior", side * 58.0)
-			var f = w.fighters[0]
-			f.face = side
-			var d = w.fighters[1]
-			var next := 0
-			var hits := 0
-			var colors := []
-			var continuous := true
-			for frame in 170:
-				var before: float = d.damage
-				play(w, 1, route[hits] if frame == next else {})
-				if d.damage > before:
-					hits += 1
-					if f.move.has("force_color"):
-						colors.append(f.move.force_color)
-					next = frame + (3 if side < 0 else 8)
-					if hits == route.size():
-						break
-				if hits > 0 and d.state != "hitstun":
-					continuous = false
-			check(continuous and hits == route.size() and colors == ["blue", "red", "purple"], "Gozo melee %d: %s in %d hits" % [side, colors, hits])
-			check(w.shot_count == 0 and d.vel.x * side > 4 and f.cool.k > 0 and f.cool.kd > 0, "Purple launches without a projectile and respects cooldowns")
-		var raw = duel("gozo", "warrior", side * 55.0)
-		play(raw, 12, finish)
-		check(raw.fighters[0].move.name == "RED PALM" and raw.shot_count == 0 and raw.fighters[1].damage == 10, "raw close side K is Red")
-	var guard = _gozo(1, 50.0)
-	play(guard, 15, k, {"block": true})
-	check(not guard.fighters[0].flow_hit and guard.fighters[1].damage == 0, "guard denies the fusion starter")
-	var reset = _gozo(1, 50.0)
-	play(reset, 10, k)
-	play(reset, 50, down)
-	reset.fighters[1].pos.x = reset.fighters[0].pos.x + 50
-	play(reset, 1, {"k": true, "x": 1})
-	check(reset.fighters[0].move.name == "RED PALM", "letting the string end loses Purple")
 
 
 func _horizon() -> void:
@@ -652,23 +666,12 @@ func _horizon() -> void:
 	f.focus = 0
 	play(w, 7, {"j": true})
 	check(f.focus >= 9 and w.fighters[1].vel.x < 0, "the first hit pulls in and refills focus")
+	var blue := {"l": true, "down": true}
 	w = _gozo(1, 520.0)
-	play(w, 20, {"k": true})
+	play(w, 20, blue)
 	var pin: Vector2 = w.anchor(0).pos
-	play(w, 20, {"k": true})
-	check(w.shots.size() == 1 and w.anchor(0).pos == pin and w.fighters[0].cool.k > 0, "second K pins the orb without a new cast")
-	w = _gozo(1, 340.0)
-	f = w.fighters[0]
-	play(w, 42, {"k": true})
-	play(w, 15, {"k": true, "down": true})
-	check(w.anchor(0).is_empty() and f.pos.x > 200 and f.face == -1, "shift consumes blue and turns back")
-	check(w.fighters[1].damage > 4, "strike catches the trapped target")
-	w = _gozo(1, 170.0)
-	play(w, 18, {"k": true, "down": true})
-	check(w.fighters[0].pos.x > 10 and w.fighters[1].damage > 0, "no anchor: short shift and strike")
-	w = _gozo(1)
-	play(w, 8, {"k": true, "up": true})
-	check(w.fighters[0].pos.y < -48, "sky fold blinks up")
+	play(w, 20, blue)
+	check(w.shots.size() == 1 and w.anchor(0).pos == pin and w.fighters[0].meter == 80.0, "S+L again pins the orb, for nothing")
 	w = _gozo(1, 200.0)
 	play(w, 95, {"l": true, "l_held": true})
 	play(w, 23)
@@ -681,32 +684,33 @@ func _horizon() -> void:
 	f.meter = 100
 	play(w, 505, {"l": true})
 	check(f.state == "free" and w.fighters[1].state == "daze", "a completed domain leaves a follow-up window")
-	check(f.focus == 0 and not f.ready("k") and f.ready("ku"), "burnout leaves sky recovery available")
+	check(f.focus == 0 and f.focus_delay > 0 and f.ready("k") and f.ready("ku"), "burnout takes the barrier, not J and K")
 	f.wounds.torso = 42
 	play(w, 12, {"block": true, "down": true})
-	check(f.focus >= 60 and f.wounds.torso == 2 and not f.ready("k"), "reverse flow restores focus without resetting cooldowns")
+	check(f.focus >= 60 and f.wounds.torso == 2, "reverse flow restores focus")
 
 
 func _return_red() -> void:
-	var side := {"k": true, "x": 1}
+	var side := {"l": true, "x": 1}
 	for direction in [-1, 1]:
 		var w = _gozo(1, 150.0 * direction)
 		var f = w.fighters[0]
 		var d = w.fighters[1]
 		side.x = direction
 		play(w, 34, side)
-		check(not w.red_carry(f).is_empty(), "side K offers recall when it carries someone")
+		check(not w.red_carry(f).is_empty(), "A/D+L offers recall when it carries someone")
 		var before: float = d.damage
-		var cd: int = f.cool.kf
+		check(f.meter < 70.0 + 15.0, "Red is paid for: %.0f" % f.meter)
+		var bar: float = f.meter
 		play(w, 1, side)
 		play(w, 10)
-		check(w.shots.size() == 1 and w.shots[0].pos.y < -125 and d.damage == before and f.cool.kf == cd - 11, "Red loops overhead without damage or a second cooldown")
+		check(w.shots.size() == 1 and w.shots[0].pos.y < -125 and d.damage == before and f.meter == bar, "Red loops overhead without damage or a second price")
 		play(w, 34)
 		check(not w.red_carry(f).is_empty() and absf(d.pos.x - f.pos.x) < 60 and d.damage == before + f.me.return_red.dmg * f.power(), "the return carries the target back into reach, one hit only")
 		check(w.pulse_ready(f, w.red_carry(f)), "the jab prompt appears at close range")
 		play(w, 7, {"j": true})
 		check(w.shots.is_empty() and w.events.any(func(e): return e.kind == "pulse") and d.vel.x * direction > 8, "a timed jab ends the ride and launches away")
-		check(f.cfg.moves.j1.dmg == 3 and f.cfg.moves.kf.has("sever"), "both ordinary moves survive the variation")
+		check(f.cfg.moves.j1.dmg == 3 and f.cfg.moves.lf.has("sever"), "both ordinary moves survive the variation")
 	var held = _gozo(1, 150.0)
 	play(held, 34, side)
 	var damage: float = held.fighters[1].damage
@@ -731,8 +735,9 @@ func _pincer() -> void:
 		var w = _versus("saku", "warrior", 1, 1, 420.0)
 		play(w, 39, {"l": true, "down": true})
 		w.fighters[1].pos = w.fighters[0].pos + Vector2(46, 0)
+		w.fighters[0].meter = 100.0
 		return w
-	var web := {"down": true, "k": true}
+	var web := {"down": true, "l": true}
 	var w = call_pair.call()
 	var d = w.fighters[1]
 	play(w, 12, web)
@@ -773,27 +778,27 @@ func _orbs() -> void:
 	var w = _gozo(1)
 	check(w.fighters[0].bare() and w.fighters[0].can_use("k") and w.fighters[0].can_use("kp"), "Gozo stays bare-handed; one light gives him purple too")
 	var x: float = w.fighters[1].pos.x
-	play(w, 19, {"k": true})
+	play(w, 19, {"l": true, "down": true})
 	check(w.fighters[1].damage == 0.0 and w.fighters[1].pos.x < x - 8.0, "the blue orb draws a fighter in before it touches: %.0f px" % (x - w.fighters[1].pos.x))
 	var held = _gozo(1)
-	play(held, 19, {"k": true}, {"block": true})
+	play(held, 19, {"l": true, "down": true}, {"block": true})
 	check(x - held.fighters[1].pos.x < (x - w.fighters[1].pos.x) * 0.6, "blocking holds against it")
 	w = _gozo(1, 120.0)
 	x = w.fighters[1].pos.x
-	play(w, 60, {"k": true, "x": 1})
-	check(w.fighters[0].move_id != "k" and w.fighters[1].pos.x > x + 250.0, "the red orb drives them away: %.0f px" % (w.fighters[1].pos.x - x))
+	play(w, 60, {"l": true, "x": 1})
+	check( w.fighters[1].pos.x > x + 250.0, "the red orb drives them away: %.0f px" % (w.fighters[1].pos.x - x))
 	w = _gozo(1, 120.0)
 	var red_dmg := []
 	var apart := 0.0
 	for i in 90:
-		play(w, 1, {"k": true, "x": 1} if i == 0 else {})
+		play(w, 1, {"l": true, "x": 1} if i == 0 else {})
 		if not w.shots.is_empty() and w.shots[0].has("caught"):
 			red_dmg.append(w.fighters[1].damage)
 			apart = maxf(apart, absf(w.fighters[1].pos.x - w.shots[0].pos.x))
 	check(red_dmg.size() > 25 and red_dmg[-1] > red_dmg[0] and apart < 60.0, "it carries them all the way, hurting as it goes: %d frames, %s to %s" % [red_dmg.size(), red_dmg[0], red_dmg[-1]])
 	check(w.fighters[1].damage > red_dmg[-1] and not w.events.any(func(e): return e.kind == "boom"), "one last blow at the end, no explosion")
 	w = _gozo(1, 120.0)
-	play(w, 60, {"k": true, "x": 1}, {"block": true})
+	play(w, 60, {"l": true, "x": 1}, {"block": true})
 	check(w.fighters[1].damage == 0.0 and w.shots.is_empty(), "a block stops it")
 	var ends := []
 	for hurt in [false, true]:
@@ -808,8 +813,8 @@ func _orbs() -> void:
 		ends.append(f.pos.x > t.stage.half_width)
 	check(ends == [false, true], "at the edge sound legs hold against a push, a broken one does not: %s" % [ends])
 	w = _gozo(1)
-	play(w, 35, {"k": true, "k_held": true})
-	check(w.shots.size() == 1 and w.shots[0].kind == "blue", "K kept down is only the blue orb now")
+	play(w, 35, {"l": true, "l_held": true, "down": true})
+	check(w.shots.size() == 1 and w.shots[0].kind == "blue", "S+L kept down is only the blue orb")
 	w = _gozo(1)
 	play(w, 60, {"l": true, "l_held": true})
 	check(w.fighters[0].move_id == "kp" and w.shots.is_empty(), "L held joins red and blue")
@@ -1146,7 +1151,7 @@ func _phantom() -> void:
 	var d = w.fighters[1]
 	var row: Dictionary = f.cfg.moves.ld.phantom
 	play(w, 32, {"l": true, "down": true})
-	check(w.beasts.size() == 1 and f.phantom.hp == row.hp and f.meter == 70.0 and f.umbra == 150.0, "S+L calls the Phantom, for 30% super")
+	check(w.beasts.size() == 1 and f.phantom.hp == row.hp and f.meter == 70.0, "S+L calls the Phantom, for 30% super")
 	f.phantom.cd = 9999
 	play(w, 26, {"j": true})
 	check(d.damage == f.cfg.moves.j1.dmg + row.row.dmg, "it strikes after his J: %.1f" % d.damage)
@@ -1180,13 +1185,11 @@ func _phantom() -> void:
 	f.meter = f.toll("kp") - 1.0
 	hold_l(w, 24)
 	check(f.state == "free" and f.phantom.act != "charge", "too little in the bar: no beam")
-	f.umbra = 100.0
 	w._hurt_beast(f.phantom, 9999.0, 1)
-	check(f.phantom.is_empty() and w.beasts.is_empty() and f.state == "daze" and is_equal_approx(f.umbra, 60.0), "its death stuns him and takes energy: %s %.0f" % [f.state, f.umbra])
+	check(f.phantom.is_empty() and w.beasts.is_empty() and f.state == "daze", "its death stuns him: %s" % f.state)
 	play(w, int(row.stun) + 2)
 	check(f.state == "free", "only for a moment")
 	f.cool.clear()
-	f.umbra = 150.0
 	play(w, 20, {"l": true, "down": true})
 	check(f.state == "free" and w.beasts.is_empty() and not f.can_use("ld"), "never again in this life")
 	w.lose_life(f, "fall")
@@ -1230,7 +1233,7 @@ func _borrowed() -> void:
 	f.borrow(d, 60, w)
 	check(f.role_links.k == {"kd": "kd"}, "copied K keeps its original follow-up")
 	f.give_back()
-	check(f.role_links.k == t.classes.warrior.links.k, "returning a copy restores warrior K branches")
+	check(f.role_links.k == t.classes.warrior.links.k.merged(t.classes.warrior.air_combo.links.k), "returning a copy restores warrior K branches")
 	for way in [{"x": 1}, {"x": -1}, {"up": true}]:
 		f.cool.clear()
 		f.phantom.pos = f.pos
@@ -1278,7 +1281,6 @@ func _borrowed() -> void:
 		d = w.fighters[1]
 		f.phantom.pos = d.pos + Vector2(-40, -10)
 		f.phantom.hug_cd = 0
-		f.cool.kd = 700
 		var own: String = f.cfg.moves.kd.name
 		play(w, 22, {"l": true, "x": 1})
 		check(d.state == "held" and d.hug == f.phantom, foe + " is seized: " + d.state)
@@ -1290,9 +1292,7 @@ func _borrowed() -> void:
 		for keys in [{}, {"x": 1}, {"up": true}, {"down": true}]:  # each one goes off
 			f.set_state("free")
 			f.cool.clear()
-			f.used_up = false
-			f.used_side = false
-			f.umbra = 150.0
+			f.recover()
 			play(w, 1, keys.merged({"k": true}))
 			check(f.state == "attack" and f.move_id.begins_with("k") and f.move_id != "kp", "%s %s: %s" % [foe, keys, f.move_id])
 			play(w, 50)
@@ -1301,19 +1301,8 @@ func _borrowed() -> void:
 		f.set_state("free")
 		f.cool.clear()
 		play(w, 3)
-		check(f.loan.is_empty() and f.cfg.moves.kd.name == own and f.can_use("k") and f.cfg.moves.k.name == "RESONANT EDGE" and f.cool.kd > 300, "%s: it fades, and his own moves come back, still resting" % foe)
+		check(f.loan.is_empty() and f.cfg.moves.kd.name == own and f.can_use("k") and f.cfg.moves.k.name == "RESONANT EDGE", "%s: it fades, and his own moves come back" % foe)
 		play(w, 200, {"j": true})
-	# what belongs together comes together: blue, pinned, then red into it
-	w = _versus("yunta", "gozo", 1, 1, 500.0)
-	f = w.fighters[0]
-	f.borrow(w.fighters[1], 900, w)
-	play(w, 16, {"k": true})
-	play(w, 1, {"k": true})
-	check(w.anchor(f.id).get("vel", Vector2.ONE) == Vector2.ZERO, "K again pins the blue orb")
-	play(w, 20)
-	w.events.clear()
-	play(w, 40, {"k": true, "x": 1})
-	check(w.events.any(func(e): return e.kind == "boom" and e.purple), "red into blue is purple")
 	# a copied move in progress ends as it began
 	w = _versus("yunta", "tojill", 1, 1, 60.0)
 	f = w.fighters[0]
@@ -1343,66 +1332,21 @@ func _yunta() -> void:
 	var w = _versus("yunta", "warrior", 1, 1, 60.0)
 	var f = w.fighters[0]
 	var d = w.fighters[1]
-	check(f.umbra == 150.0, "more energy than anyone")
 	var used := []
 	for i in 70:
 		play(w, 1, {"j": i % 8 == 0})
 		if f.state == "attack" and not f.move_id in used:
 			used.append(f.move_id)
 	check(used == ["j1", "j2", "j3"] and d.damage >= 16.0, "level, slant, thrust: %s %.1f" % [used, d.damage])
-	w = _versus("yunta", "warrior", 1, 1, 60.0)
-	f = w.fighters[0]
-	f.umbra = 50.0
-	play(w, 60)
-	var slow: float = f.umbra - 50.0
-	f.umbra = 50.0
-	play(w, 60, {"j": true})
-	check(slow > 3.0 and f.umbra - 50.0 > slow + 3.0, "energy comes back, faster with a hit")
-	for side in [-1, 1]:  # through them, and a second cut later
-		w = _versus("yunta", "warrior", 1, 1, 110.0 * side)
-		f = w.fighters[0]
-		d = w.fighters[1]
-		play(w, 22, {"k": true, "x": side})
-		var first: float = d.damage
-		play(w, 30)
-		check((f.pos.x - d.pos.x) * side > 0.0 or d.damage > first, "he ends behind them")
-		check(first == f.cfg.moves.kf.dmg and is_equal_approx(d.damage, first + f.cfg.moves.kf.after.dmg), "the dash cuts, and cuts again: %.1f %.1f" % [first, d.damage])
-	w = _versus("yunta", "warrior", 1, 1, 900.0)
-	play(w, 80, {"k": true, "x": 1})
-	check(w.late.is_empty() and w.fighters[1].damage == 0.0, "no second cut without a first")
-	# Native S+K sweeps both sides, with no healing or cleanse.
-	for side in [-1, 1]:
-		w = _versus("yunta", "warrior", 1, 1, 112.0 * side)
-		f = w.fighters[0]
-		d = w.fighters[1]
-		f.face = 1
-		f.wounds.leg_r = 40.0
-		f.slowed = 200
-		f.slow_share = 0.5
-		f.rooted = 100
-		play(w, 12, {"k": true, "down": true})
-		check(d.damage == 9 and f.umbra < 135 and f.cool.kd > 0, "Crescent Tide sweeps either side and spends energy")
-		check(f.wounds.leg_r == 40 and f.slowed > 0 and f.rooted > 0, "S+K no longer heals or cleanses")
-		play(w, 16, {"j": true})
-		check(f.face == side and d.damage > 9, "pull into a jab from either side")
-	w = _versus("yunta", "warrior", 1, 1, 180.0)
-	f = w.fighters[0]
-	play(w, 35, {"k": true, "down": true})
-	check(w.fighters[1].damage == 0, "Crescent Tide has finite reach")
-	f.umbra = 10.0
-	f.cool.clear()
-	play(w, 3, {"k": true, "down": true})
-	check(f.state == "free", "not without energy")
 	# the swords
 	w = _versus("yunta", "warrior", 1, 1, 560.0)
 	f = w.fighters[0]
 	f.meter = 100.0
 	play(w, 62, {"l": true})
 	check(w.realms.size() == 1 and w.realms[0].blades.size() == 6 and f.state == "free", "six swords in the ground")
-	var spent: float = f.umbra
 	f.pos.x = w.realms[0].blades[0].x
 	play(w, 1)
-	check(f.state == "attack" and f.move_id == "blade" and w.realms[0].blades.size() == 5 and f.umbra >= spent, "walking into one: %s, for nothing" % f.move.name)
+	check(f.state == "attack" and f.move_id == "blade" and w.realms[0].blades.size() == 5, "walking into one: %s, for nothing" % f.move.name)
 	play(w, 60)
 	f.pos.x = w.realms[0].blades[0].x + 25.0
 	f.set_state("free")
@@ -1417,14 +1361,13 @@ func _yunta() -> void:
 		f = w.fighters[0]
 		d = w.fighters[1]
 		var pool: Array = f.sword_moves() + d.sword_moves()
-		check(pool.any(func(m): return m.name == "CURSED DASH SLASH") and (foe == "yunta" or pool.size() > 4), "%s: %s" % [foe, pool.map(func(m): return m.name)])
+		check(pool.any(func(m): return m.name == "LONG LUNGE") and (foe == "yunta" or pool.size() > 4), "%s: %s" % [foe, pool.map(func(m): return m.name)])
 		for m in pool:
 			w = _versus("yunta", foe, 1, 1, 80.0)
 			f = w.fighters[0]
-			f.umbra = 0.0
 			f.cfg.moves.blade = m
 			w.fighters[1].exhaust()  # Gozo's ward would stop them all
-			check(f.start("blade", Cpu.blank(), w) and f.move.name == m.name, "%s goes off without energy" % m.name)
+			check(f.start("blade", Cpu.blank(), w) and f.move.name == m.name, "%s goes off" % m.name)
 			play(w, 70)
 			seen[m.name] = w.fighters[1].damage
 		check((seen.values().max() > 0.0) == (foe != "tojill"), "they hurt all but Tojill: %s %s" % [foe, seen])
@@ -1469,7 +1412,7 @@ func _kiln() -> void:
 	var w = _versus("saku", "warrior", 1, 1, 55.0)
 	var f = w.fighters[0]
 	play(w, 36, {"k": true})
-	check(f.brands == 1, "the elbow lights Split")
+	check(f.brands == 1, "K lights Split")
 	play(w, 44, {"k": true, "x": 1})
 	check(f.brands == 3, "a second kind of cut opens white fire")
 	play(w, 20, {"l": true, "l_held": true})
@@ -1549,12 +1492,13 @@ func _pact_moves() -> void:
 	f.gain("might")
 	f.cool.clear()
 	play(w, 70, {"l": true, "down": true})
-	check(not f.can_use("ld") and w.beasts.is_empty(), "pact stays spent after respawn and refill")
+	check(f.move_for("ld").name == "FAULT WEB" and w.beasts.is_empty(), "the pact stays spent after respawn and refill: S+L is the web now")
 	w = _versus("saku", "warrior", 1, 1, 55.0)
 	f = w.fighters[0]
 	check(f.can_use("ld"), "a new match restores the pact")
-	play(w, 22, {"k": true, "down": true})
-	check(w.beasts.is_empty() and w.fighters[1].rooted > 0 and f.brands == 2, "the web binds a grounded rival")
+	f.pair_called = true
+	play(w, 22, {"l": true, "down": true})
+	check(w.beasts.is_empty() and w.fighters[1].rooted > 0 and f.brands == 2 and f.meter < 90.0, "the web binds a grounded rival, for 20%")
 	for side in [-1, 1]:
 		for bar in [25.0, 80.0, 99.9]:
 			w = duel("saku", "warrior", 440.0 * side)
@@ -1639,7 +1583,7 @@ func _pact_moves() -> void:
 func _saku() -> void:
 	# blue now flies as red does
 	var ends := {}
-	for m in [{"k": true}, {"k": true, "x": 1}]:
+	for m in [{"l": true, "down": true}, {"l": true, "x": 1}]:
 		var w = _gozo(1, 1000.0)
 		w.fighters[1].invuln = 999
 		play(w, 1, m)
@@ -1650,8 +1594,8 @@ func _saku() -> void:
 	check(absf(ends.blue - ends.red) < 25.0, "blue and red reach equally far: %s" % ends)
 
 	var fusion = _gozo(1, 740.0)
-	play(fusion, 32, {"k": true})
-	play(fusion, 55, {"k": true, "x": 1})
+	play(fusion, 32, {"l": true, "down": true})
+	play(fusion, 55, {"l": true, "x": 1})
 	check(fusion.events.any(func(e): return e.kind == "boom" and e.purple), "red ignites blue on the field")
 	check(fusion.fighters[1].damage >= 22, "the fusion catches a fighter already hit by blue")
 
@@ -1661,15 +1605,15 @@ func _saku() -> void:
 		target.gain("armor")
 		target.shell_cd = shell
 		play(armored, 40, {"k": true, "x": 1})
-		check(is_equal_approx(target.damage, 0.0 if shell == 0 else 18.0 * t.lights.dmg_taken), "close cut respects shell and armour")
+		check(is_equal_approx(target.damage, 0.0 if shell == 0 else t.classes.warrior.strikes.kf.dmg * t.lights.dmg_taken), "close cut respects shell and armour")
 
 	for gap in [70.0, 240.0]:
 		var cuts = _versus("saku", "warrior", 1, 1, gap)
 		play(cuts, 40, {"k": true, "x": 1})
-		check(cuts.fighters[1].damage == (15.0 if gap < 100 else 0.0), "cross cut at distance %d" % gap)
+		check(cuts.fighters[1].damage == (t.classes.warrior.strikes.kf.dmg if gap < 100 else 0.0), "long cut at distance %d" % gap)
 
 	for keys in [{"k": true}, {"k": true, "x": 1}, {"k": true, "down": true}]:
-		var far = duel("saku", "warrior", 125.0)
+		var far = duel("saku", "warrior", 200.0)
 		play(far, 1, keys)
 		check(far.fighters[0].move.has("box") and not far.fighters[0].move.has("shot"), "Sukana K moves use melee boxes")
 		play(far, 40)
@@ -1867,8 +1811,9 @@ func _beasts() -> void:
 	check(guard.seen.get("j", 0) == 5, "real blows teach him: %s" % [guard.seen])
 	w.fighters[1].pos.x = guard.pos.x + 200.0
 	w.fighters[1].face = -1
-	play(w, 60, {}, {"k": true})
-	check(guard.seen.get("k", 0) >= 1, "and shots: %s" % [guard.seen])
+	w.fighters[1].meter = 100.0
+	play(w, 60, {}, {"l": true, "down": true})
+	check(guard.seen.get("ld", 0) >= 1, "and shots: %s" % [guard.seen])
 	# the pair cannot be replaced
 	w = called.call()
 	guard = w.beasts[1]
@@ -2199,19 +2144,19 @@ func _sylos() -> void:
 	check(f.move_id == "j1" and f.charges == 0, "without a mark J is a plain lash")
 	play(w, 40)
 	for i in 5:
-		f.cool.clear()
+		f.recover()
 		play(w, 60, {"k": true, "down": true})
 	check(f.charges == 3, "specials leave marks, three at most: %d" % f.charges)
 	f.pos.x = 0.0
 	d.pos.x = -70.0
 	f.face = 1
 	d.damage = 0.0
-	f.cool.kf = 100
+	f.heavies = 3
 	play(w, 6, {"j": true})
 	check(f.move_id == "jp" and f.charges == 2, "the next J spends a mark on the whirl")
 	play(w, 8)
 	check(d.damage > 0.0, "the whirl hits behind him too")
-	check(f.cool.kf <= 55 and f.cool.kf > 0, "whirl hit shortens the dive cooldown")
+	check(f.heavies == 0 and f.ready("kf"), "a whirl that hits brings every K back")
 	play(w, 30)
 	f.charges = 0
 	play(w, 1, {"j": true})
@@ -2637,7 +2582,7 @@ func _one_bar() -> void:
 	f.meter = 100.0
 	f.focus = 60.0
 	f.exhaust()
-	check(f.ready("kp") and not f.ready("k"), "his space tires K, not L")
+	check(f.focus == 0.0 and f.ready("kp") and f.ready("k"), "his space tires the barrier, no move")
 
 
 ## One key, three uses: the super at a tap, the held move, and what Sylos took.
@@ -2957,7 +2902,7 @@ func _input_contract() -> void:
 		var moves: Dictionary = row.get("own", {})
 		check(moves.has_all(slots + ["super", "kp", "ld", "lf"]), who + " has all 16 standard moves")
 		var fighter = duel(who).fighters[0]
-		check(fighter.cfg.moves.has("jaf") == (who in ["gozo", "saku"]), who + " air finisher scope")
+		check(fighter.cfg.moves.has("jaf") == (row.main == "warrior"), who + " air finisher scope")
 		var links: Dictionary = fighter.role_links
 		var role: Dictionary = t.classes[row.main].links
 		check(links == role if not row.has("links") and not row.get("air_combo", false) else role.keys().all(func(m): return links[m].merged(role[m], true) == links[m]), who + " keeps every link of the main role")
@@ -2976,7 +2921,7 @@ func _input_contract() -> void:
 					var finish := {"k": true, "x": side}
 					var lift := {"k": true, "up": true}
 					var dive := {"j": true, "down": true}
-					if who in ["gozo", "saku"]:
+					if row.main == "warrior":
 						for direction in [side, -side]:
 							var send := {"j": true, "x": direction}
 							_string(foe, side, 65, [dive, lift, j, send], ["jd", "ku", "ja", "jaf"], who)
@@ -2988,8 +2933,8 @@ func _input_contract() -> void:
 					_string(foe, side, 55, [j, k, down, finish], ["j1", "k", "kd", "kf"], who)
 					_string(foe, side, 55, [j, k, down, lift, j, dive], ["j1", "k", "kd", "ku", "ja", "jad"], who)
 					_string(foe, side, 55, [j, j, k, down, up, j, dive], ["j1", "j2", "k", "kd", "ju", "ja", "jad"], who)
-					var box: Array = row.own.k.get("box", t.classes.warrior.strikes.k.box)
-					var reach: float = row.get("melee", {}).get("range", box[0] + box[2] + fighter.HALF_W - 1)
+					var box: Array = t.classes.warrior.strikes.k.box
+					var reach: float = box[0] + box[2] + fighter.HALF_W - 1
 					_string(foe, side, reach, [k, j, j], ["k", "j2", "j3"], who)
 					_string(foe, side, reach, [k, finish], ["k", "kf"], who)
 					_string(foe, side, reach, [k, lift, j, dive], ["k", "ku", "ja", "jad"], who)
@@ -3004,14 +2949,6 @@ func _input_contract() -> void:
 		if t.fighters[who].get("role_combo", false) and t.fighters[who].main == "warrior":
 			_long_string(who)
 	for side in [-1, 1]:
-		var w = _gozo(1, 240.0 * side)
-		var f = w.fighters[0]
-		play(w, 1, {"x": side, "l": true})
-		play(w, 25, {"x": -side})
-		check(f.face == side and w.fighters[1].damage == 21, "drive keeps the pressed direction")
-		w = _gozo(1, 145.0 * side)
-		play(w, 22, {"down": true, "x": 1, "l": true})
-		check(w.fighters[0].move_id == "ld" and w.fighters[1].damage == 6, "down wins diagonals and pulls either side")
 		for foe in CLASSES:
 			var j := {"j": true}
 			var up := {"j": true, "up": true, "jump": true}
@@ -3059,12 +2996,12 @@ func _route(w, route: Array, late: int, send := 0) -> Array:
 	return hits
 
 
-## K inside a string: it lifts, holds and slams, and only Gozo and Sukana have it.
+## K inside a string: it lifts, holds and slams, and only warriors have it.
 func _heavy_strings() -> void:
 	for who in t.fighters:
 		var kit: Dictionary = duel(who).fighters[0].cfg.moves
-		check(kit.has_all(["k2", "kan", "kad"]) == (who in ["gozo", "saku"]), who + " string heavies scope")
-	for who in ["gozo", "saku"]:
+		check(kit.has_all(["k2", "kan", "kad"]) == (who in ["gozo", "saku", "yunta"]), who + " string heavies scope")
+	for who in ["gozo", "saku", "yunta"]:
 		var loops := [["k", "k2", "kan", "kad", "k2", "kan", "kad", "k2", "kan", "kad", "jd", "ju", "kan", "ku", "kan", "ja", "kad", "j1"]]
 		for foe in ["yunta", "tojill", "sylos"] + CLASSES:
 			for side in [-1, 1]:
@@ -3082,16 +3019,8 @@ func _heavy_strings() -> void:
 					var hits := _route(w, ["j1", "k", "k2", "kan", "kf"], 5, send)
 					var d = w.fighters[1]
 					check(hits.back() == "kf" and d.vel.x * send > 6.0, "%s sends %s toward %d: %s %.1f" % [who, foe, send, hits, d.vel.x])
-		# A spent elbow does not end a string, but it is not there to start one.
-		var w = duel(who, "warrior", 50.0)
-		w.fighters[0].cool.k = 100
-		check(_route(w, ["j1", "j2", "k2"], 5) == ["j1", "j2", "k2"], who + " K goes on while the elbow cools")
-		w = duel(who, "warrior", 50.0)
-		w.fighters[0].cool.k = 100
-		play(w, 20, {"k": true})
-		check(w.fighters[1].damage == 0, who + " cannot open with a spent elbow")
 		# The slam cracks the floor and brings them back up.
-		w = duel(who, "warrior", 50.0)
+		var w = duel(who, "warrior", 50.0)
 		_route(w, ["j1", "k", "k2", "kad"], 5)
 		var up := false
 		for i in 40:
@@ -3121,7 +3050,7 @@ func _heavy_strings() -> void:
 			f.grounded = false
 		play(w, 1, {"j": true})
 		var over := _route(w, ["ku", "kad"], 3)
-		check(w.fighters[1].vel.y > 7.0 and not w.fighters[0].used_up, "%s spikes past the edge and can return: %s" % [who, over])
+		check(w.fighters[1].vel.y > 7.0 and w.fighters[0].ready("ku"), "%s spikes past the edge and can return: %s" % [who, over])
 		# Blocked, there is no string.
 		w = duel(who, "warrior", 50.0)
 		play(w, 14, {"k": true}, {"block": true})
@@ -3177,8 +3106,6 @@ func _long_string(who: String) -> void:
 func _string(foe: String, side: int, distance: float, keys: Array, expected: Array, who := "gozo") -> void:
 	var w = duel(who, foe, distance * side)
 	var launch: int = keys.back().get("x", 0) if expected.back() == "jaf" else 0
-	if w.fighters[0].vigorous():
-		w.fighters[0].umbra = 150
 	w.fighters[0].face = side
 	var d = w.fighters[1]
 	var hits := []
@@ -3189,7 +3116,7 @@ func _string(foe: String, side: int, distance: float, keys: Array, expected: Arr
 		play(w, 1, keys.pop_front() if frame == next and not keys.is_empty() else {})
 		if d.damage > before and (hits.is_empty() or hits.back() != w.fighters[0].move_id):
 			hits.append(w.fighters[0].move_id)
-			if hits == ["jd", "ku"] and who in ["gozo", "saku"]:
+			if hits == ["jd", "ku"] and t.fighters[who].get("air_combo", false):
 				check(d.vel.y < -8.0 / d.me.weight, who + " sweep into W+K gives extra height")
 			next = frame + (3 if side < 0 else 8)
 		if hits.size() == expected.size():

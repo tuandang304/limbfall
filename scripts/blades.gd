@@ -27,17 +27,6 @@ static func stroke(ci: CanvasItem, a: Vector2, b: Vector2, w: float, c: Color, b
 	Shape.fill(ci, pts, c)
 
 
-## Keep the cut on the striking arm throughout hit pause.
-static func melee_cut(ci: CanvasItem, box: Rect2, dir: int, cross: bool, u: float) -> void:
-	var center := box.get_center()
-	var fade := 1.0 - u * 0.7
-	for side in ([1, -1] if cross else [1]):
-		var half := Vector2(box.size.x * dir * 0.46, box.size.y * side * 0.48)
-		stroke(ci, center - half, center + half, 13, Color(INK, fade * 0.65), 4)
-		stroke(ci, center - half, center + half, 7, Color("ff334e", fade), 4)
-		stroke(ci, center - half, center + half, 3, Color(Color.WHITE, fade), 4)
-
-
 ## A pair of sweeping edges with a short wake behind each tip.
 static func flying_cross(ci: CanvasItem, center: Vector2, size: Vector2, velocity: Vector2, clock: float) -> void:
 	for side in [-1, 1]:

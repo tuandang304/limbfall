@@ -3,7 +3,7 @@
 # Date: 2026-12-25
 extends SceneTree
 ## Pictures of every screen. Run (needs a window):
-## godot --path . -s tests/shots.gd -- <folder> [air_combo|strings|select|feedback|limbs|guards|moves|states|menus|gozo|gozo_melee|counterplay|saku|duo|pact_moves|play|fps|demo|reel|theft|sylos|jino|tojill|grip|dead|carry <first case>|yunta|take|angle <fighter>]
+## godot --path . -s tests/shots.gd -- <folder> [air_combo|strings|select|feedback|limbs|guards|moves|states|menus|gozo|counterplay|saku|duo|pact_moves|play|fps|demo|reel|theft|sylos|jino|tojill|grip|dead|carry <first case>|yunta|take|angle <fighter>]
 ## demo plays Saku's moves one after another ("demo gozo": Gozo's, "demo sylos": Sylos); record it with --write-movie <file.avi> --fixed-fps 60 before -s
 
 const Cpu := preload("res://scripts/cpu.gd")
@@ -189,8 +189,12 @@ func _feedback() -> void:
 	other.pos.x = 65
 	run(20)
 	f.meter = 99.0
-	for key in ["k", "kf", "ku", "kd", "kp"]:
-		other.cool[key] = 6
+	f.heavies = 3
+	f.breath = 20
+	other.pos.y = -170.0
+	other.grounded = false
+	other.spent = {"k": true, "kf": true}
+	run(1)
 	await snap("cooling")
 	run(6)
 	f.meter = 100.0
@@ -237,18 +241,24 @@ func _guards() -> void:
 
 
 func _moves() -> void:
-	var keys := {"j1": {"j": true}, "jf": {"j": true, "x": 1}, "k": {"k": true}, "kf": {"k": true, "x": 1}}
-	for who in ["gozo", "saku", "tojill", "yunta", "sylos", "jino"]:
+	var keys := {"j1": {"j": true}, "jf": {"j": true, "x": 1}, "k": {"k": true}, "kf": {"k": true, "x": 1}, "kd": {"k": true, "down": true}, "ku": {"k": true, "up": true}}
+	for who in ["gozo", "saku", "yunta"]:
 		for m in keys:
-			begin(who, "gozo")
+			begin(who, "tojill")
+			main.brains[1] = null
 			run(140)
 			var f = main.world.fighters[0]
-			f.pos.x = -60
-			main.world.fighters[1].pos.x = 60
+			f.gain("might")
+			f.pos.x = -55
+			main.world.fighters[1].pos.x = 55
 			run(20)
 			run(1, keys[m])
 			run(int(f.move.windup) + 2, {"x": keys[m].get("x", 0)})
-			await snap("%s-%s-%s" % [who, f.cls, m])
+			main.view.zoom = 1.8
+			main.view.zoom_was = 1.8
+			main.view.cam = Vector2(0, -50)
+			main.view.cam_was = main.view.cam
+			await snap("%s-%s" % [who, m])
 
 
 ## Upgrades and Gozo: lights, orbs, the pull, the push, purple and the backfire.
@@ -309,13 +319,13 @@ func _counterplay() -> void:
 			var keys := {}
 			if gozo:
 				if i in [0, 34]:
-					keys = {"k": true, "x": 1}
+					keys = {"l": true, "x": 1}
 				elif i == 79:
 					keys = {"j": true}
 			elif i == 0:
 				keys = {"l": true, "down": true}
 			elif i == 39:
-				keys = {"k": true, "down": true}
+				keys = {"l": true, "down": true}
 			elif i >= 70 and i < 93:
 				keys = {"x": -1}
 			run(1, keys)
@@ -327,28 +337,8 @@ func _counterplay() -> void:
 				await snap(("red" if gozo else "pair") + str(i))
 
 
-func _gozo_melee() -> void:
-	begin("gozo", "saku")
-	run(140)
-	var f = main.world.fighters[0]
-	f.gain("might")
-	f.pos.x = -30
-	main.world.fighters[1].pos.x = 30
-	for keys in [{"j": true}, {"k": true}, {"k": true, "down": true}, {"k": true, "x": 1}]:
-		run(1, keys)
-		for frame in 30:
-			run(1)
-			if f.flow_hit and f.freeze > 0 and f.buf.j == 0 and f.buf.k == 0:
-				break
-		main.view.zoom = 2.4
-		main.view.zoom_was = 2.4
-		main.view.cam = Vector2(0, -48)
-		main.view.cam_was = main.view.cam
-		await snap("gozo-" + f.move_id)
-
-
 func _gozo() -> void:
-	for what in ["bare", "lights", "take", "blue-charge", "blue", "blue-pull", "shift", "intercept", "palm", "red", "red-push", "merge1", "merge2", "charged", "purple", "purple-burst", "purple-burst2", "backfire", "seal1", "seal2", "realm1", "realm2", "realm3", "realm-head", "realm-body", "surge", "aura", "guard", "guard-hit", "clash", "armor"]:
+	for what in ["bare", "lights", "take", "blue-charge", "blue", "blue-pull", "intercept", "palm", "red", "red-push", "merge1", "merge2", "charged", "purple", "purple-burst", "purple-burst2", "backfire", "seal1", "seal2", "realm1", "realm2", "realm3", "realm-head", "realm-body", "surge", "aura", "guard", "guard-hit", "clash", "armor"]:
 		begin("gozo", "sylos")
 		var w = main.world
 		w.next_light = 100000
@@ -360,6 +350,7 @@ func _gozo() -> void:
 		if not what in ["bare", "lights", "take"]:
 			for x in w.fighters:
 				x.gain("might")
+				x.meter = 100.0
 		match what:
 			"bare": run(10)
 			"lights":
@@ -372,23 +363,19 @@ func _gozo() -> void:
 				f.pos.x = -220
 				run(170)
 				run(16, {"grab": true})
-			"shift":
-				d.pos.x = 230
-				run(42, {"k": true})
-				run(14, {"k": true, "down": true})
 			"intercept":
 				d.pos.x = -60
 				run(9, {}, {"j": true})
 			"palm":
 				d.pos.x = -55
 				run(6, {"j": true})
-			"blue-charge": run(11, {"k": true})
-			"blue": run(24, {"k": true})
-			"blue-pull": run(36, {"k": true})
-			"red": run(24, {"k": true, "x": 1})
+			"blue-charge": run(11, {"l": true, "down": true})
+			"blue": run(24, {"l": true, "down": true})
+			"blue-pull": run(36, {"l": true, "down": true})
+			"red": run(24, {"l": true, "x": 1})
 			"red-push":
 				d.pos.x = 20
-				run(36, {"k": true, "x": 1})
+				run(36, {"l": true, "x": 1})
 			"merge1": run(27, {"l": true, "l_held": true})
 			"merge2": run(36, {"l": true, "l_held": true})
 			"charged": run(100, {"l": true, "l_held": true})
@@ -424,7 +411,7 @@ func _gozo() -> void:
 				run(13, {"block": true}, {"j": true})
 			"clash":
 				d.pos.x = 190
-				run(24, {"k": true}, {"k": true})
+				run(24, {"l": true, "down": true}, {"l": true, "down": true})
 				for i in 20:
 					if w.shots.size() < 2:
 						break
@@ -434,8 +421,8 @@ func _gozo() -> void:
 				f.gain("armor")
 				d.gain("armor")
 				run(10)
-			_: run(30, {"k": true})
-		if what != "shift" and not what.begins_with("seal") and not what.begins_with("realm"):
+			_: run(30, {"l": true, "down": true})
+		if not what.begins_with("seal") and not what.begins_with("realm"):
 			main.view.zoom = 1.1
 			main.view.cam = Vector2(0, -60)
 		main.view.zoom_was = main.view.zoom
@@ -870,6 +857,7 @@ func _demo() -> void:
 	# [caption, gap, frames, [[at frame, input], ...], what to prepare]
 	main.sound.loudness(0.8)  # whatever the player chose for himself
 	var blue := {"k": true}
+	var orb := {"l": true, "down": true}
 	var red := {"k": true, "x": 1}
 	var fused := {"l": true, "l_held": true}
 	var sky := {"l": true}
@@ -884,11 +872,11 @@ func _demo() -> void:
 		["Giữ L đủ lâu: lửa hình nón", 230.0, 160, [[15, fused]], "let go"],
 		["S+L: gọi chó săn và vệ binh", 420.0, 330, [[15, call_pair]], "shoots"],
 		["J+K khi đủ nộ: ngàn nhát chém", 320.0, 260, [[25, sky]], "limb"],
-		["Gozo: cầu xanh bay xa như cầu đỏ", 520.0, 120, [[20, blue]], "gozo"],
+		["Gozo: cầu xanh bay xa như cầu đỏ", 520.0, 120, [[20, orb]], "gozo"],
 		["Gozo: cầu tím bay nhanh hơn", 460.0, 170, [[20, fused]], "gozo let go"]]
 	var gozo := [
-		["K: cầu xanh hút mạnh và nhanh", 460.0, 150, [[20, blue]], ""],
-		["A/D+K: cầu đỏ đẩy đối thủ tới điểm cuối", 150.0, 150, [[20, red]], ""],
+		["S+L: cầu xanh hút mạnh và nhanh", 460.0, 150, [[20, orb]], ""],
+		["A/D+L: cầu đỏ đẩy đối thủ tới điểm cuối", 150.0, 150, [[20, {"l": true, "x": 1}]], ""],
 		["Giữ L rồi thả: cầu tím nhỏ, chạm là nổ to", 420.0, 190, [[20, fused]], "let go"],
 		["Không trúng ai thì nổ ở điểm cuối", 1000.0, 200, [[20, fused]], "let go"],
 		["Đứng quá gần: Gozo cũng dính nổ", 130.0, 170, [[20, fused]], "let go"],
@@ -908,7 +896,7 @@ func _demo() -> void:
 		["S+K: xích đất, ghim chân hai bên", 110.0, 110, [[15, ground_chain]], "sylos"],
 		["Sukana: quái vật có máu, vệ binh ghim chân địch", 150.0, 230, [[15, call_pair]], "saku near"],
 		["Quái vật bị đánh chết", 260.0, 380, [[15, call_pair]], "saku beaten"],
-		["Gozo: K đang hồi, giữ L vẫn ra cầu tím", 460.0, 150, [[10, blue], [60, fused]], "gozo again"],
+		["Gozo: K đang hồi, giữ L vẫn ra cầu tím", 460.0, 150, [[10, orb], [60, fused]], "gozo again"],
 		["J cũng nhặt được nâng cấp", 500.0, 80, [[20, {"j": true}]], "light"],
 		["Hoạt ảnh bay và nhào lộn", 900.0, 130, walk, "sylos"]]
 	var mend := {"block": true, "down": true}
@@ -1146,7 +1134,7 @@ func _jino() -> void:
 func _pact_moves() -> void:
 	main.picks = ["saku", "gozo"]
 	await snap("roster")
-	for entry in [["scarlet-cross", 25, {"l":true, "x":1}], ["split", 49, {"l":true, "x":1}], ["web", 24, {"k":true,"down":true}], ["pact",65, {"l":true,"down":true}], ["night",110,{"l":true}]]:
+	for entry in [["scarlet-cross", 25, {"l":true, "x":1}], ["split", 49, {"l":true, "x":1}], ["web", 24, {"l":true,"down":true}], ["pact",65, {"l":true,"down":true}], ["night",110,{"l":true}]]:
 		var who: String = "jino" if entry[0] == "night" else "saku"
 		begin(who, "gozo")
 		run(140)
@@ -1156,6 +1144,7 @@ func _pact_moves() -> void:
 		f.pos.x = -80
 		f.gain("might")
 		f.meter = 50 if entry[0] == "scarlet-cross" else 100
+		f.pair_called = entry[0] == "web"
 		w.fighters[1].pos.x = 270 if entry[0] == "scarlet-cross" else 80
 		run(entry[1], entry[2])
 		await snap(entry[0])
@@ -1399,9 +1388,9 @@ func _air_combo() -> void:
 	layer.queue_free()
 
 
-## Every route Gozo and Sukana have on the pause screen, a picture as each blow lands, then that screen.
+## Every route a warrior has on the pause screen, a picture as each blow lands, then that screen.
 func _strings() -> void:
-	for who in ["gozo", "saku"]:
+	for who in ["gozo", "saku", "yunta"]:
 		for r in main.tuning.fighters[who].routes.size():
 			var route: Array = main.tuning.fighters[who].routes[r]
 			begin(who, "yunta")

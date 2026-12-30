@@ -204,9 +204,10 @@ func _drill_step() -> Dictionary:
 	var foe = world.fighters[1]
 	if drill.free:
 		f.cool.clear()
+		f.recover()
 		f.mend_cd = 0
 		f.meter = 100.0
-		f.umbra = f.me.get("energy", {"max": 100.0}).max
+		f.umbra = 100.0
 		f.focus = 100.0
 	var more: float = foe.damage - drill.seen
 	if more > 0.0:

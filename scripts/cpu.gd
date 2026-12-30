@@ -94,7 +94,7 @@ func think(world) -> Dictionary:
 	if f.focused() and f.grounded and smart and queue.is_empty():
 		var red: Dictionary = world.red_carry(f)
 		if not red.is_empty() and not red.has("loop") and red.age >= 14 and absf(red.pos.x) < edge - 110:
-			out.k = true
+			out.l = true
 			out.x = red.face
 			return out
 		for shot in world.shots:
@@ -264,7 +264,7 @@ func _recover(f, out: Dictionary, edge: float) -> void:
 	if below and f.air_jumps > 0 and clock - last_jump > 12:
 		out.jump = true
 		last_jump = clock
-	elif (f.pos.y > 25 or below and absf(f.pos.x) > edge + 90) and f.air_jumps == 0 and not f.used_up:
+	elif (f.pos.y > 25 or below and absf(f.pos.x) > edge + 90) and f.air_jumps == 0 and f.ready("ku"):
 		out.up = true
 		out.k = true
 
@@ -321,7 +321,7 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 		_press("l", 0, false, false)
 		return true
 	if smart and f.might > 0 and absf(gap.y) < 52:
-		if f.cfg.moves.has("lf") and not (f.vigorous() or f.me.has("kiln")):
+		if f.cfg.moves.has("lf") and not (f.summoner() or f.focused() or f.me.has("kiln")):
 			var sweep := "kd" if f.shady() else "ld"
 			if dist < 120 and _afford(f, sweep) and rng.randf() < 0.18:
 				_press(sweep[0], 0, false, true)
@@ -330,8 +330,8 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 				_press("l", side, false, false)
 				return true
 		if f.me.has("kiln"):
-			if called > 0 and f.ready("kd") and dist < f.cfg.moves.kd.reach and absf(gap.y) < 25 and world.beasts.any(func(b): return b.owner == me and b.act == "run"):
-				_press("k", 0, false, true)
+			if called > 0 and _afford(f, "ld") and dist < f.cfg.web.reach and absf(gap.y) < 25 and world.beasts.any(func(b): return b.owner == me and b.act == "run"):
+				_press("l", 0, false, true)
 				return true
 			if f.brands == 3 and _afford(f, "kp") and dist > 85 and dist < 410:
 				f.face = side
@@ -362,15 +362,15 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 	if f.focused() and smart:
 		var orb: Dictionary = world.anchor(f.id)
 		if not orb.is_empty() and absf(orb.pos.y - f.pos.y + 46) < 45:
-			if f.ready("kf") and (orb.pos.x - f.pos.x) * side > 150 and orb.life - orb.age > 48:
-				_press("k", side, false, false)
+			if f.ready("lf") and (orb.pos.x - f.pos.x) * side > 150 and orb.life - orb.age > 48:
+				_press("l", side, false, false)
 				return true
-			if f.ready("kd") and absf(orb.pos.x - s.pos.x) < 90 and dist > 100:
-				_press("k", 0, false, true)
+		elif orb.is_empty() and f.grounded and 130 < dist and dist < 290 and absf(gap.y) < 36 and rng.randf() < 0.35:
+			# Blue first when there is enough to send Red after it.
+			var both: bool = f.meter >= f.toll("ld") + f.toll("lf") and dist > 200
+			if _afford(f, "ld" if both else "lf"):
+				_press("l", 0 if both else side, false, both)
 				return true
-		elif orb.is_empty() and f.ready("kf") and f.grounded and 130 < dist and dist < 290 and absf(gap.y) < 36 and rng.randf() < 0.35:
-			_press("k", side, false, false)
-			return true
 	if gap.y < -50:
 		if dist < 50 and f.can_use("ju"):
 			_press("j" if rng.randf() < 0.65 or not f.grounded else "k", 0, true, false)
@@ -429,11 +429,8 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 	if dist < 110 and rng.randf() < 0.55:
 		_press("j", side, false, false)
 		return true
-	if f.vigorous():
+	if f.summoner():
 		var even: bool = absf(gap.y) < 45
-		if f.loan.is_empty() and f.ready("kd") and even and dist <= 120 and rng.randf() < 0.2 + d.smart * 0.3:
-			_press("k", 0, false, true)
-			return true
 		if not f.phantom.is_empty():
 			var off: Vector2 = f.pos + gap - f.phantom.pos
 			var close: bool = off.length() < f.phantom.row.hug.near - 12.0
@@ -517,7 +514,7 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 		_press("k", side, true, false)
 		return true
 	if f.me.has("kiln"):
-		if dist > 140 and f.ready("ld") and rng.randf() < 0.4:
+		if dist > 140 and not f.pair_called and f.ready("ld") and rng.randf() < 0.4:
 			_press("l", 0, false, true)
 			return true
 		var slash: Dictionary = f.move_for("lf")
@@ -525,8 +522,13 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 		if _afford(f, "lf") and absf(gap.y) < 40 and dist < reach and (s.bound or dist > 190) and rng.randf() < 0.35:
 			_press("l", side, false, false)
 			return true
-		if f.ready("kd") and dist < f.cfg.moves.kd.reach and absf(gap.y) < 25:
-			_press("k", 0, false, true)
+	if f.might > 0 and f.me.get("air_combo", false) and f.loan.is_empty() and absf(gap.y) < 45:  # a step out of J's reach: K, a little further A/D+K
+		if f.ready("k") and dist > 70 and dist < f.cfg.moves.k.reach:
+			f.face = side
+			_press("k", 0, false, false)
+			return true
+		if f.ready("kf") and dist > 90 and dist < f.cfg.moves.kf.reach and rng.randf() < 0.5:
+			_press("k", side, false, false)
 			return true
 	if f.cfg.moves.has("kp") and f.cfg.moves.kp.has("cone"):
 		if _afford(f, "kp") and dist > 80 and dist < 250 and absf(gap.y) < 60 and rng.randf() < 0.25 + d.smart * 0.4:
@@ -545,7 +547,7 @@ func _attack(world, f, s: Dictionary, gap: Vector2, side: int) -> bool:
 		holding = 46 + rng.randi_range(0, 30) if rng.randf() < 0.6 + d.smart * 0.4 else 130  # a weak rival forgets to let go
 		_press("l", 0, false, false)
 		return true
-	if not f.me.has("kiln") and not closing and f.ready("k") and dist > 90 and absf(gap.y) < 45 and (dist < 165 or f.cfg.moves.k.get("shot", {}).get("speed", 1) != 0):
+	if f.me.main != "warrior" and not closing and f.ready("k") and dist > 90 and absf(gap.y) < 45 and (dist < 165 or f.cfg.moves.k.get("shot", {}).get("speed", 1) != 0):
 		if f.cls == "archer" and f.ready("kd") and rng.randf() < 0.2:
 			_press("k", 0, false, true)
 		else:

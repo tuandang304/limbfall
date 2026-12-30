@@ -70,7 +70,7 @@ L is Usurp and nothing else: a chain thrown any way you hold, for 50% super. If 
 A block, a parry or a miss takes nothing. Of Yunta's you can have the field or the Phantom, which leaves when the 16 seconds are over; the claw and the beam need a Phantom called before. Sun Jino's soldiers follow nobody else. Another Sylos gives up his strongest K move. The numbers are `bar`, `echo` and `steal` of his `super` in `tuning.json`.
 
 ## Practice
-Key 3 turns "Auto recharge" off: cooldowns, energy and the super bar then run as in a match.
+Key 3 turns "Auto recharge" off: the limit on K and the super bar then work as in a match.
 
 
 Pick Practice in the CPU level row. Nobody loses a life there. Keys 1 to 5, or a click: with or without my upgrade, what the rival does (stands, blocks, jumps, fights), specials without waiting and a full bar, break the rival's limbs, reset. The bar at the bottom counts the damage of the last hit, the combo and the best combo. The rival heals after 3 seconds of rest (15 if the limbs were broken with 4).
@@ -103,6 +103,16 @@ Gozo, Sukana and Yunta open one with a tap on L at full meter. It stays where it
 - **It also ends** when its time runs out, when its owner loses a life, or when a second domain opens against it.
 - **Tojill** walks through the wall. No domain holds, slows or hurts him, and neither do the moves from Yunta's swords.
 
+## When J and K come back
+Nothing waits by the clock. Touch the floor and every J and K is there again.
+
+- **In the air** each K works once until your feet touch the floor or you catch the ledge. The strip above says LAND. Being hit gives them back too, and so does a K that lands inside a warrior's string in the air.
+- **On the floor** you get three K in a row. Then take a breath, 0.75 seconds without K, or jump and land. The strip counts it down.
+- **Inside a warrior's string** K costs nothing. The string has its own limit of 18 blows.
+- J is free. L is paid from the super bar and nothing else.
+
+The way back to the stage is never closed: off the edge, W+K always works once. Null Fang can still lock a rival's K for 1.5 seconds. The numbers are `heavy` under `global` in `tuning.json`.
+
 ## Combos after taking the power light
 
 ### Standard inputs for new fighters
@@ -115,7 +125,7 @@ The main role defines the J/K links. Each fighter supplies their attacks and ani
 | K | Neutral, side, up, down | k, kf, ku, kd |
 | L | Tap, hold, down, side | super, kp, ld, lf |
 
-After the power light, press the next button as the hit lands. Release the previous direction before a neutral strike. A and D mirror the same move. Copies, marks, cooldowns and energy can change which move is available.
+After the power light, press the next button as the hit lands. Release the previous direction before a neutral strike. A and D mirror the same move. Copies, marks and the limit on K can change which move is available.
 
 | Main role | Fighters | Routes |
 |---|---|---|
@@ -125,22 +135,31 @@ After the power light, press the next button as the hit lands. Release the previ
 
 For a new fighter, set `main` to the role and `role_combo` to true. Define the 16 inputs under `own`. The role's `links` table selects follow-ups on hit. Throws, pickups, defense and conditional variants are separate.
 
-### Warrior J/K combos
+### The warrior standard
 
-Start with J → K at close range. Once K hits, choose a finish.
+Gozo, Sukana and Yunta share every J and K: the same reach, speed, damage and follow-ups, and the same kind of swing. What is their own is the pose and the color: blue for Gozo, red for Sukana, violet for Yunta. What makes each of them special is on L.
+
+| Button | What it does |
+|---|---|
+| J | Close range, up to 80 pixels. |
+| K | Mid range, 100 pixels and a step. Leads into more. |
+| A/D+K | A little longer, 122 pixels and a step. Throws far, and cuts a broken arm. |
+| S+K | Holds them in place for the next blow. |
+| W+K | Up, and the way back to the stage. |
+
+Start with J → K, or with K from a step away. Once K hits, choose:
 
 | Next input | Result |
 |---|---|
-| J → J | Resume at the second standing strike and launch with the third. This works while S+K is cooling. |
-| A/D+K toward the target | Finish immediately with a heavy strike. |
+| J → J | Resume at the second standing strike and launch with the third. |
+| K | Pop them up and rise with them. |
+| A/D+K toward the target | Finish at once with a heavy strike. |
 | W+K → J → S+J | Launch, hit in the air and dive. |
 | S+K | Extend the string. Follow with J → J → J, A/D+K or W+K → J → S+J. |
 
-These branches also work when a melee K opens the fight. Directional K follows the target into reach. Gozo still casts at range and Yunta uses the copied attacks while borrowing. Each fighter keeps their own cooldowns, costs and L moves.
+Everything they share is in `classes.warrior.strikes`. For a new warrior, write only a name, `needs` and `anim` for each move under `own`, set `air_combo` and `role_combo` to true, and give him a color in `HUES` in `scripts/view.gd`. The pause menu and the CPU both read `routes`. Run `tests/test_rules.gd -- combos` to check both directions and the edge of reach. Yunta uses the copied attacks while he borrows a rival's K.
 
-For a new warrior, inherit timing and movement from `classes.warrior.strikes`. Define damage, animation, limb requirements and effects under `own`. For a ranged or travelling K, put its close version under `melee`. The pause menu and CPU both read `classes.warrior.routes`. Run `tests/test_rules.gd -- combos` to check both directions and the edge of melee range.
-
-### Gozo and Sukana • directional air finish
+### Warriors • directional air finish
 
 After taking the power light, start close with **S+J → W+K → J**. Press each input as the previous hit lands. The sweep lets W+K chase and pop the target higher. Release W before J.
 
@@ -152,43 +171,46 @@ After taking the power light, start close with **S+J → W+K → J**. Press each
 
 Choose the opposite direction to cross over the rival and send them back toward the stage. Side J also works immediately after a connected W+J or W+K. The side hit knocks the target away. The normal air attack outside a combo stays the same. W+K still uses the aerial recovery when performed in the air.
 
-### Gozo and Sukana • K inside a string
+### Warriors • K inside a string
 
 K now lifts, holds and slams, so a string can loop the way Brawlhalla combos do: pop them up, juggle, drive them into the floor, pick them up off the bounce. Press each key as the last blow lands. Nothing here works without a hit first, and a block stops it.
 
 | Press | When | Result |
 |---|---|---|
-| K → K | After K, S+J or a slam. Also after J while K is cooling. | Pops them up and rises with them. |
+| K → K | After K, S+J or a slam. | Pops them up and rises with them. |
 | K | In the air | Holds them up, on either side of you. Gives W+K and A/D+K back. |
 | S+K | In the air | Slams them down through thin ledges. They bounce off the floor for the next blow. Past the edge it is a spike, and W+K is there to come back with. |
 | A/D+K | In the air | The heavy finish, thrown whichever way you hold. |
 
 | Fighter | Try |
 |---|---|
-| Gozo | **K → K → K → S+K → J → J → J** goes Blue, Red, then Purple on the last palm. |
-| Gozo | **J → K → K → J → K → W+K → K → A/D+K** climbs and sends them off the top. |
-| Sukana | **S+J → W+J → S+K → S+J → W+J → S+K → K → A/D+K** loops sweep, hook and slam. |
+| Gozo, Yunta | **K → K → K → S+K → J → J → J** climbs, slams and finishes standing. |
+| Gozo, Yunta | **J → K → K → J → K → W+K → K → A/D+K** climbs and sends them off the top. |
+| Sukana | **S+J → W+J → S+K → S+J → W+J → A/D+J** loops sweep, hook and slam. |
 | Sukana | **J → J → K → K → K → S+K → K → A/D+J** lights both seals on the way. |
 
-The new blows cost nothing and have no wait of their own, but the shared limits still hold: weaker from the fifth blow, thrown clear by the 18th, and no life taken from full health. They are `k2`, `kan` and `kad` in `tuning.json`: timing under `classes.warrior.strikes`, damage and look under each fighter's `own`, follow-ups under `air_combo.links`. The pause menu and the CPU read each fighter's `routes`. Run `tests/shots.gd -- <folder> strings` for a picture of every blow.
+These blows cost nothing, but the shared limits still hold: weaker from the fifth blow, thrown clear by the 18th, and no life taken from full health. They are `k2`, `kan` and `kad` in `tuning.json`: follow-ups under `air_combo.links`. The pause menu and the CPU read each fighter's `routes`. Run `tests/shots.gd -- <folder> strings` for a picture of every blow.
 
-Only Gozo and Sukana opt into `classes.warrior.air_combo`. Run `tests/shots.gd -- <folder> air_combo` for a frame sequence showing both directions with inputs. Play at 30 fps for half speed.
+Run `tests/shots.gd -- <folder> air_combo` for a frame sequence showing both directions with inputs. Play at 30 fps for half speed.
 
 ### Gozo
 
-After the power light, try **J → K → S+K → A/D+K**. Press each key as the previous strike lands. Blue Elbow draws the rival in. Red Backfist opens a short window for Purple Impact. Release S and press toward the opponent with K. Watch the command strip for BLUE, RED and PURPLE.
+Blue and Red are on L. His J and K are the warrior standard.
 
-For the longer route, use **A/D+J → J → J → K → S+K → J → J → J**. Release the direction after the opener. The last palm delivers Purple without spending side K. Both routes use the normal K cooldowns and cost no super meter. Blocking or breaking the string stops the fusion.
+- **S+L, Blue** (20%) draws everyone near it in. Press S+L again while it flies to hold it there, for nothing. The ring shows how long it has left.
+- **A/D+L, Red** (30%) takes whoever it hits along and throws them off at the end.
+- **Red into Blue** makes a purple blast. It can hurt you too.
+- **Hold L, Purple** (45%) is both at once, in your hands.
 
-**Red Recall → Black Pulse** works at range. Tap A/D+K to fire Red Recoil. While it carries a rival and the strip says RECALL, tap A/D+K again and release the direction. The orb lets go, arcs behind them and returns to where you called it. They can jump, guard or parry it. If it catches them again, face them and tap J when PULSE appears. The jab launches them for 11 base damage. The second tap shares the first shot's cooldown and gives up the outward finishing blow.
+**Red Recall → Black Pulse:** while Red carries a rival the strip says RECALL. Press A/D+L again, for nothing, and let go of the direction. The orb drops them, arcs behind them and returns to where you called it. They can jump, guard or parry it. If it catches them again, face them and tap J when PULSE appears. The jab launches them for 11 base damage. Calling it back gives up the outward finishing blow.
 
 Other routes after the power light
 
 - **J → J → W+J → J → J** launches, kicks and spikes. Release W after the launcher.
 - **S+J → W+J → J → J** starts low and goes airborne.
-- **J → J → K → S+K → W+J → J → S+J** branches from Red Backfist into the aerial finish.
+- **J → J → K → S+K → W+J → J → S+J** branches from S+K into the aerial finish.
 
-All warriors can chain up to 18 blows. Gozo also links from S+L.
+All warriors can chain up to 18 blows.
 
 | After | Press |
 |---|---|
@@ -197,7 +219,6 @@ All warriors can chain up to 18 blows. Gozo also links from S+L.
 | S+J in the air | J, A/D+J, W+J or S+J: the string starts over |
 | S+K | also W+K or A/D+K |
 | W+K | J or S+J |
-| S+L | J, W+J or S+J |
 
 - **S+J → W+J → J → W+J → J → S+J → J → J → J → A/D+J → J → J → W+J → J → W+J → J → S+J → A/D+J** is all 18.
 
@@ -210,22 +231,19 @@ Two arcs orbit Gozo when he has enough Focus to intercept two attacks. Each inte
 | J J J | Pull the target in twice, then launch them. Each landed J attack restores 9 Focus. |
 | A/D+J, W+J, S+J | Close the gap, launch upward or pin the legs. |
 | Air J or air S+J | Kick on both sides or dive down. |
-| K | Blue Elbow within 78 pixels or during a combo. At range fire Blue Anchor, then tap K again to pin it. The ring shows its remaining life. |
-| A/D+K | Red Palm up close, Purple Impact after Blue Elbow and Red Backfist. At range fire Red Recoil. Fire into an existing anchor to trigger a blast that can hurt you too. |
-| S+K | Red Backfist in a melee combo. Otherwise consume the anchor, warp past it and strike both sides. With no anchor, step up to 190 pixels toward the rival. |
-| W+K | Blink upward and launch nearby targets. Hold a direction to move sideways too. |
-| A/D+L | Parallax Drive rushes forward and launches the first rival in reach. |
-| S+L | Gravity Well draws nearby rivals on either side into jab range. |
+| J and K | The warrior standard, in blue. |
+| A/D+L | Red Recoil: a red orb that drives them back. Again: recall it. |
+| S+L | Blue Anchor: a blue orb that pulls them in. Again: hold it where it is. |
 | Hold L | Release early for a contact blast. Release at the white ring to pierce and detonate at the end. Holding for 80 charge frames causes a backfire. |
-| Tap L at full meter | Silent Horizon, 8 seconds: foes are held for the first second, then slowed, and a sure hit wounds the head every second. Whoever is still inside at the end is stunned for 24 frames. When it ends, Focus is emptied, and K, side+K and S+K go on cooldown for at least 3 seconds. |
-| S+H while injured | Restore limbs and heal wounds. Completing the surge restores 60 Focus. It leaves cooldowns in place. |
+| Tap L at full meter | Silent Horizon, 8 seconds: foes are held for the first second, then slowed, and a sure hit wounds the head every second. Whoever is still inside at the end is stunned for 24 frames. When it ends, Focus is emptied and does not refill for 3 seconds. J and K stay free. |
+| S+H while injured | Restore limbs and heal wounds. Completing the surge restores 60 Focus. |
 
 ### What L costs
 
 | | Tap L | Hold L | S+L | A/D+L |
 |---|---|---|---|---|
-| Gozo | 100% | 45% | 35% | 60% |
-| Sukana | 100% | 40% | 60% | 25% below full, 80% at full |
+| Gozo | 100% | 45% | 20% | 30% |
+| Sukana | 100% | 40% | 60% for the pair, then 20% for the web | 25% below full, 80% at full |
 | Tojill | 70% | 50% | 30% | 45% |
 | Yunta | 100% | 40% | 30% | 15% (the claw, WASD+L) |
 | Sylos | 50% to steal; the stolen move is free | - | - | - |
@@ -235,22 +253,20 @@ Two arcs orbit Gozo when he has enough Focus to intercept two attacks. Each inte
 
 ### Sukana
 
-After the power light, close in with **A/D+J → J → J → K → S+K → J → J → J**. Release the direction after the first step. On the elbow hit, press S+K to catch the opponent at your feet. Release S and tap J on each hit to finish with Split Palm. K and A/D+K only strike in front. Save L for ranged attacks.
+After the power light, close in with **A/D+J → J → J → K → S+K → J → J → J**. Release the direction after the first step. When K hits, press S+K to hold them. Release S and tap J on each hit to finish with Split Palm. Save L for ranged attacks.
 
-**Shadow pincer** links the pact to Fault Web. After S+L, land S+K on a grounded rival while the strip says FLANK. Arito rises on your side for two swipes and Maho attacks from the far side. The two shadows mark fixed positions for 22 frames. You can guard after the web hit. Only idle beasts join, and each needs floor space on the same side of a domain wall as the target. The pact still works once per match.
+**Shadow pincer** is what S+L does once the pair has been called: Fault Web, 20%. Land it on a grounded rival while the strip says FLANK. Arito rises on your side for two swipes and Maho attacks from the far side. The two shadows mark fixed positions for 22 frames. You can guard after the web hit. Only idle beasts join, and each needs floor space on the same side of a domain wall as the target. The pact still works once per match.
 
 Land two different cuts to ignite White Fire. The timer starts at eight seconds and resets on gaining a new seal. Repeating the same cut gives no extra time. A block gives no seal.
 
 | Input | Effect |
 |---|---|
-| K or third J | Gain Split with a 7-damage elbow or a palm strike. |
-| A/D+K | Gain Rend with a close cross cut. Deals 15 damage, or 18 against armour before mitigation. An intact shell still blocks it. |
-| W+K or air J | Gain Rend with a rising cut or an aerial slash. |
-| A/D+J, S+J | Rush and strike twice, or sweep a broken leg. |
+| K, A/D+J, third J or K in the air | Gain Split. |
+| Any other K, W+J, S+J or air J | Gain Rend. |
 | Hold L | Normal fire charges for 56 frames and deals 21. Both seals change the next blast to White Fire, which charges for 38 frames and deals 39 at up to 470 pixels. Releasing early keeps the seals and gives the super back. |
 | Tap L at full meter | Scarlet Court, 8 seconds: a sure cut on a random limb every half second. The fourth one lights both seals. |
-| S+K | Spread a web 64 pixels to either side. A grounded hit roots the rival for 54 frames and grants Rend. |
-| S+L | Call Maho and Arito together once per match, even across respawns. Maho adapts to repeated attacks and uses a blade. Arito heals itself, grabs and calls lightning. A successful summon marks the command USED. |
+| S+L after the pact | Fault Web: a web 88 pixels to either side. A grounded hit roots the rival for 54 frames, grants Rend and calls the idle pair to it. Works even when the pair is gone. |
+| S+L | Call Maho and Arito together once per match, even across respawns. Maho adapts to repeated attacks and uses a blade. Arito heals itself, grabs and calls lightning. |
 | A/D+L below full | Scarlet Cross costs 25%. One arm sends a wide, piercing X forward for 20 damage and Rend. It can sever a broken arm. Block or parry it. |
 | A/D+L at 100% | World Split costs 80% and needs both arms. The two red edges close on the cut during the hand sign. After 43 frames the cut travels 730 pixels in the chosen direction, bypasses guard and takes one life. Interrupt the windup, jump or roll through it. |
 
@@ -274,24 +290,20 @@ No magic at all: steel, speed and timing. A purple worm lies round his shoulders
 | Tap L | Execution Hunt: if the rush lands, six cuts at different limbs, one heavy cleave, then the sword turned round in his fist and driven down into the head. That last blow always wounds the head; it cuts nothing off. Can be blocked. |
 | Hold L | Apex Predator: 6 seconds of more speed, longer dashes, faster blows and 50% more on hurt limbs. Any J or K can be broken off into a dash. |
 
-A special that lands can run straight into another one that is ready. Try S+K, then A/D+K, then K.
+A special that lands can run straight into another one, three in a row. Try S+K, then A/D+K, then K.
 
 ### Yunta
 
-A calm swordsman with 150 energy, more than anyone. It refills by itself and by 5 with every hit. His K moves spend it. He has no specials until he takes the power light.
+A calm swordsman. His J and K are the warrior standard, with a blade. The Phantom is what sets him apart; the bar at the top shows its health. He has no specials until he takes the power light.
 
 | Input | Effect |
 |---|---|
-| J, J, J | Level cut, slanting cut, thrust. The thrust pushes back a little. |
+| J and K | The warrior standard, in violet. |
 | S+L | Phantom Manifest (30% super), once per life. The Phantom has 180 health of its own, strikes after every J that hits, and claws at rivals who come near. It stays until it is beaten or Yunta falls. |
 | WASD+L while it lives | Phantom Claw (15% super): it rushes at the nearest rival, claws out, whichever way is held, up to 600 px away. It aims as it leaves, so moving on in time slips it. With no rival in play it goes the way that is held. A rival close to it is seized and bitten instead, at most every 10 seconds. Blocking does not help; jumping, dashing or rolling away does, and mashing breaks free. |
-| K | Resonant Edge stuns with a thrust. Follow with J to strike or S+K to pull. |
-| K after a bite | The rival's own K. For 12 seconds K, A/D+K, W+K and S+K are all theirs, with everything that belongs to them: Gozo's pin and purple, Sylos's second W+K, Tojill's chained specials. Theirs stay with them. His own moves return when the copy ends. |
+| K after a bite | The rival's own K. For 12 seconds K, A/D+K, W+K and S+K are all theirs, with everything that belongs to them: Sylos's second W+K, Tojill's chained specials. Theirs stay with them. His own moves return when the copy ends. |
 | Hold L while it lives | Pure Beam (40% super): the Phantom charges for half a second, then fires a wide beam the way Yunta faced. It hits many times and throws far. |
-| A/D+K | Cursed Dash Slash (15 energy): cuts through everyone in the way, and cuts them again 0.4 seconds later. |
-| | Too far from Yunta, the Phantom blinks back to him. When it is beaten he is stunned for 0.4 seconds, loses 40% of his energy, and the Phantom, its claw and its beam are gone until his next life. A copy already taken runs on. |
-| W+K | Rising Dash Slash: the same upward, and his way back to the stage. |
-| S+K | Crescent Tide costs 25 energy and takes 3.5 seconds to recharge. A circular sword sweep hits both sides for 9 damage and pulls targets into jab range. Follow with J. |
+| | Too far from Yunta, the Phantom blinks back to him. When it is beaten he is stunned for 0.4 seconds, and the Phantom, its claw and its beam are gone until his next life. A copy already taken runs on. |
 | Tap L at full meter | Field of Boundless Blades, 9 seconds: a sure hit every 1.25 seconds and six swords in the ground. Walk into one, or press L near it, for a free special picked at random from everyone in the match, Yunta included: K, A/D+K, W+K or S+K. Moves that only dodge, swap places or raise soldiers are left out. |
 
 ### Sylos
@@ -301,7 +313,7 @@ Specials bank up to three marks. J attacks start and recover faster while a mark
 | Input | Effect |
 |---|---|
 | K | Cross chains at the rival's position in front, 72–195 pixels away. The initial lash slows. The crossing stays in place and explodes. |
-| J without direction | Spend a mark on a whirl. Each fighter hit cuts 45 frames off the dive cooldown and adds 90 frames to a stolen move, up to the original 16 seconds. |
+| J without direction | Spend a mark on a whirl. Each hit on a fighter gives every K back and adds 90 frames to a stolen move, up to the original 16 seconds. |
 | S+J on the ground with three marks | Spend all three and pull from both sides. Follow up with J or a dive. |
 | S+K then A/D+K | Pin the legs and dive. A dive heals 7 extra wound points against a slowed or rooted rival. |
 | W+K twice | Dodge, then throw a chain to pull yourself in and launch the target. Aim the second cast with a direction and K in the air. |
@@ -309,7 +321,7 @@ Specials bank up to three marks. J attacks start and recover faster while a mark
 
 ### Sun Jino
 
-- S+K casts Dusk Prison (4 seconds to recharge), pinning rivals on both sides before a delayed second strike.
+- S+K casts Dusk Prison, pinning rivals on both sides before a delayed second strike.
 - A/D+L launches Night Piercer, a forward rush with a delayed launching cut.
 - S+L raises Iris, Ant, then Big Lion for 30% super each, half out of an echo; keep the keys down for more than one. Sylos cannot steal it. S+L near a defeated rival's shadow raises the next available soldier for free within 300 pixels. Falls and Practice leave no such shadow.
 - A/D+K swaps places with the farthest soldier ahead within 1,300 pixels for 10 shadow energy. You get 36 frames of stealth for a stronger melee attack, especially from behind. A solo step gives no stealth.
@@ -318,7 +330,7 @@ Specials bank up to three marks. J attacks start and recover faster while a mark
 
 ## Tune
 
-Every number is in `tuning.json`: `fighters` says who carries which classes, `classes` holds the moves, `wounds` what an injury does; `carry` is lifting and throwing, `shared` the kick and the thrown limb; `cooldown` on a move, `mend` on a fighter (healing), `stray` and `toughness` for where blows land and how much a part takes; `lights`, `bare`, `mend_up` and `own` for the upgrades and for Gozo, Saku, Sylos and Sun Jino; `army` for the soldiers. `_help` at its top explains the fields. Save, then press F5 in the game. A broken file is reported on screen and the old numbers stay.
+Every number is in `tuning.json`: `fighters` says who carries which classes, `classes` holds the moves, `wounds` what an injury does; `carry` is lifting and throwing, `shared` the kick and the thrown limb; `heavy` for the limit on K, `mend` on a fighter (healing), `stray` and `toughness` for where blows land and how much a part takes; `lights`, `bare`, `mend_up` and `own` for the upgrades and for Gozo, Saku, Sylos and Sun Jino; `army` for the soldiers. `_help` at its top explains the fields. Save, then press F5 in the game. A broken file is reported on screen and the old numbers stay.
 
 ## Check
 
@@ -410,3 +422,5 @@ Speed (2026-12-29), by machine only: the rules take under 1 ms of a frame; most 
 Gozo's long strings (2026-12-29), by machine only: 18 blows without a gap, see "Gozo" above; other fighters keep the role's links. CPU against CPU at normal, 12 matches each: he now takes 59 of 60 from the other five (53 of 60 before), and matches are shorter (72 to 127 seconds on average, before 102 to 159). Nobody can break out of a string yet. Sun Jino's S+K and S+L changed places. Pictures: `tests/shots.gd -- <folder> string`.
 
 Sylos, special (2026-12-30), by machine only: his own three L moves are gone, a theft now gives one move of the rival's instead of all of them, and he left the assassin links. To make up for it Usurp costs 50% instead of 80%, starts 3 frames sooner, flies faster and wider, and the stolen move lands 25% harder. CPU against CPU at normal, 24 matches each, lives he takes per match before and now: Gozo 0.42 and 0.67, Sukana 0.71 and 1.08, Tojill 2.79 and 2.83, Yunta 0.58 and 0.54. He still loses nearly every match to Gozo, Sukana and Yunta, as before. Sun Jino is paused.
+
+The warrior standard (2026-12-30), by machine only: Gozo, Sukana and Yunta now share every J and K, K has no cooldown for anybody, and Gozo's Blue and Red moved to L in place of Gravity Well and Parallax Drive. Sukana's web moved to S+L after the pact. Gone: the Blue Elbow, Red Backfist and Purple Impact string, Gozo's teleport to the anchor, Yunta's energy and his second cuts. CPU against CPU at normal, 16 matches a pair, before and now: Gozo beats Sukana 14 and 13, Yunta 11 and 12, Tojill 16 and 15, Sylos 16 and 14; Sukana beats Tojill 16 and 15, Sylos 14 and 13; Yunta beats Sukana 11 and 8. Sylos beats Tojill 14 and 15. Pictures: `tests/shots.gd -- <folder> moves`.
